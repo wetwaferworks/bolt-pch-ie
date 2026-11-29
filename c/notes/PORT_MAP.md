@@ -1,4 +1,6 @@
-# C++ test and tool map (close-out, 2026-11-29 1:01 PM ET pickup, finished this close-out)
+# C++ test and tool map (close-out, 2026-11-29 1:01 PM ET pickup, finished this close-out;
+updated 3:00 PM ET: NanoQuant removed; Nano Tensor will deliver weights directly to PCHIE.
+CUDA acceleration (G4, ternary) stays with C fallbacks.)
 
 Every CMake `add_executable` test/tool in the 7227c05 tree, plus the Python gym adapter and the visnav extractor. Status is one of:
 
@@ -77,8 +79,8 @@ The pure-C core is `c/include`, `c/src`, `c/tests`, `c/tools`, `c/fuzz`. CUDA li
 | pchie_ternary_pack_test / pchie_ternary_pack_cli_test | pchie_ternary_pack + convert/pack cases in make test | Ported (tool + cases; no separate named C test) |
 | pchie_ternary_convert_test / pchie_ternary_convert_cli_test | pchie_ternary_convert + cases in make test | Ported (tool + cases; no separate named C test) |
 | pchie_ternary_convert_cuda_test | accel ternary convert (compile-only) | Deferred as a runtime test (no GPU on the box) |
-| pchie_nanoquant_test | test_nanoquant + parity_nq_dump | Ported |
-| pchie_nanoquant_recon_test | test_nanoquant_recon | Ported |
+| pchie_nanoquant_test | — | Removed (NanoQuant removed; Nano Tensor will deliver weights directly to PCHIE) |
+| pchie_nanoquant_recon_test | — | Removed (NanoQuant removed; Nano Tensor will deliver weights directly to PCHIE) |
 | pchie_hemispheres_test | test_hemispheres + parity_hemi_dump | Ported |
 | visnav_pure_test (not a CMake target; built from 7227c05 on the box) | test_visnav_pure | Ported (64/64 identical; build-orig has no visnav binary) |
 
@@ -87,8 +89,8 @@ The pure-C core is `c/include`, `c/src`, `c/tests`, `c/tools`, `c/fuzz`. CUDA li
 | C++ / original tool | C counterpart | Status |
 | --- | --- | --- |
 | tools/pchie_hemispheres.cpp | pchie_hemispheres_c, pchie_hemispheres_synthetic | Ported |
-| tools/pchie_nanoquant.cpp | pchie_nanoquant_c | Ported |
-| tools/pchie_nq_idle.cpp | pchie_nq_idle_c | Ported |
+| tools/pchie_nanoquant.cpp | — | Removed (NanoQuant removed; Nano Tensor will deliver weights directly to PCHIE) |
+| tools/pchie_nq_idle.cpp | — | Removed (NanoQuant removed; Nano Tensor will deliver weights directly to PCHIE) |
 | tools/pchie_neml.cpp | pchie_neml | Ported |
 | tools/pchie_plug_server.cpp | pchie_plug_server | Ported |
 | tools/pchie_research_tool.cpp | pchie_research_tool | Ported |
@@ -105,7 +107,7 @@ The pure-C core is `c/include`, `c/src`, `c/tests`, `c/tools`, `c/fuzz`. CUDA li
 | vision/pchie_lk_visnav.cpp | PURE path only (visnav.c); full driver not ported | Not ported: WIN32 / LithoKraft + Vulkan capture |
 | tools/gym/pchie_gym.py, test_pchie_gym.py | — | Not ported: Python gym adapter, parked pending JD's go |
 | tools/maze-preview/maze_preview.cpp | — | Not ported: GUI preview, not required for the core |
-| tools/install-pchie-nq-idle.cmd | — | Not ported: Windows installer, not a port target |
+| tools/install-pchie-nq-idle.cmd | — | Removed with NanoQuant; not a port target |
 
 ## Fuzz
 

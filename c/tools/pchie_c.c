@@ -1,7 +1,6 @@
 /* Bolt PCHIE (C port) - pchie_c: one program for every ported tool.
  *
  *   pchie_c hemispheres ...      same arguments and output as pchie_hemispheres
- *   pchie_c nanoquant ...        same as pchie_nanoquant (factor / reconstruct)
  *   pchie_c ternary-convert ...  same as pchie_ternary_convert
  *   pchie_c ternary-pack ...     same as pchie_ternary_pack
  *   pchie_c generate ...         same as pchie_generate_c (Gemma 4 GGUF generation gate)
@@ -12,14 +11,12 @@
 #include <string.h>
 
 int pchie_hemispheres_entry(int argc, char **argv);
-int pchie_nanoquant_entry(int argc, char **argv);
 int pchie_ternary_convert_entry(int argc, char **argv);
 int pchie_ternary_pack_entry(int argc, char **argv);
 int pchie_generate_entry(int argc, char **argv);
 
 typedef struct sub { const char *cmd, *prog; int (*entry)(int, char **); } sub;
 static const sub kSubs[] = {{"hemispheres", "pchie_hemispheres", pchie_hemispheres_entry},
-                            {"nanoquant", "pchie_nanoquant", pchie_nanoquant_entry},
                             {"ternary-convert", "pchie_ternary_convert", pchie_ternary_convert_entry},
                             {"ternary-pack", "pchie_ternary_pack", pchie_ternary_pack_entry},
                             {"generate", "pchie_generate", pchie_generate_entry}};

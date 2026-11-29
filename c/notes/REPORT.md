@@ -1137,3 +1137,9 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
 - **Next:** official-token 98/98 deferred; a few standalone C++ tests have no
   dedicated C test file (see PORT_MAP.md). Later items still need JD's go
   (workstation sync, GPU/E4B runs, gym adapter).
+
+## 30. NanoQuant removed (2026-11-29, 3:00 PM ET)
+
+NanoQuant removed; Nano Tensor will deliver weights directly to PCHIE. CUDA acceleration (G4, ternary) stays with C fallbacks.
+
+The NanoQuant factorizer, reconstruct path, CLI, idle runner, CUDA hook, `CUDA_NQ` option, tests, goldens and fuzz drivers were deleted. Shared helpers stay. The thread gate drops the `nq_dump` row (14 rows); every other hash is unchanged. gcc 13 format-truncation and unused-result warnings in `anchor_cli.c` and `neml_io.c` are fixed in the source.

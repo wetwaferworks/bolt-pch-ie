@@ -19,7 +19,7 @@ CUDA ?= 0
 NVCC ?= /tmp/pc2/cuda13/bin/nvcc
 CUDA_ARCH ?= -gencode arch=compute_86,code=sm_86 -gencode arch=compute_89,code=sm_89 -gencode arch=compute_86,code=compute_86
 NVCCFLAGS = -O2 -fmad=false -prec-div=true -prec-sqrt=true -ftz=false -Xcompiler -ffp-contract=off -Iinclude $(CUDA_ARCH)
-SRC = $(wildcard src/*.c src/ternary/*.c src/nanoquant/*.c src/runtime/*.c src/ternary_core/*.c src/core/*.c src/harness/*.c src/research/*.c src/rl/*.c src/auth/*.c src/anchor/*.c src/neml/*.c src/maze/*.c src/trace/*.c src/vision/*.c)
+SRC = $(wildcard src/*.c src/ternary/*.c src/runtime/*.c src/ternary_core/*.c src/core/*.c src/harness/*.c src/research/*.c src/rl/*.c src/auth/*.c src/anchor/*.c src/neml/*.c src/maze/*.c src/trace/*.c src/vision/*.c)
 # Optional CUDA lives in accel/. CUDA=0 (default) never lists an accel path, so `rm -r accel`
 # leaves the core build and thread-gate unchanged. CUDA=1 is compile-only on this box (no GPU).
 ifeq ($(CUDA),1)
@@ -27,22 +27,12 @@ CUDA_OBJ = $(BUILD)/accel/cuda/pchie_g4_cuda.o $(BUILD)/accel/cuda/pchie_ternary
 SRC := $(filter-out src/ternary/pchie_ternary_convert_nocuda.c src/runtime/g4_cuda_stub.c,$(SRC))
 SRC += accel/cuda/pchie_ternary_cuda_busy.c accel/cuda/g4_cuda_backend.c
 CUDA_HOME ?= $(abspath $(dir $(NVCC))..)
-# CUDA_NQ=1 (default with CUDA=1) adds the NanoQuant CUDA factorizer, which needs cuBLAS and cuSOLVER (headers and
-# libraries under CUDA_BLAS_HOME; on the box only the two shared libraries, for a link check).
-CUDA_NQ ?= 1
-CUDA_BLAS_HOME ?= $(abspath $(CUDA_HOME)/../blas)
-ifeq ($(CUDA_NQ),1)
-CUDA_OBJ += $(BUILD)/accel/cuda/pchie_nanoquant_cuda.o
-SRC := $(filter-out src/nanoquant/pchie_nanoquant_cuda_stub.c,$(SRC))
-SRC += accel/cuda/pchie_nanoquant_cuda_install.c
-LDLIBS += -L$(CUDA_BLAS_HOME)/lib -lcusolver -lcublas -Wl,--allow-shlib-undefined
-endif
 LDLIBS += -L$(CUDA_HOME)/lib64 -L$(CUDA_HOME)/lib -lcudart_static -lstdc++ -ldl -lrt  # nvcc host stubs need the C++ runtime (guards, personality)
 endif
 OBJ = $(patsubst %.c,$(BUILD)/%.o,$(SRC)) $(CUDA_OBJ)
-TOOLS = pchie_generate_c pchie_cuda_gate_c pchie_hemispheres_synthetic make_g4_fixture pchie_hemispheres_c pchie_nanoquant_c pchie_nq_idle_c make_synthetic make_nq_fixture pchie_ternary_convert pchie_ternary_pack pchie_write_l6_stubs pchie_visnav_extract pc_math_proof pchie_tesla_watcher pchie_anchor pchie_ternary_measure pchie_neml pchie_plug_server pchie_research_tool
+TOOLS = pchie_generate_c pchie_cuda_gate_c pchie_hemispheres_synthetic make_g4_fixture pchie_hemispheres_c make_synthetic pchie_ternary_convert pchie_ternary_pack pchie_write_l6_stubs pchie_visnav_extract pc_math_proof pchie_tesla_watcher pchie_anchor pchie_ternary_measure pchie_neml pchie_plug_server pchie_research_tool
 .PHONY: all test clean windows scan fuzz-smoke mcp-test
-TESTS = cuda_lane_emu g4_dump hemi_set_fuzz ternary_manifest_fuzz test_hemispheres parity_hemi_dump parity_nq_dump test_nanoquant test_nanoquant_recon test_nq_tools test_e2e
+TESTS = cuda_lane_emu g4_dump hemi_set_fuzz ternary_manifest_fuzz test_hemispheres parity_hemi_dump test_e2e
 CORE_TESTS = test_ternary test_ternary_research test_det_math test_kernels test_crypto_util test_ratchet_chain test_hash_chain test_threadpool test_cuda_limits test_search_rules test_strict_standin_gate test_pch_gate test_join_order test_htn_domain test_htn_planner test_rl_flags test_minijson_limits test_spine test_harness_eval test_research test_trace_grader test_stageb_door test_rl_contract test_rl_run_compare test_neml test_visnav_pure test_rl_l1l2
 TESTS += $(CORE_TESTS) test_mcp_stdio test_tesla_stream test_anchor_unit test_anchor_verifier
 # Tests that load the tiny Gemma4 fixture (PCHIE_MODEL); their output must equal the C++ test's on the same file.
@@ -57,9 +47,6 @@ $(BUILD)/accel/cuda/pchie_g4_cuda.o: accel/cuda/pchie_g4_cuda.cu include/pchie_c
 $(BUILD)/accel/cuda/pchie_ternary_convert_cuda.o: accel/cuda/pchie_ternary_convert_cuda.cu include/pchie/pchie_ternary_convert.h
 	@mkdir -p $(dir $@)
 	$(NVCC) $(NVCCFLAGS) -Isrc/ternary -c $< -o $@
-$(BUILD)/accel/cuda/pchie_nanoquant_cuda.o: accel/cuda/pchie_nanoquant_cuda.cu include/pchie/pchie_nanoquant.h
-	@mkdir -p $(dir $@)
-	$(NVCC) $(NVCCFLAGS) -I$(CUDA_BLAS_HOME)/include -c $< -o $@
 $(BUILD)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -76,11 +63,6 @@ test: all fuzz-smoke g4-test lane-test hemi-g4-test peachy-test core-test mcp-te
 	$(BUILD)/parity_hemi_dump > $(BUILD)/hemi_dump.txt
 	cd $(BUILD) && sha256sum -c ../tests/golden/hemi_dump.sha256
 	if [ "$(MJ_HEMI)" = none ]; then echo "test_e2e SKIPPED (MJ_HEMI=none: no mj_hemi gate available)"; else $(BUILD)/test_e2e $(abspath $(BUILD)/pchie_hemispheres_synthetic) $(abspath $(BUILD)/make_synthetic) $(MJ_HEMI); fi
-	$(BUILD)/parity_nq_dump > $(BUILD)/nq_dump.txt
-	cd $(BUILD) && sha256sum -c ../tests/golden/nq_dump.sha256
-	$(BUILD)/test_nanoquant
-	$(BUILD)/test_nanoquant_recon
-	$(BUILD)/test_nq_tools $(abspath $(BUILD)/pchie_nanoquant_c$(EXE)) $(abspath $(BUILD)/make_nq_fixture$(EXE))
 windows:
 	@mkdir -p build-win
 	cd win && x86_64-w64-mingw32-windres utf8.rc -O coff -o ../build-win/utf8_res.o
@@ -136,15 +118,7 @@ $(BUILD)/test_e2e: tests/test_e2e.c tests/test_util.c $(BUILD)/libpchie_c.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_e2e.c tests/test_util.c $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
 clean:
 	rm -rf $(BUILD)
-$(BUILD)/parity_nq_dump: tests/parity_nq_dump.c $(BUILD)/libpchie_c.a
-	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
-$(BUILD)/test_nanoquant: tests/test_nanoquant.c $(BUILD)/libpchie_c.a
-	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
-$(BUILD)/test_nanoquant_recon: tests/test_nanoquant_recon.c tests/test_fs.c $(BUILD)/libpchie_c.a
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_nanoquant_recon.c tests/test_fs.c $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
-$(BUILD)/test_nq_tools: tests/test_nq_tools.c tests/test_fs.c $(BUILD)/libpchie_c.a
-	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_nq_tools.c tests/test_fs.c $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
-MUX_PARTS = pchie_hemispheres_c:pchie_hemispheres_entry pchie_nanoquant_c:pchie_nanoquant_entry pchie_ternary_convert:pchie_ternary_convert_entry pchie_ternary_pack:pchie_ternary_pack_entry pchie_generate_c:pchie_generate_entry
+MUX_PARTS = pchie_hemispheres_c:pchie_hemispheres_entry pchie_ternary_convert:pchie_ternary_convert_entry pchie_ternary_pack:pchie_ternary_pack_entry pchie_generate_c:pchie_generate_entry
 MUX_OBJ = $(foreach p,$(MUX_PARTS),$(BUILD)/mux/$(word 1,$(subst :, ,$(p))).o)
 $(BUILD)/mux/%.o: tools/%.c
 	@mkdir -p $(dir $@)
@@ -202,12 +176,11 @@ endif
 
 # Thread-count hash gate: the same outputs must hash identically at 1, 4 and 8 threads.
 GATE_THREADS ?= 1 4 8
-thread-gate: $(BUILD)/test_harness_eval $(BUILD)/test_research $(BUILD)/test_mcts_search $(BUILD)/test_rollouts_at $(BUILD)/test_maze $(BUILD)/test_gauntlet $(BUILD)/test_injection $(BUILD)/test_budget $(BUILD)/test_retry $(BUILD)/test_maze_rl $(BUILD)/test_trace_curriculum $(BUILD)/g4_dump$(EXE) $(BUILD)/make_g4_fixture$(EXE) $(BUILD)/pchie_generate_c$(EXE) $(BUILD)/parity_nq_dump$(EXE) $(BUILD)/pchie_hemispheres_c$(EXE)
+thread-gate: $(BUILD)/test_harness_eval $(BUILD)/test_research $(BUILD)/test_mcts_search $(BUILD)/test_rollouts_at $(BUILD)/test_maze $(BUILD)/test_gauntlet $(BUILD)/test_injection $(BUILD)/test_budget $(BUILD)/test_retry $(BUILD)/test_maze_rl $(BUILD)/test_trace_curriculum $(BUILD)/g4_dump$(EXE) $(BUILD)/make_g4_fixture$(EXE) $(BUILD)/pchie_generate_c$(EXE) $(BUILD)/pchie_hemispheres_c$(EXE)
 	@mkdir -p $(BUILD)/tg/tern && $(BUILD)/make_g4_fixture $(BUILD)/tg/tiny.gguf > /dev/null && $(BUILD)/make_g4_fixture $(BUILD)/tg/hemi.gguf --hemi $(BUILD)/tg/tern > /dev/null
 	@rm -f $(BUILD)/tg/*.h; for t in $(GATE_THREADS); do \
 	  echo "$$($(BUILD)/g4_dump $(BUILD)/tg/tiny.gguf $$t | sha256sum | cut -c1-64) g4_dump" >> $(BUILD)/tg/$$t.h; \
 	  echo "$$($(BUILD)/pchie_generate_c $(BUILD)/tg/tiny.gguf $$t 40 chat 'hello <mask> world' 2>&1 | grep -o 'run hash=0x[0-9A-F]*') generate" >> $(BUILD)/tg/$$t.h; \
-	  echo "$$(OMP_NUM_THREADS=$$t $(BUILD)/parity_nq_dump | sha256sum | cut -c1-64) nq_dump" >> $(BUILD)/tg/$$t.h; \
 	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_mcts_search 2>&1 | sha256sum | cut -c1-64) mcts_search" >> $(BUILD)/tg/$$t.h; \
 	  echo "$$($(BUILD)/test_rollouts_at $$t | sha256sum | cut -c1-64) rollouts" >> $(BUILD)/tg/$$t.h; \
 	  echo "$$($(BUILD)/test_harness_eval --workers $$t | sha256sum | cut -c1-64) harness_eval" >> $(BUILD)/tg/$$t.h; \

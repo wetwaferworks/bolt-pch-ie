@@ -33,6 +33,37 @@
 #define JMAX_PAYLOAD 8192
 #define JMAX_BYTES ((size_t)1 << 30)
 
+/* Concatenate a, sep, b into out without truncation. Returns false if it would not fit. */
+static bool path_concat2(char *out, size_t cap, const char *a, const char *b, char sep) {
+    const size_t na = strlen(a), nb = strlen(b);
+    if (na + 1 + nb + 1 > cap) return false;
+    memcpy(out, a, na);
+    out[na] = sep;
+    memcpy(out + na + 1, b, nb + 1);
+    return true;
+}
+
+/* Copy in into out without truncation. */
+static bool path_copy(char *out, size_t cap, const char *in) {
+    const size_t n = strlen(in);
+    if (n + 1 > cap) return false;
+    memcpy(out, in, n + 1);
+    return true;
+}
+
+/* Build "<journal>.torn-<stamp>[-k].bak" without truncation. */
+static bool torn_bak_path(char *out, size_t cap, const char *journal, const char *stamp, int k) {
+    char suf[64];
+    const int sn = (k) ? snprintf(suf, sizeof suf, ".torn-%s-%d.bak", stamp, k)
+                       : snprintf(suf, sizeof suf, ".torn-%s.bak", stamp);
+    if (sn < 0 || (size_t)sn >= sizeof suf) return false;
+    const size_t jl = strlen(journal);
+    if (jl + (size_t)sn + 1 > cap) return false;
+    memcpy(out, journal, jl);
+    memcpy(out + jl, suf, (size_t)sn + 1);
+    return true;
+}
+
 static void why_set(char *why, size_t cap, const char *fmt, ...) {
     if (!why || !cap) return;
     va_list ap;
@@ -341,7 +372,10 @@ static bool journal_append(const char *path, const char *line, char *why, size_t
     const size_t n = strlen(line);
     const ssize_t w = start >= 0 ? write(fd, line, n) : -1;
     bool ok = start >= 0 && w >= 0 && (size_t)w == n && fsync(fd) == 0;
-    if (!ok && start >= 0) { (void)ftruncate(fd, start); (void)fsync(fd); }
+    if (!ok && start >= 0) {
+        if (ftruncate(fd, start) != 0) { /* best-effort rewind */ }
+        if (fsync(fd) != 0) { /* best-effort */ }
+    }
     close(fd);
 #endif
     if (!ok) why_set(why, why_cap, "writing the journal %s failed; it was cut back to where it was", path);
@@ -740,8 +774,7 @@ bool pchie_neml_journal_repair_tail(const pchie_neml_save_file *sf, size_t *remo
     char name[PCHIE_NEML_PATH_MAX];
     bool got = false;
     for (int k = 0; k < 100 && !got; ++k) {
-        if (k) snprintf(name, sizeof name, "%s.torn-%s-%d.bak", sf->journal, stamp, k);
-        else snprintf(name, sizeof name, "%s.torn-%s.bak", sf->journal, stamp);
+        if (!torn_bak_path(name, sizeof name, sf->journal, stamp, k)) continue;
         FILE *f = fopen(name, "wbx");
         if (!f) continue;
         const bool wrote = fwrite(jb.data, 1, jb.len, f) == jb.len;
@@ -1316,20 +1349,20 @@ static bool path_weakly_canonical(const char *in, char *out, size_t cap) {
     if (!in || !in[0]) return false;
     char abs[PCHIE_NEML_PATH_MAX];
 #ifdef _WIN32
-    if ((in[0] && in[1] == ':') || in[0] == '\\' || in[0] == '/') snprintf(abs, sizeof abs, "%s", in);
+    if ((in[0] && in[1] == ':') || in[0] == '\\' || in[0] == '/') { if (!path_copy(abs, sizeof abs, in)) return false; }
     else {
         char cwd[PCHIE_NEML_PATH_MAX];
         if (!_getcwd(cwd, sizeof cwd)) return false;
-        snprintf(abs, sizeof abs, "%s\\%s", cwd, in);
+        if (!path_concat2(abs, sizeof abs, cwd, in, '\\')) return false;
     }
     for (char *p = abs; *p; ++p) if (*p == '/') *p = '\\';
     const char sep = '\\';
 #else
-    if (in[0] == '/') snprintf(abs, sizeof abs, "%s", in);
+    if (in[0] == '/') { if (!path_copy(abs, sizeof abs, in)) return false; }
     else {
         char cwd[PCHIE_NEML_PATH_MAX];
         if (!getcwd(cwd, sizeof cwd)) return false;
-        snprintf(abs, sizeof abs, "%s/%s", cwd, in);
+        if (!path_concat2(abs, sizeof abs, cwd, in, '/')) return false;
     }
     const char sep = '/';
 #endif

@@ -898,7 +898,7 @@ static void neml_write(pchie_headless_maze *hm, bool model_run, pchie_maze_resul
     info.maze_h = hm->grid.h;
     info.path_kind = PCHIE_NEML_PATH_MAZE;
     info.flags = (uint8_t)((model_run ? PCHIE_NEML_FLAG_MODEL : 0) | (hm->mem ? PCHIE_NEML_FLAG_MEMORY_PRIOR : 0));
-    char note[160];
+    char note[256];
     if (out->ok) snprintf(note, sizeof note, "maze ok");
     else snprintf(note, sizeof note, "maze %s", out->err);
     out->neml_receipt_id = pchie_neml_write_receipt(c, &hm->neml_trk.rec, (int)out->n_actions,

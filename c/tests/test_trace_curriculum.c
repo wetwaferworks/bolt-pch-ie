@@ -34,13 +34,22 @@ static const char *draft_key_path(void) {
     char d[4096];
     size_t n = strlen(dir);
     while (n > 1 && (dir[n - 1] == '/' || dir[n - 1] == '\\')) --n;
-    snprintf(d, sizeof d, "%.*s%cpchie_p5", (int)n, dir, sep);
+    /* length-checked joins: gcc 13 -Werror=format-truncation rejects snprintf into 4096 here */
+    if (n + 1 + strlen("pchie_p5") + 1 > sizeof d) { fprintf(stderr, "temp dir path too long\n"); exit(1); }
+    memcpy(d, dir, n);
+    d[n] = sep;
+    memcpy(d + n + 1, "pchie_p5", 9);
 #ifdef _WIN32
     (void)_mkdir(d);
 #else
     (void)mkdir(d, 0777);
 #endif
-    snprintf(path, sizeof path, "%s%cP5_L1_DRAFT_ANSWER_KEY.txt", d, sep);
+    const char *key = "P5_L1_DRAFT_ANSWER_KEY.txt";
+    const size_t dn = strlen(d), kn = strlen(key);
+    if (dn + 1 + kn + 1 > sizeof path) { fprintf(stderr, "temp dir path too long\n"); exit(1); }
+    memcpy(path, d, dn);
+    path[dn] = sep;
+    memcpy(path + dn + 1, key, kn + 1);
     return path;
 }
 

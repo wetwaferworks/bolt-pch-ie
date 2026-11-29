@@ -1,3 +1,15 @@
+# Bolt PCHIE C port — notes for JD
+
+Sunday, November 29, 2026, 3:00 PM ET (America/New_York).
+
+NanoQuant removed; Nano Tensor will deliver weights directly to PCHIE. CUDA acceleration (G4, ternary) stays with C fallbacks.
+
+The factorizer, reconstruct path, CLI, idle runner, NanoQuant CUDA hook, `CUDA_NQ` option, and the NanoQuant tests, goldens and fuzz drivers are gone. Shared helpers such as `pc_math` stay. The thread gate no longer has an `nq_dump` row (14 rows). Every other hash is unchanged. gcc 13 `-Werror` format-truncation and unused-result warnings in `anchor_cli.c` and `neml_io.c` are fixed in the source, not with warning flags. Success-path output is unchanged.
+
+The 1:17 PM ET close-out is kept below for the record. Line counts and the fingerprint in that section are from before this removal.
+
+---
+
 # Bolt PCHIE C port — close-out for JD
 
 Sunday, November 29, 2026, 1:17 PM ET (America/New_York).

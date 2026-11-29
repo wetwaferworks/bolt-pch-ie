@@ -76,7 +76,7 @@ bool pchie_anchor_durable_write(const char *path, const char *data, size_t n, co
         if (slash == path) memcpy(parent, "/", 2);
     }
     const int dfd = open(parent, O_RDONLY | O_CLOEXEC);
-    if (dfd >= 0) { (void)fsync(dfd); close(dfd); }
+    if (dfd >= 0) { if (fsync(dfd) != 0) { /* best-effort dir sync */ } close(dfd); }
     return true;
 }
 

@@ -15,6 +15,7 @@
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -91,10 +92,19 @@ static Out tool_n(char **args, int n) {
     Out o = {rc, buf};
     return o;
 }
-static void rm_rf(const char *path) { char cmd[1400]; snprintf(cmd, sizeof cmd, "rm -rf '%s'", path); (void)system(cmd); }
-static void cp_r(const char *src, const char *dst) { char cmd[1600]; snprintf(cmd, sizeof cmd, "cp -a '%s' '%s'", src, dst); (void)system(cmd); }
+static void rm_rf(const char *path) { char cmd[1400]; snprintf(cmd, sizeof cmd, "rm -rf '%s'", path); if (system(cmd) != 0) { /* best-effort */ } }
+static void cp_r(const char *src, const char *dst) { char cmd[1600]; snprintf(cmd, sizeof cmd, "cp -a '%s' '%s'", src, dst); if (system(cmd) != 0) { /* best-effort */ } }
 static bool exists_p(const char *p) { struct stat st; return stat(p, &st) == 0; }
-static char *j2(const char *a, const char *b) { char *p; (void)asprintf(&p, "%s/%s", a, b); return p; }
+static int xasprintf(char **out, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vasprintf(out, fmt, ap);
+    va_end(ap);
+    if (n < 0) { *out = NULL; fprintf(stderr, "out of memory\n"); exit(1); }
+    return n;
+}
+
+static char *j2(const char *a, const char *b) { char *p; xasprintf(&p, "%s/%s", a, b); return p; }
 static char *slurp(const char *path) {
     char *s = NULL; size_t n = 0; const char *err = "";
     if (!pchie_anchor_slurp(path, &s, &n, &err) || !s) return dupstr("");
@@ -246,7 +256,7 @@ static void *sign_worker(void *arg) {
     const char *err = "";
     for (int i = 0; i < j->per; ++i) {
         char *m;
-        (void)asprintf(&m, "concurrent %d/%d", j->t, i);
+        xasprintf(&m, "concurrent %d/%d", j->t, i);
         bool ok = false;
         for (int tries = 0; tries < 4000; ++tries) {
             size_t sl = 0;
@@ -319,7 +329,7 @@ static void *neut_worker(void *arg) {
         for (size_t k = 0; k < rounds; ++k) pchie_sha256(h, 32, h);
         char hx[65], *p;
         pchie_hex(h, 32, hx);
-        (void)asprintf(&p, "decide t=%zu value=%.16s", i, hx);
+        xasprintf(&p, "decide t=%zu value=%.16s", i, hx);
         j->payloads[i] = p;
         j->arrived[i] = atomic_fetch_add(j->arrival, 1);
         sched_yield();
@@ -364,7 +374,7 @@ int main(int argc, char **argv) {
 
     char *v1[3];
     for (int r = 0; r < 3; ++r) {
-        char *f; (void)asprintf(&f, "%s/run-v1-%d.txt", T, r);
+        char *f; xasprintf(&f, "%s/run-v1-%d.txt", T, r);
         pchie_buf s; pchie_buf_init(&s);
         for (int i = 0; i < 30 + 7 * r; ++i)
             pchie_buf_printf(&s, "obs run=%d t=%d x=%d view=ok\n", r, i, (i * 7 + r) % 13);
@@ -372,7 +382,7 @@ int main(int argc, char **argv) {
         pchie_buf_free(&s);
         v1[r] = f;
     }
-    char *rf; (void)asprintf(&rf, "%s/run-ratchet.txt", T);
+    char *rf; xasprintf(&rf, "%s/run-ratchet.txt", T);
     {
         pchie_ratchet_genesis g; gen_init(&g, "run-ratchet", W);
         pchie_hash_chain c;
@@ -721,8 +731,8 @@ int main(int argc, char **argv) {
             size_t ooo = 0;
             for (size_t i = 0; i < N; ++i) ooo += arrived[i] != i;
             char *f, *lw;
-            (void)asprintf(&f, "%s/thread-neutral-%d.txt", T, workers);
-            (void)asprintf(&lw, "%s/log-thread-%d", T, workers);
+            xasprintf(&f, "%s/thread-neutral-%d.txt", T, workers);
+            xasprintf(&lw, "%s/log-thread-%d", T, workers);
             pchie_ratchet_genesis g; gen_init(&g, "run-thread-neutral", W);
             pchie_hash_chain c; (void)pchie_chain_init_ratchet(&c, &g, &err);
             pchie_ratchet_file_writer wr; (void)pchie_ratchet_file_writer_open(&wr, f, &c, &err);
@@ -786,7 +796,7 @@ int main(int argc, char **argv) {
         char *rpub_raw = slurp(rpath); free(rpath);
         char *rpub = pchie_anchor_trim_dup(rpub_raw); free(rpub_raw);
         char *reg = j2(log, "witness_registry.txt");
-        char *line; (void)asprintf(&line, "remote-test=%s\n", rpub);
+        char *line; xasprintf(&line, "remote-test=%s\n", rpub);
         (void)pchie_anchor_spit(reg, line, &err);
         free(line); free(reg); free(rpub);
         char *p1 = j2(T, "witness-packet-1.txt"), *c1 = j2(T, "witness-cosig-1.txt");
@@ -947,7 +957,7 @@ int main(int argc, char **argv) {
         char *jpub = pchie_anchor_trim_dup(slurp(jpubp)), *spub = pchie_anchor_trim_dup(slurp(spubp));
         free(jpubp); free(spubp);
         char *reg, *regp = j2(log, "witness_registry.txt");
-        (void)asprintf(&reg, "jd-local=%s\ncortana-producer=%s\nelfie=UNREGISTERED\nserver-a=%s\n", jpub, prod_pub, spub);
+        xasprintf(&reg, "jd-local=%s\ncortana-producer=%s\nelfie=UNREGISTERED\nserver-a=%s\n", jpub, prod_pub, spub);
         (void)pchie_anchor_spit(regp, reg, &err);
         free(reg); free(regp); free(jpub); free(spub);
         char *rp1 = j2(T, "run-policy-1.txt");
@@ -966,7 +976,7 @@ int main(int argc, char **argv) {
         show("bench policy after the jd-local cosign", &pass);
         show("three-way policy (Elfie not enrolled)", &threeway);
         char *tsz = field(e1.text, "tree_size");
-        char *jc; (void)asprintf(&jc, "%s/cosigs/%s_jd-local.txt", log, tsz);
+        char *jc; xasprintf(&jc, "%s/cosigs/%s_jd-local.txt", log, tsz);
         char *keep = slurp(jc);
         char *tkeep = pchie_anchor_trim_dup(keep);
         if (strlen(tkeep) >= 5) tkeep[strlen(tkeep) - 5] = (tkeep[strlen(tkeep) - 5] == 'a') ? 'b' : 'a';
@@ -1237,7 +1247,7 @@ int main(int argc, char **argv) {
         Out oi = tool_n(ia, 3); out_free(&oi);
         char *regp = j2(lm, "witness_registry.txt");
         char reg[128]; memset(reg, 'a', 96); reg[96] = 0;
-        char *regline; (void)asprintf(&regline, "w1=%s\n", reg);
+        char *regline; xasprintf(&regline, "w1=%s\n", reg);
         (void)pchie_anchor_spit(regp, regline, &err);
         free(regline); free(regp);
         char *cn = j2(T, "cosig-nosig.txt"), *cz = j2(T, "cosig-nosize.txt");

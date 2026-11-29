@@ -5,6 +5,7 @@
 #endif
 #include "pchie_c/anchor.h"
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -40,6 +41,16 @@ static char *join3(const char *a, const char *b, const char *c) {
     char *p;
     if (asprintf(&p, "%s/%s/%s", a, b, c) < 0) return NULL;
     return p;
+}
+
+/* asprintf wrapper: returns the length, or -1 with *out = NULL on failure. Callers must check. */
+static int xasprintf(char **out, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vasprintf(out, fmt, ap);
+    va_end(ap);
+    if (n < 0) *out = NULL;
+    return n;
 }
 
 typedef struct { pchie_sth old_sth, new_sth; uint8_t (*proof)[32]; size_t n_proof; uint8_t log_pub[48]; bool has_old; } packet;
@@ -227,15 +238,17 @@ static char *witness_cosign(const char *wdir, const char *wid, const packet *p, 
         free(t);
         if (strcmp(held.log_id, p->new_sth.log_id) != 0) {
             char *m;
-            asprintf(&m, "LOG ID CHANGED: witness holds log '%s', packet is for '%s'", held.log_id, p->new_sth.log_id);
+            if (xasprintf(&m, "LOG ID CHANGED: witness holds log '%s', packet is for '%s'", held.log_id, p->new_sth.log_id) < 0)
+                m = dupstr("out of memory");
             pchie_sth_free(&held);
             free(st); free(pin); pchie_anchor_lock_release(&lk);
             return m;
         }
         if (p->new_sth.tree_size < held.tree_size) {
             char *m;
-            asprintf(&m, "ROLLBACK: new tree_size %llu < witness-held %llu", (unsigned long long)p->new_sth.tree_size,
-                     (unsigned long long)held.tree_size);
+            if (xasprintf(&m, "ROLLBACK: new tree_size %llu < witness-held %llu", (unsigned long long)p->new_sth.tree_size,
+                          (unsigned long long)held.tree_size) < 0)
+                m = dupstr("out of memory");
             pchie_sth_free(&held);
             free(st); free(pin); pchie_anchor_lock_release(&lk);
             return m;
@@ -280,7 +293,10 @@ static char *witness_cosign(const char *wdir, const char *wid, const packet *p, 
     pchie_buf_free(&nl);
     char hx[2 * PCHIE_HBS_SIG_LEN + 1];
     pchie_hex(sig, sl, hx);
-    asprintf(cosig_line, "%s|sig=%s", pchie_buf_cstr(&ct), hx);
+    if (xasprintf(cosig_line, "%s|sig=%s", pchie_buf_cstr(&ct), hx) < 0) {
+        pchie_buf_free(&ct); free(st); free(pin); pchie_anchor_lock_release(&lk);
+        return dupstr("out of memory");
+    }
     pchie_buf_free(&ct);
     free(st);
     free(pin);
@@ -382,7 +398,9 @@ static bool check_policy(const pchie_anchor_log *lg, const pchie_sth *s, const p
         bool good = false;
         const char *pub = kvget(rk, rv, rn, w);
         char *cpath;
-        asprintf(&cpath, "%s/cosigs/%llu_%s.txt", lg->dir, (unsigned long long)s->tree_size, w);
+        if (xasprintf(&cpath, "%s/cosigs/%llu_%s.txt", lg->dir, (unsigned long long)s->tree_size, w) < 0) {
+            kvfree(rk, rv, rn); free(ok); free(missing); *err = "out of memory"; return false;
+        }
         if (pub && strcmp(pub, "UNREGISTERED") != 0 && exists(cpath)) {
             char *sline = NULL;
             size_t n = 0;
@@ -476,7 +494,7 @@ int pchie_anchor_main(int argc, char **argv) {
         char *keys = join2(argv[2], "keys");
         if (!pchie_anchor_mkdir_p(keys)) { free(idp); free(keys); return die3("cannot mkdir"); }
         char *idline = NULL;
-        asprintf(&idline, "%s\n", argv[3]);
+        if (xasprintf(&idline, "%s\n", argv[3]) < 0) { free(idp); free(keys); return die3("out of memory"); }
         if (!pchie_anchor_spit(idp, idline, &err)) { free(idp); free(keys); free(idline); return die3(err); }
         free(idline);
         free(idp);
@@ -779,10 +797,13 @@ int pchie_anchor_main(int argc, char **argv) {
                 free(why); free(cl); packet_free(&p); pchie_sth_free(&s);
                 pchie_anchor_lock_release(&lk); pchie_anchor_record_free(&a); pchie_anchor_log_free(&lg); return die3(m);
             }
-            char *cp;
-            asprintf(&cp, "%s/cosigs/%llu_%s.txt", lg.dir, (unsigned long long)s.tree_size, wid);
-            char *body;
-            asprintf(&body, "%s\n", cl);
+            char *cp, *body;
+            if (xasprintf(&cp, "%s/cosigs/%llu_%s.txt", lg.dir, (unsigned long long)s.tree_size, wid) < 0 ||
+                xasprintf(&body, "%s\n", cl) < 0) {
+                free(cp); free(body); free(cl); packet_free(&p); pchie_sth_free(&s);
+                pchie_anchor_lock_release(&lk); pchie_anchor_record_free(&a); pchie_anchor_log_free(&lg);
+                return die3("out of memory");
+            }
             if (!pchie_anchor_spit(cp, body, &err)) { free(cp); free(body); free(cl); packet_free(&p); pchie_sth_free(&s);
                 pchie_anchor_lock_release(&lk); pchie_anchor_record_free(&a); pchie_anchor_log_free(&lg); return die3(err); }
             free(cp); free(body); free(cl);
@@ -813,7 +834,9 @@ int pchie_anchor_main(int argc, char **argv) {
         if (!pchie_sth_parse(t, &p.new_sth, &err)) { free(t); pchie_anchor_log_free(&lg); return die3(err); }
         free(t);
         char *held;
-        asprintf(&held, "%s/witness_held/%s.txt", lg.dir, argv[3]);
+        if (xasprintf(&held, "%s/witness_held/%s.txt", lg.dir, argv[3]) < 0) {
+            packet_free(&p); pchie_anchor_log_free(&lg); return die3("out of memory");
+        }
         if (exists(held)) {
             char *hs = NULL;
             size_t hn = 0;
@@ -884,14 +907,17 @@ int pchie_anchor_main(int argc, char **argv) {
         char *cl = NULL;
         char *why = witness_cosign(argv[3], argv[4], &p, &cl);
         if (why) { printf("WITNESS REFUSED: %s\n", why); free(why); free(cl); packet_free(&p); pchie_anchor_log_free(&lg); return 1; }
-        char *cp, *hp, *body, *hline;
-        asprintf(&cp, "%s/cosigs/%llu_%s.txt", lg.dir, (unsigned long long)p.new_sth.tree_size, argv[4]);
-        asprintf(&hp, "%s/witness_held/%s.txt", lg.dir, argv[4]);
-        asprintf(&body, "%s\n", cl);
+        char *cp = NULL, *hp = NULL, *body = NULL, *hline = NULL;
         pchie_buf nl;
         pchie_buf_init(&nl);
         (void)pchie_sth_line(&p.new_sth, &nl);
-        asprintf(&hline, "%s\n", pchie_buf_cstr(&nl));
+        if (xasprintf(&cp, "%s/cosigs/%llu_%s.txt", lg.dir, (unsigned long long)p.new_sth.tree_size, argv[4]) < 0 ||
+            xasprintf(&hp, "%s/witness_held/%s.txt", lg.dir, argv[4]) < 0 ||
+            xasprintf(&body, "%s\n", cl) < 0 ||
+            xasprintf(&hline, "%s\n", pchie_buf_cstr(&nl)) < 0) {
+            pchie_buf_free(&nl); free(cp); free(hp); free(body); free(hline); free(cl);
+            packet_free(&p); pchie_anchor_log_free(&lg); return die3("out of memory");
+        }
         pchie_buf_free(&nl);
         if (!pchie_anchor_spit(cp, body, &err) || !pchie_anchor_spit(hp, hline, &err)) {
             free(cp); free(hp); free(body); free(hline); free(cl); packet_free(&p); pchie_anchor_log_free(&lg); return die3(err);
@@ -911,7 +937,7 @@ int pchie_anchor_main(int argc, char **argv) {
         char *why = witness_cosign(argv[2], argv[3], &p, &cl);
         if (why) { printf("WITNESS REFUSED: %s\n", why); free(why); free(cl); packet_free(&p); return 1; }
         char *body;
-        asprintf(&body, "%s\n", cl);
+        if (xasprintf(&body, "%s\n", cl) < 0) { free(cl); packet_free(&p); return die3("out of memory"); }
         if (!pchie_anchor_spit(argv[5], body, &err)) { free(body); free(cl); packet_free(&p); return die3(err); }
         printf("cosigned tree_size=%llu\n", (unsigned long long)p.new_sth.tree_size);
         free(body); free(cl);
@@ -978,14 +1004,17 @@ int pchie_anchor_main(int argc, char **argv) {
             pchie_buf_free(&want); pchie_sth_free(&sth); free(text); free(l); kvfree(rk, rv, rn); pchie_anchor_log_free(&lg);
             return 1;
         }
-        char *cp, *hp, *body, *hline;
-        asprintf(&cp, "%s/cosigs/%llu_%s.txt", lg.dir, (unsigned long long)tn, argv[3]);
-        asprintf(&hp, "%s/witness_held/%s.txt", lg.dir, argv[3]);
-        asprintf(&body, "%s\n", l);
+        char *cp = NULL, *hp = NULL, *body = NULL, *hline = NULL;
         pchie_buf nl;
         pchie_buf_init(&nl);
         (void)pchie_sth_line(&sth, &nl);
-        asprintf(&hline, "%s\n", pchie_buf_cstr(&nl));
+        if (xasprintf(&cp, "%s/cosigs/%llu_%s.txt", lg.dir, (unsigned long long)tn, argv[3]) < 0 ||
+            xasprintf(&hp, "%s/witness_held/%s.txt", lg.dir, argv[3]) < 0 ||
+            xasprintf(&body, "%s\n", l) < 0 ||
+            xasprintf(&hline, "%s\n", pchie_buf_cstr(&nl)) < 0) {
+            pchie_buf_free(&nl); pchie_buf_free(&want); pchie_sth_free(&sth); free(text); free(l); kvfree(rk, rv, rn);
+            free(cp); free(hp); free(body); free(hline); pchie_anchor_log_free(&lg); return die3("out of memory");
+        }
         pchie_buf_free(&nl);
         if (!pchie_anchor_spit(cp, body, &err) || !pchie_anchor_spit(hp, hline, &err)) {
             pchie_buf_free(&want); pchie_sth_free(&sth); free(text); free(l); kvfree(rk, rv, rn);
@@ -1046,7 +1075,7 @@ int pchie_anchor_main(int argc, char **argv) {
         if (!pchie_sth_parse(st, &s, &err)) { free(st); pchie_anchor_record_free(&a); pchie_anchor_log_free(&lg); return die3(err); }
         free(st);
         uint8_t pub[48];
-        char det[400], root16[17];
+        char det[1024], root16[17];
         if (!pchie_anchor_log_pub(&lg, pub, &err)) { pchie_sth_free(&s); pchie_anchor_record_free(&a); pchie_anchor_log_free(&lg); return die3(err); }
         pchie_hex(s.root, 8, root16); /* first 16 hex chars = 8 bytes */
         /* wait, hex of 8 bytes is 16 chars. C++ uses hex(s.root).substr(0, 16) */
@@ -1120,7 +1149,9 @@ int pchie_anchor_main(int argc, char **argv) {
         }
         if (wp[0]) {
             char *cpath;
-            asprintf(&cpath, "%s/cosigs/%llu_%s.txt", lg.dir, (unsigned long long)s.tree_size, wid);
+            if (xasprintf(&cpath, "%s/cosigs/%llu_%s.txt", lg.dir, (unsigned long long)s.tree_size, wid) < 0) {
+                pchie_sth_free(&s); pchie_anchor_record_free(&a); pchie_anchor_log_free(&lg); return die3("out of memory");
+            }
             bool ok = false;
             if (exists(cpath)) {
                 char *ls = NULL;
@@ -1155,7 +1186,7 @@ int pchie_anchor_main(int argc, char **argv) {
         if (pol[0]) {
             policy P;
             if (!load_policy(pol, &P, &err)) { pchie_sth_free(&s); pchie_anchor_record_free(&a); pchie_anchor_log_free(&lg); return die3(err); }
-            char pdet[800];
+            char pdet[4096];
             const bool pok = check_policy(&lg, &s, &P, pdet, sizeof pdet, &err);
             Rline(&fails, "witness_policy", pok, pdet);
             policy_free(&P);

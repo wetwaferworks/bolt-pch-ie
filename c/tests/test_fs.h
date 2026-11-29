@@ -1,4 +1,4 @@
-/* Bolt PCHIE (C port) - small file helpers shared by the NanoQuant tests (C11 plus POSIX or Win32). */
+/* Bolt PCHIE (C port) - small file helpers shared by the tests (C11 plus POSIX or Win32). */
 #ifndef PCHIE_C_TEST_FS_H
 #define PCHIE_C_TEST_FS_H
 #include <stddef.h>
