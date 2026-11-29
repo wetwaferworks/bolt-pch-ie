@@ -1,6 +1,6 @@
 # Bolt PCHIE → pure C11: port report
 
-Written on the box under `/workspace/scratch/pchie-c/` on Sat Nov 21, 2026, finished at about 03:30 ET.
+Written on the box under `the box working tree/` on Sat Nov 21, 2026, finished at about 03:30 ET.
 Credits: Cortana (SpaceXAI, Grok Bot) wrote the original implementation. Jaydee Wetwork designed the
 architecture. Elfie drew the UML designs. Neon's four diagrams (`ref/*.png`) were the reference.
 
@@ -17,7 +17,7 @@ architecture. Elfie drew the UML designs. Neon's four diagrams (`ref/*.png`) wer
   They are reference only: `render_diagrams.py` was not copied, and there is no Python anywhere in the port.
 
 ## 2. The live exe (not touched)
-`D:\scratch\pchie-2026-11-17\build-rf-cuda\Release\pchie_nanoquant.exe`, 401,920 bytes, mtime 11/19/2026 12:56:00 PM,
+`<LIVE_NQ_EXE>`, 401,920 bytes, mtime 11/19/2026 12:56:00 PM,
 SHA-256 `9855DDF5A1A5836ECC39F5ABC29E1AA4FDA7D3145E124E61A2A191A176F8021F`. It was running as PID 31292
 (`factor ... --bits 1.0 --bits 0.8 --iters 400 --seed 0 --cuda`). The C build has different names
 (`pchie_c`, `pchie_nanoquant_c`, ...) and lives only on the box. The SHA was re-checked read-only at the end (section 9).
@@ -102,7 +102,7 @@ No golden hash changed. Every output listed in section 4 is identical apart from
 - The copied C API headers `pchie_nanoquant*.h` still describe the code as "Clean-room C++". The text is kept as provenance.
 
 ## 8. Open questions for JD
-1. Where should the C source live on TheWorkstation? For example `D:\scratch\pchie-c\` next to the C++ build, or a folder
+1. Where should the C source live on TheWorkstation? For example `the workstation repo\` next to the C++ build, or a folder
    in the bolt-pch-ie repo (a commit only with your go). Nothing has been written there yet.
 2. GPU path: should it be C against a vendor API (CUDA driver API, or cuBLAS/cuSOLVER called from C, with kernels as PTX),
    or CPU-only (OpenMP), or no CUDA at all? "No CUDA" rules out `.cu` sources, so a C GPU path would load precompiled PTX
@@ -214,7 +214,7 @@ was observed in CPU parity. No module has been approved for removal or silently 
 ### Reproduce locally on the box
 
 ```
-cd /workspace/scratch/pchie-c/c
+cd the box C port
 make -j8 && make test && make scan
 make -j8 CUDA=1 BUILD=build-cuda NVCC=/tmp/pc2/cuda13/bin/nvcc
 make CUDA=1 BUILD=build-cuda g4-test
@@ -274,8 +274,8 @@ NOT done (honest list):
 Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
 - 09:22 ET HOLD (JD via Cortana): MiniJson port was at the reading stage only, so no code was written and none is
   left half-done. Tree unchanged since the 08:55 matrix (`make test`, scan, CUDA, Windows all OK). Nothing was ever
-  written to or run on TheWorkstation (no D:\scratch\pchie-c\). Stopped awaiting the new plan.
-- 09:40 ET TheWorkstation (`D:\scratch\pchie-c`, WSL gcc 13.3 / glibc 2.39, nice 19): `make test MJ_HEMI=none
+  written to or run on TheWorkstation (no the workstation repo\). Stopped awaiting the new plan.
+- 09:40 ET TheWorkstation (`the workstation repo`, WSL gcc 13.3 / glibc 2.39, nice 19): `make test MJ_HEMI=none
   LIBM_GOLDENS=skip PJ_TMP=/tmp/pchie-c-peachy` passes. New make knobs: `MJ_HEMI=none` (skip the two mj_hemi
   steps), `PJ_TMP` (Peachy scratch on a chmod-capable fs; drvfs ignores chmod), `LIBM_GOLDENS=skip` (labels the 12
   NanoQuant reconstruct hash checks SKIPPED KNOWN-LIBM; the tool still runs). WSL runs as root, so Peachy skips its
@@ -291,7 +291,7 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
   so KNOWN-LIBM skip removed; `make test` green on box and WSL with no skip. Details: CHANGELOG-pcmath.md.
   Accuracy vs true value: exp<1 ulp, log<2, cos<2, pow(non-integer)<8 (integer exponent is exact binary
   exponentiation), tanhf<1 float ulp. Recommendation from 09:40 is now implemented. MiniJson still pending.
-- 09:56 ET PAUSE (JD). MiniJson was at the source-reading stage, no code written, nothing half-done. Clean checkpoint = the pc_math state: make test green on box and WSL (D:\scratch\pchie-c), no skip flags. Module port (MiniJson first) not yet started.
+- 09:56 ET PAUSE (JD). MiniJson was at the source-reading stage, no code written, nothing half-done. Clean checkpoint = the pc_math state: make test green on box and WSL (the workstation repo), no skip flags. Module port (MiniJson first) not yet started.
 
 ## 12. 2026-11-29 box-only phase (7:45-7:55 AM ET)
 - **Locks:** none in either tree. No mutex, critical section, condition variable, std::lock, rwlock, semaphore or
@@ -665,7 +665,7 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
     pages). `--workers`, `--loop-guard`, and `pchie_parse_stream_auth_flags` match the C++. Core-test without
     `PCHIE_MODEL` skips the real section and stays green (C++ would FAIL).
   - `tests/golden/stageb_door_tiny.txt`: regenerated on the box from
-    `build-orig/pchie_stageb_door_test --workers 8` with `PCHIE_MODEL=/workspace/scratch/pchie-c/c/build/tg/tiny.gguf`
+    `build-orig/pchie_stageb_door_test --workers 8` with `PCHIE_MODEL=<tiny.gguf>`
     (sha256 `16fddefeb818067e131f62da81b56fc4be09f7be0ad32b523973cb457017c1a1`). `/tmp/cppruns/*.tiny.txt` were
     treated as unverified and not used. `wall_clock_s` is masked. `make test` model-test compares the C port with
     `--workers 8` against this golden.

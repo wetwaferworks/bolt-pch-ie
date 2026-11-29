@@ -1,37 +1,3 @@
 build/
 build-*/
-*.orig
-
-# Never commit keys, anchor or witness state, run outputs, recordings, or large binaries.
-anchoring/log/
-anchoring/witness/
-anchoring/build/
-anchoring/witness_out/*
-anchoring/witness_in/*
-*.key
-*.pem
-recordings/
-*.mp4
 *.gguf
-*.exe
-*.dll
-*.pdb
-*.obj
-*.lib
-runs/
-VOID_*/
-# Local lab artifacts and secrets. Never commit these.
-local/
-tesla-seed.bin
-# Little Nemo's episodic memory ledger lives in the user data folder; never commit a copy.
-nemo_episodic.bin
-nemo_episodic.bin.tmp
-nemo_priors.txt
-nemo_chat_notes.bin
-nemo_episodic.lock.d/
-neml-test/
-vision/pure.inc
-
-# Python caches from the off-path adapter tests.
-__pycache__/
-*.pyc

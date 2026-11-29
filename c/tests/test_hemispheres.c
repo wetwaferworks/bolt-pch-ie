@@ -305,7 +305,7 @@ static bool po(const char *p, pchie_err *why) { return pchie_path_ok(p, strlen(p
 
 static void test_paths(void) {
     pchie_err why;
-    CHECK(po("D:\\scratch\\hemi-runs-2026-11-19\\real e4b & more", &why));
+    CHECK(po("D:\\runs\\real e4b & more", &why));
     CHECK(po("/tmp/caf\xc3\xa9", &why));
     CHECK(!po("", &why));
     CHECK(!po("a\nb", &why));

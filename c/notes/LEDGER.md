@@ -1,18 +1,18 @@
-# PCHIE-C pickup ledger - updated 2026-11-29 1:17 PM ET (Mr Data)
+# PCHIE-C pickup ledger - updated 2026-11-29 1:17 PM ET
 
 ## Where things are
-- Box working tree: /workspace/scratch/pchie-c/ (c/ = the port; notes in c/notes; src-orig/ = C++ reference 7227c05).
-- TheWorkstation: D:\scratch\pchie-c is now a git repo.
+- Box working tree: the box working tree/ (c/ = the port; notes in c/notes; src-orig/ = C++ reference 7227c05).
+- TheWorkstation: the workstation repo is now a git repo.
   - main = 7227c05, the consortium bolt-pch-ie main, fetched into refs/remotes/consortium/main. No remote configured.
   - c-port = 8aef16829bd30de12f2521ac18750672601d6060, "Start pure C port of the harness" (2026-11-29 8:00 AM ET), adding c/ (216 files) on top of main. Tree clean, 739 tracked files.
   - Layout: upstream at the root; the whole port under c/. Nov 21 leftovers are in nov21-leftovers\ (excluded locally).
   - Details: workstation-sync.md.
 - Parity reference: 7227c05. Still consortium main HEAD as of 2026-11-29 (JD checked). Ignore bolt-pch-ie-public and -release.
-- Reading folder for JD: C:\Users\jdwetwork\OneDrive\Desktop\PCHIE Pure C Port.
+- Reading folder for JD: the Desktop reading folder.
 - No commits or pushes. Push only on JD's own go.
 
 ## Placement decisions (Cortana, 2026-11-29 7:48)
-- Sync D:\scratch\pchie-c from consortium bolt-pch-ie main (read-only source). Keep the old port work on local branch c-port-nov21. No push.
+- Sync the workstation repo from consortium bolt-pch-ie main (read-only source). Keep the old port work on local branch c-port-nov21. No push.
 - Parity reference = 7227c05 (it IS current consortium main).
 - CUDA, JD's ruling 7:58 AM: "We do CUDA acceleration where possible, but we also have fallback methods in C for
   those without Nvidia cards."
@@ -203,7 +203,7 @@
    PORT_MAP). Syncing the box tree to the workstation needs JD's go.
 1. The workstation make test + thread gate (WSL) was stopped by JD: treat it as DENIED. Don't run it, or touch the
    workstation at all, until the user says JD asked for it. The copied tarballs stay where they are. If he asks:
-   `wsl -e bash -c 'cd /mnt/d/scratch/pchie-c/c && nice -n 19 taskset -c 0,1 make -j2 BUILD=build-1129 MJ_HEMI=none PJ_TMP=/tmp/pchie-peachy-1129 test'`
+   `wsl -e bash -c 'cd the workstation C port (WSL path) && nice -n 19 taskset -c 0,1 make -j2 BUILD=build-1129 MJ_HEMI=none PJ_TMP=/tmp/pchie-peachy-1129 test'`
    Expected hashes at 1/4/8 threads are in REPORT section 16 (latest).
 2. Next, in order:
    - StageB* core, FailureTrace, TraceL1RetryHarness, RL engine core and contract layers, RunCompare,
@@ -248,5 +248,5 @@
 - Pure C11 (assembly OK; no C++/Python/CUDA in the core; CUDA only in the optional acceleration module, c/accel/).
 - Zero mutex. Hash-identical to the C++ and across 1/4/8 threads.
 - Human-looking names and commits.
-- Stay out of .aaa.www.inc (read-only source for the sync), nanoquant-queue and mjolnir dirs. D:\models is read-only.
+- Stay out of the local consortium tree (read-only source for the sync), nanoquant-queue and mjolnir dirs. The models directory is read-only.
 - pchie_nanoquant.exe is never touched.

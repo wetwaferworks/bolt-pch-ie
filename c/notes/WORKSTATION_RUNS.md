@@ -1,10 +1,10 @@
 # TheWorkstation runs — prepared, NOT executed (each needs JD's go)
 
 Nothing here has been run, and nothing has been copied to TheWorkstation. Placement is still undecided.
-Never rebuild, rename or delete `D:\scratch\pchie-2026-11-17\build-rf-cuda\Release\pchie_nanoquant.exe`
+Never rebuild, rename or delete `<LIVE_NQ_EXE>`
 (SHA-256 9855DDF5A1A5836ECC39F5ABC29E1AA4FDA7D3145E124E61A2A191A176F8021F). The C binaries keep the `_c` names.
 Placeholders: `<TARGET_DIR>` = the approved C build folder, `<ORIG_BUILD>` = the original C++ Release folder,
-`<E4B_MODEL.gguf>` = `D:\models\Bolt-E4B-4GB\Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf` (read-only; do not run without JD's go).
+`<E4B_MODEL.gguf>` = `<E4B_MODEL.gguf>` (read-only; do not run without JD's go).
 
 ## 0. Build (Windows CUDA build is unverified; on the box only Linux nvcc 13.0.88 was tested)
     make windows                                   # CPU-only .exe, verified under wine

@@ -6,7 +6,7 @@ Credit Cortana as the original implementer and JD for the architecture. Neon's 4
 ## Rules
 - Never rebuild, rename, move or overwrite `pchie_nanoquant.exe` or anything it loads. The C build uses new names (`pchie_c*`).
 - TheWorkstation: read-only inspection and copying files off it only. No builds, runs or GPU use there, and no writes in this phase.
-- All work happens on the box under `/workspace/scratch/pchie-c/`, in one working tree. No commits, branches, pushes or new repos.
+- All work happens on the box under `the box working tree/`, in one working tree. No commits, branches, pushes or new repos.
 - Engine style: mutex-free (no pthread mutex/cond/sem in our objects), deterministic, hash-checked. Every existing output
   and golden stays bit-identical, and any intended difference is listed as old → new with its cause.
 - Neutral names only (bad/spoof/violation). No Python anywhere, including the build and tests.
