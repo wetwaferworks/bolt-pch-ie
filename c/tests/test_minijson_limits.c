@@ -67,10 +67,14 @@ static sbuf obj(size_t n) {
 static sbuf quoted(char c, size_t n) { sbuf b = {0}; sb_puts(&b, "\""); sb_rep(&b, c, n); sb_puts(&b, "\""); return b; }
 #define FREE(b) free((b).p)
 
-static double now_s(void) {
+static double now_s(void) { /* timing line only (dropped from the diff); mingw lacks timespec_get */
+#if defined(TIME_UTC)
     struct timespec ts;
     timespec_get(&ts, TIME_UTC);
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+#else
+    return (double)clock() / (double)CLOCKS_PER_SEC;
+#endif
 }
 
 int main(void) {

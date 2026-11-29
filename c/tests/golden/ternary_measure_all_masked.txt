@@ -1,0 +1,312 @@
+# Ternary measurements
+
+Tier detected: avx2. AVX2 research kernels: yes. Threads for multi-thread rows: 4.
+
+## M1. Scales
+
+### M1.1 Absmean vs fitted scale, one group of 128 weights (2,048 groups per row)
+
+| Distribution | Fit | Relative MSE | SQNR (dB) | Zeros | Gain over absmean (dB) |
+|---|---|---|---|---|---|
+| Gaussian | absmean | 0.2610 | 5.83 | 30.9% | +0.00 |
+| Gaussian | least squares (exact, sort) | 0.1871 | 7.28 | 45.8% | +1.45 |
+| Gaussian | Lloyd, 8 steps | 0.1871 | 7.28 | 45.4% | +1.45 |
+| Laplacian | absmean | 0.3897 | 4.09 | 39.2% | +0.00 |
+| Laplacian | least squares (exact, sort) | 0.2578 | 5.89 | 62.8% | +1.79 |
+| Laplacian | Lloyd, 8 steps | 0.2580 | 5.88 | 61.9% | +1.79 |
+| Student-t (4 dof) | absmean | 0.4083 | 3.89 | 35.6% | +0.00 |
+| Student-t (4 dof) | least squares (exact, sort) | 0.2932 | 5.33 | 59.4% | +1.44 |
+| Student-t (4 dof) | Lloyd, 8 steps | 0.3017 | 5.20 | 57.8% | +1.31 |
+| Q4-style grid | absmean | 0.2398 | 6.20 | 33.2% | +0.00 |
+| Q4-style grid | least squares (exact, sort) | 0.1693 | 7.71 | 46.7% | +1.51 |
+| Q4-style grid | Lloyd, 8 steps | 0.1757 | 7.55 | 34.9% | +1.35 |
+
+Converter cost per weight (one thread): absmean NS ns, least squares NS ns, Lloyd NS ns.
+
+### M1.2 Scale granularity, error per byte (1,024 x 2,560, absmean and least squares)
+
+Output error is ||y - W x|| / ||W x|| through the shipping int8-activation path (per-tensor and per-block) or the same math in double for per-row (not a shipping format).
+
+| Weights | Granularity | Fit | Scale cost (bpw) | I2 total bpw | B3 total bpw | Weight SQNR (dB) | Output error |
+|---|---|---|---|---|---|---|---|
+| Gaussian, uniform scale | per tensor | absmean | 0.0000 | 2.000 | 1.600 | 5.80 | 0.5069 |
+| Gaussian, uniform scale | per tensor | least squares | 0.0000 | 2.000 | 1.600 | 7.21 | 0.4450 |
+| Gaussian, uniform scale | per row | absmean | 0.0125 | 2.013 | 1.613 | 5.80 | 0.5081 |
+| Gaussian, uniform scale | per row | least squares | 0.0125 | 2.013 | 1.613 | 7.22 | 0.4437 |
+| Gaussian, uniform scale | per 128 block | absmean | 0.2500 | 2.250 | 1.850 | 5.84 | 0.5050 |
+| Gaussian, uniform scale | per 128 block | least squares | 0.2500 | 2.250 | 1.850 | 7.28 | 0.4381 |
+| Gaussian, row scales vary (sigma 0.5) | per tensor | absmean | 0.0000 | 2.000 | 1.600 | 3.73 | 0.6442 |
+| Gaussian, row scales vary (sigma 0.5) | per tensor | least squares | 0.0000 | 2.000 | 1.600 | 5.12 | 0.5558 |
+| Gaussian, row scales vary (sigma 0.5) | per row | absmean | 0.0125 | 2.013 | 1.613 | 5.80 | 0.5064 |
+| Gaussian, row scales vary (sigma 0.5) | per row | least squares | 0.0125 | 2.013 | 1.613 | 7.21 | 0.4512 |
+| Gaussian, row scales vary (sigma 0.5) | per 128 block | absmean | 0.2500 | 2.250 | 1.850 | 5.84 | 0.4977 |
+| Gaussian, row scales vary (sigma 0.5) | per 128 block | least squares | 0.2500 | 2.250 | 1.850 | 7.28 | 0.4398 |
+| Gaussian, row + block scales vary, 16 outlier columns | per tensor | absmean | 0.0000 | 2.000 | 1.600 | 2.68 | 0.7318 |
+| Gaussian, row + block scales vary, 16 outlier columns | per tensor | least squares | 0.0000 | 2.000 | 1.600 | 3.98 | 0.6250 |
+| Gaussian, row + block scales vary, 16 outlier columns | per row | absmean | 0.0125 | 2.013 | 1.613 | 3.63 | 0.6626 |
+| Gaussian, row + block scales vary, 16 outlier columns | per row | least squares | 0.0125 | 2.013 | 1.613 | 4.69 | 0.5886 |
+| Gaussian, row + block scales vary, 16 outlier columns | per 128 block | absmean | 0.2500 | 2.250 | 1.850 | 4.54 | 0.6004 |
+| Gaussian, row + block scales vary, 16 outlier columns | per 128 block | least squares | 0.2500 | 2.250 | 1.850 | 5.86 | 0.5594 |
+| Laplacian, row + block scales vary | per tensor | absmean | 0.0000 | 2.000 | 1.600 | 2.42 | 0.7416 |
+| Laplacian, row + block scales vary | per tensor | least squares | 0.0000 | 2.000 | 1.600 | 4.25 | 0.6111 |
+| Laplacian, row + block scales vary | per row | absmean | 0.0125 | 2.013 | 1.613 | 3.28 | 0.6688 |
+| Laplacian, row + block scales vary | per row | least squares | 0.0125 | 2.013 | 1.613 | 5.05 | 0.5447 |
+| Laplacian, row + block scales vary | per 128 block | absmean | 0.2500 | 2.250 | 1.850 | 4.09 | 0.6253 |
+| Laplacian, row + block scales vary | per 128 block | least squares | 0.2500 | 2.250 | 1.850 | 5.89 | 0.5138 |
+
+### M1.3 Conversion precision: absmean in double, stored as float32, and the W / gamma comparison
+
+Per-tensor absmean over 17694720 weights: double sum gives gamma 0.0180860758, a float32 running sum gives 0.0175103638 (relative difference 3.18e-02), which changes 182902 codes (1.0337%).
+
+| Comparison | Code changes vs exact, 17.7M random weights | Code changes vs exact, 1M boundary weights |
+|---|---|---|
+| double division (shipping) | 0 | 0 |
+| float division | 0 | 0 |
+| float multiply by 1/gamma | 0 | 40335 |
+| compare |w| with 0.5f * gamma (exact) | 0 | 0 |
+
+Edge cases through the shipping quantizer and matvec (one 32 x 128 tensor, per-block scales):
+
+| Case | Stored gamma | Codes | Shipping matvec, Gaussian activations | Shipping matvec, flat activations (xq = 127) | Research quantizer and matvec_i2 |
+|---|---|---|---|---|---|
+| tiny weights (1e-41, subnormal gamma) | 0 | 0 of 4096 non-zero | ok; 0 of 32 non-finite, 0 subnormal | ok; 0 of 32 non-finite, 0 subnormal | gamma 0, 0 of 128 non-zero; flat activations: ok, y = 0 |
+| weights near FLT_MIN (1.2e-38) | 0 | 0 of 4096 non-zero | ok; 0 of 32 non-finite, 0 subnormal | ok; 0 of 32 non-finite, 0 subnormal | gamma 0, 0 of 128 non-zero; flat activations: ok, y = 0 |
+| ordinary (0.02) | 0.0157 | 2843 of 4096 non-zero | ok; 0 of 32 non-finite, 0 subnormal | ok; 0 of 32 non-finite, 0 subnormal | gamma 0.0157, 85 of 128 non-zero; flat activations: ok, y = 0.0156564 |
+| huge weights (1e36) | 7.83e+35 | 2843 of 4096 non-zero | ok; 0 of 32 non-finite, 0 subnormal | non-finite value; 0 of 32 non-finite, 0 subnormal | gamma 7.83e+35, 85 of 128 non-zero; flat activations: ok, y = 7.82822e+35 |
+| weights near FLT_MAX (2e37, peaks about 8e37) | 1.57e+37 | 2843 of 4096 non-zero | non-finite value; 0 of 32 non-finite, 0 subnormal | non-finite value; 0 of 32 non-finite, 0 subnormal | gamma 1.57e+37, 85 of 128 non-zero; flat activations: non-finite value, y = 0 |
+
+## M2. Accumulation and rounding
+
+### M2.1 Float tail versus higher precision, per-128-block scales
+
+Reference: exact integer block sums, each times its gamma (exact in double), summed with Neumaier compensation, times the activation scale. Errors in units in the last place of the float32 result (ulp), 512 rows per width, Gaussian weights with row and block scale variation; 'outliers' adds 8 activation channels at 20 sigma.
+
+| Width | Activations | Shipping: int32 blocks + float tail, max / mean ulp | same, max error / (sum of block magnitudes x 2^-24) | Double tail, max / mean ulp | Float32 dequantized dot, max / mean ulp | same, max normalized | Float32 sum of integer products exact? | Quantization error, relative to ||y|| |
+|---|---|---|---|---|---|---|---|---|
+| 2560 | Gaussian | 919.47 / 4.222 | 3.38 | 0.50 / 0.242 | 2284.5 / 26.29 | 18.8 | yes | 0.5095 |
+| 2560 | 8 outliers | 98.21 / 2.442 | 2.17 | 0.50 / 0.244 | 1865.6 / 21.27 | 21.7 | yes | 0.5222 |
+| 4096 | Gaussian | 6574.14 / 15.896 | 1.97 | 0.50 / 0.263 | 21751.9 / 72.56 | 23.9 | yes | 0.4985 |
+| 4096 | 8 outliers | 130.09 / 2.442 | 1.88 | 0.50 / 0.261 | 1330.9 / 19.06 | 13.3 | yes | 0.5113 |
+| 6912 | Gaussian | 584.49 / 4.911 | 1.81 | 0.50 / 0.249 | 7175.5 / 45.60 | 16.1 | yes | 0.5378 |
+| 6912 | 8 outliers | 559.46 / 5.698 | 2.09 | 0.50 / 0.250 | 4651.9 / 37.18 | 16.4 | yes | 0.4862 |
+| 8192 | Gaussian | 7911.33 / 20.413 | 2.28 | 0.50 / 0.251 | 1657.7 / 36.93 | 19.4 | yes | 0.5226 |
+| 8192 | 8 outliers | 295.45 / 3.707 | 1.97 | 0.50 / 0.248 | 1883.4 / 31.96 | 25.1 | yes | 0.5289 |
+| 16384 | Gaussian | 271.49 / 4.998 | 1.69 | 0.50 / 0.243 | 1716.1 / 43.34 | 21.5 | yes | 0.5212 |
+| 16384 | 8 outliers | 317.96 / 6.170 | 1.65 | 0.50 / 0.242 | 4593.0 / 54.00 | 22.1 | yes | 0.5457 |
+
+Bound check: |q x| <= 127, so a block sums to at most 16,256 and a 16,384-wide row to 2,080,768, under both 2^31 (int32) and 2^24 (exact in float32).
+
+### M2.2 Rounding rules for offline conversion (inference stays round-half-to-even)
+
+Absmean per 128 block. 'Ties' counts weights with W / gamma exactly +-0.5. 'Slope' is E[W Wq] / E[W^2] (1.0 = no shrinkage); 'bias' is the mean of (Wq - W) / gamma for positive W (negative W mirrors it).
+
+| Weights | Rule | Ties per million | Relative MSE | Slope | Bias for W > 0 (units of gamma) | Output error |
+|---|---|---|---|---|---|---|
+| Gaussian | half to even (ties to 0) | 0.0 | 0.2606 | 0.5912 | -0.3089 | 0.5432 |
+| Gaussian | half away (ties to +-1) | 0.0 | 0.2606 | 0.5912 | -0.3089 | 0.5432 |
+| Gaussian | stochastic | 0.0 | 0.2911 | 0.5783 | -0.3016 | 0.5649 |
+| Laplacian | half to even (ties to 0) | 0.0 | 0.3896 | 0.4585 | -0.3923 | 0.6358 |
+| Laplacian | half away (ties to +-1) | 0.0 | 0.3896 | 0.4585 | -0.3923 | 0.6358 |
+| Laplacian | stochastic | 0.0 | 0.4160 | 0.4516 | -0.3672 | 0.6386 |
+| Q4-style grid | half to even (ties to 0) | 0.0 | 0.2401 | 0.5981 | -0.3685 | 0.4968 |
+| Q4-style grid | half away (ties to +-1) | 0.0 | 0.2401 | 0.5981 | -0.3685 | 0.4968 |
+| Q4-style grid | stochastic | 0.0 | 0.2689 | 0.5922 | -0.3356 | 0.5176 |
+
+Activations (inference rule, round half to even): exact ties per million values: float32 inputs 1.86, bfloat16 inputs 2458.98; mean rounding error per value (units of one int8 step): -1.99e-04 / -1.06e-04.
+
+## M3. Packing
+
+### M3.1 Density
+
+| Format | Weight bits per weight | Notes |
+|---|---|---|
+| I2 (shipping compute) | 2.000 | 32 bytes per 128-weight block |
+| B3 (shipping storage, row-contiguous) | 1.600 | ceil(cols / 5) bytes per row; not block aligned |
+| B3B (research, block aligned) | 1.625 | 26 bytes per 128-weight block |
+| TL3 (research, sign + 4-bit index per 3) | 1.680 | 43 triples per block (1 zero pad), 860 bytes per 32 x 128 tile |
+| Entropy limit for uniform trits | 1.585 | log2(3) |
+
+Per-128-block float32 scales add 0.25 bpw to any of these; per-tensor adds about 0.
+
+### M3.2 Decode throughput (one thread, 2,048 x 8,192 weights, trits to int8)
+
+| Format | Path | Weights per ns | Packed input GB/s |
+|---|---|---|---|
+| I2 | scalar (shipping unpack_row) | T | T |
+| I2 | AVX2 | T | T |
+| B3 | scalar divide (shipping unpack_row) | T | T |
+| B3 | scalar 243-entry table | T | T |
+| B3B | scalar divide | T | T |
+| B3B | AVX2 multiply-high | T | T |
+| TL3 | scalar | T | T |
+
+### M3.3 GEMV throughput (per-128-block scales, int8 activations)
+
+Every kernel's output is compared with the shipping scalar reference bit for bit on the same run.
+
+| Shape | Kernel | Threads | Median ms | Weights per ns | Packed weight GB/s | Bits match reference |
+|---|---|---|---|---|---|---|
+| 2048 x 2048 | I2 scalar (reference) | 1 | T | T | T | yes |
+| 2048 x 2048 | I2 scalar (reference) | 4 | T | T | T | yes |
+| 2048 x 2048 | I2 AVX2 biased (shipping) | 1 | T | T | T | yes |
+| 2048 x 2048 | I2 AVX2 biased (shipping) | 4 | T | T | T | yes |
+| 2048 x 2048 | I2 AVX2 signed | 1 | T | T | T | yes |
+| 2048 x 2048 | I2 AVX2 signed | 4 | T | T | T | yes |
+| 2048 x 2048 | I2 AVX2 biased + zero-skip | 1 | T | T | T | yes |
+| 2048 x 2048 | I2 AVX2 biased + zero-skip | 4 | T | T | T | yes |
+| 2048 x 2048 | B3B scalar | 1 | T | T | T | yes |
+| 2048 x 2048 | B3B scalar | 4 | T | T | T | yes |
+| 2048 x 2048 | B3B AVX2 | 1 | T | T | T | yes |
+| 2048 x 2048 | B3B AVX2 | 4 | T | T | T | yes |
+| 2048 x 2048 | TL3 scalar | 1 | T | T | T | yes |
+| 2048 x 2048 | TL3 scalar | 4 | T | T | T | yes |
+| 2048 x 2048 | TL3 AVX2 | 1 | T | T | T | yes |
+| 2048 x 2048 | TL3 AVX2 | 4 | T | T | T | yes |
+| 2048 x 2048 | shipping matvec() entry point, AVX2 tier | 1 | T | T | T | yes |
+| 2048 x 2048 | activation prep: int8 quantize / B3B planes / TL3 tables | 1 | T / T / T | | | |
+| 8192 x 8192 | I2 scalar (reference) | 1 | T | T | T | yes |
+| 8192 x 8192 | I2 scalar (reference) | 4 | T | T | T | yes |
+| 8192 x 8192 | I2 AVX2 biased (shipping) | 1 | T | T | T | yes |
+| 8192 x 8192 | I2 AVX2 biased (shipping) | 4 | T | T | T | yes |
+| 8192 x 8192 | I2 AVX2 signed | 1 | T | T | T | yes |
+| 8192 x 8192 | I2 AVX2 signed | 4 | T | T | T | yes |
+| 8192 x 8192 | I2 AVX2 biased + zero-skip | 1 | T | T | T | yes |
+| 8192 x 8192 | I2 AVX2 biased + zero-skip | 4 | T | T | T | yes |
+| 8192 x 8192 | B3B scalar | 1 | T | T | T | yes |
+| 8192 x 8192 | B3B scalar | 4 | T | T | T | yes |
+| 8192 x 8192 | B3B AVX2 | 1 | T | T | T | yes |
+| 8192 x 8192 | B3B AVX2 | 4 | T | T | T | yes |
+| 8192 x 8192 | TL3 scalar | 1 | T | T | T | yes |
+| 8192 x 8192 | TL3 scalar | 4 | T | T | T | yes |
+| 8192 x 8192 | TL3 AVX2 | 1 | T | T | T | yes |
+| 8192 x 8192 | TL3 AVX2 | 4 | T | T | T | yes |
+| 8192 x 8192 | shipping matvec() entry point, AVX2 tier | 1 | T | T | T | yes |
+| 8192 x 8192 | activation prep: int8 quantize / B3B planes / TL3 tables | 1 | T / T / T | | | |
+
+### M3.4 Zero-skip
+
+Absmean on Gaussian weights: 30.9% of weights are zero, 0 of 131072 128-blocks and 0 of 524288 32-groups are all zero (expected about 0.31^128 and 0.31^32, effectively never).
+
+| All-zero blocks | Biased AVX2, ms | Biased + zero-skip, ms | Speed-up |
+|---|---|---|---|
+| 0% | T | T | T |
+| 50% | T | T | T |
+| 90% | T | T | T |
+| 99% | T | T | T |
+
+## M4. Integer softmax and RMSNorm
+
+### M4.1 2^f for f in [0, 1), exhaustive over all 65,536 Q16 inputs
+
+| Method | Table bytes | Max relative error | Mean relative error |
+|---|---|---|---|
+| 256-entry table (bin-centred) | 1024 | 1.35e-03 | 6.77e-04 |
+| 64-entry table + linear interpolation | 260 | 1.47e-05 | 9.77e-06 |
+| degree-3 polynomial (minimax relative) | 16 | 7.49e-05 | 4.71e-05 |
+
+log2(e) in fixed point: Q16 relative error 4.89e-06, Q30 relative error 2.07e-10. At a max-subtracted logit of -30 that moves the exponent by 1.47e-04 (Q16) or 6.20e-09 (Q30), a relative change in that weight of the same size.
+
+### M4.2 Softmax against double (probabilities in Q16; 200 rows per case)
+
+'Downstream' is max |sum (p - p_ref) v| over 64 random value columns in [-1, 1], the error an attention output would see. The Q16 output grid alone allows up to n / 2 * 2^-16 of L1 error.
+
+| Logits | n | Method | Output | Max abs error in p | Max rel error, p > 1e-3 | Mean L1 error | Max downstream error |
+|---|---|---|---|---|---|---|---|
+| N(0, 1) | 128 | 256-entry table (bin-centred) | Q16 | 9.69e-05 | 8.57e-03 | 8.40e-04 | 2.42e-04 |
+| N(0, 1) | 128 | 64-entry table + linear interpolation | Q16 | 7.96e-06 | 7.52e-03 | 4.87e-04 | 1.08e-04 |
+| N(0, 1) | 128 | degree-3 polynomial (minimax relative) | Q16 | 1.16e-05 | 7.52e-03 | 4.89e-04 | 1.07e-04 |
+| N(0, 1) | 128 | 256-entry table (bin-centred) | Q24 | 8.99e-05 | 1.69e-03 | 6.31e-04 | 2.23e-04 |
+| N(0, 1) | 128 | 64-entry table + linear interpolation | Q24 | 1.43e-06 | 3.65e-05 | 5.25e-06 | 2.13e-06 |
+| N(0, 1) | 128 | degree-3 polynomial (minimax relative) | Q24 | 5.73e-06 | 1.12e-04 | 4.37e-05 | 1.34e-05 |
+| N(0, 1) | 1024 | 256-entry table (bin-centred) | Q16 | 2.86e-05 | 8.76e-03 | 4.01e-03 | 3.60e-04 |
+| N(0, 1) | 1024 | 64-entry table + linear interpolation | Q16 | 7.83e-06 | 7.52e-03 | 3.92e-03 | 3.34e-04 |
+| N(0, 1) | 1024 | degree-3 polynomial (minimax relative) | Q16 | 8.43e-06 | 7.59e-03 | 3.92e-03 | 3.53e-04 |
+| N(0, 1) | 1024 | 256-entry table (bin-centred) | Q24 | 2.57e-05 | 1.49e-03 | 6.66e-04 | 9.02e-05 |
+| N(0, 1) | 1024 | 64-entry table + linear interpolation | Q24 | 4.48e-07 | 4.03e-05 | 1.64e-05 | 1.43e-06 |
+| N(0, 1) | 1024 | degree-3 polynomial (minimax relative) | Q24 | 1.44e-06 | 1.15e-04 | 4.96e-05 | 6.62e-06 |
+| N(0, 1) | 4096 | 256-entry table (bin-centred) | Q16 | 1.34e-05 | 8.79e-03 | 1.56e-02 | 6.53e-04 |
+| N(0, 1) | 4096 | 64-entry table + linear interpolation | Q16 | 7.64e-06 | 7.52e-03 | 1.56e-02 | 6.65e-04 |
+| N(0, 1) | 4096 | degree-3 polynomial (minimax relative) | Q16 | 7.80e-06 | 7.57e-03 | 1.56e-02 | 6.44e-04 |
+| N(0, 1) | 4096 | 256-entry table (bin-centred) | Q24 | 8.87e-06 | 1.41e-03 | 6.77e-04 | 4.37e-05 |
+| N(0, 1) | 4096 | 64-entry table + linear interpolation | Q24 | 1.90e-07 | 4.09e-05 | 6.14e-05 | 2.69e-06 |
+| N(0, 1) | 4096 | degree-3 polynomial (minimax relative) | Q24 | 7.16e-07 | 1.13e-04 | 8.07e-05 | 3.96e-06 |
+| N(0, 3) | 128 | 256-entry table (bin-centred) | Q16 | 2.79e-04 | 8.35e-03 | 7.83e-04 | 4.40e-04 |
+| N(0, 3) | 128 | 64-entry table + linear interpolation | Q16 | 1.08e-05 | 7.39e-03 | 4.64e-04 | 1.09e-04 |
+| N(0, 3) | 128 | degree-3 polynomial (minimax relative) | Q16 | 2.02e-05 | 7.39e-03 | 4.72e-04 | 1.13e-04 |
+| N(0, 3) | 128 | 256-entry table (bin-centred) | Q24 | 2.78e-04 | 1.69e-03 | 4.08e-04 | 4.32e-04 |
+| N(0, 3) | 128 | 64-entry table + linear interpolation | Q24 | 3.58e-06 | 3.92e-05 | 6.39e-06 | 6.12e-06 |
+| N(0, 3) | 128 | degree-3 polynomial (minimax relative) | Q24 | 1.65e-05 | 1.23e-04 | 2.97e-05 | 3.04e-05 |
+| N(0, 3) | 1024 | 256-entry table (bin-centred) | Q16 | 2.71e-04 | 8.56e-03 | 3.46e-03 | 5.23e-04 |
+| N(0, 3) | 1024 | 64-entry table + linear interpolation | Q16 | 1.06e-05 | 7.50e-03 | 3.16e-03 | 2.68e-04 |
+| N(0, 3) | 1024 | degree-3 polynomial (minimax relative) | Q16 | 1.85e-05 | 7.56e-03 | 3.16e-03 | 2.74e-04 |
+| N(0, 3) | 1024 | 256-entry table (bin-centred) | Q24 | 2.76e-04 | 1.76e-03 | 5.12e-04 | 4.11e-04 |
+| N(0, 3) | 1024 | 64-entry table + linear interpolation | Q24 | 3.48e-06 | 4.09e-05 | 1.93e-05 | 5.70e-06 |
+| N(0, 3) | 1024 | degree-3 polynomial (minimax relative) | Q24 | 1.60e-05 | 1.25e-04 | 4.68e-05 | 2.45e-05 |
+| N(0, 3) | 4096 | 256-entry table (bin-centred) | Q16 | 1.57e-04 | 8.66e-03 | 1.03e-02 | 5.51e-04 |
+| N(0, 3) | 4096 | 64-entry table + linear interpolation | Q16 | 9.70e-06 | 7.45e-03 | 1.00e-02 | 4.64e-04 |
+| N(0, 3) | 4096 | degree-3 polynomial (minimax relative) | Q16 | 1.67e-05 | 7.45e-03 | 1.00e-02 | 4.86e-04 |
+| N(0, 3) | 4096 | 256-entry table (bin-centred) | Q24 | 1.56e-04 | 1.68e-03 | 5.93e-04 | 3.54e-04 |
+| N(0, 3) | 4096 | 64-entry table + linear interpolation | Q24 | 3.43e-06 | 4.09e-05 | 6.39e-05 | 5.20e-06 |
+| N(0, 3) | 4096 | degree-3 polynomial (minimax relative) | Q24 | 1.37e-05 | 1.19e-04 | 9.22e-05 | 2.22e-05 |
+| N(0, 8) | 128 | 256-entry table (bin-centred) | Q16 | 2.97e-04 | 7.00e-03 | 2.86e-04 | 5.78e-04 |
+| N(0, 8) | 128 | 64-entry table + linear interpolation | Q16 | 1.09e-05 | 6.98e-03 | 1.00e-04 | 5.75e-05 |
+| N(0, 8) | 128 | degree-3 polynomial (minimax relative) | Q16 | 2.32e-05 | 6.98e-03 | 1.06e-04 | 5.97e-05 |
+| N(0, 8) | 128 | 256-entry table (bin-centred) | Q24 | 2.97e-04 | 1.88e-03 | 2.05e-04 | 5.68e-04 |
+| N(0, 8) | 128 | 64-entry table + linear interpolation | Q24 | 4.09e-06 | 3.66e-05 | 3.59e-06 | 7.33e-06 |
+| N(0, 8) | 128 | degree-3 polynomial (minimax relative) | Q24 | 1.84e-05 | 1.18e-04 | 1.43e-05 | 3.31e-05 |
+| N(0, 8) | 1024 | 256-entry table (bin-centred) | Q16 | 3.23e-04 | 7.32e-03 | 4.59e-04 | 5.72e-04 |
+| N(0, 8) | 1024 | 64-entry table + linear interpolation | Q16 | 1.09e-05 | 7.23e-03 | 2.60e-04 | 1.20e-04 |
+| N(0, 8) | 1024 | degree-3 polynomial (minimax relative) | Q16 | 2.53e-05 | 7.23e-03 | 2.68e-04 | 1.20e-04 |
+| N(0, 8) | 1024 | 256-entry table (bin-centred) | Q24 | 3.21e-04 | 1.80e-03 | 2.30e-04 | 5.77e-04 |
+| N(0, 8) | 1024 | 64-entry table + linear interpolation | Q24 | 4.25e-06 | 3.98e-05 | 6.25e-06 | 7.97e-06 |
+| N(0, 8) | 1024 | degree-3 polynomial (minimax relative) | Q24 | 1.92e-05 | 1.17e-04 | 1.97e-05 | 3.14e-05 |
+| N(0, 8) | 4096 | 256-entry table (bin-centred) | Q16 | 3.05e-04 | 8.15e-03 | 7.06e-04 | 4.79e-04 |
+| N(0, 8) | 4096 | 64-entry table + linear interpolation | Q16 | 1.05e-05 | 7.07e-03 | 4.77e-04 | 1.43e-04 |
+| N(0, 8) | 4096 | degree-3 polynomial (minimax relative) | Q16 | 2.25e-05 | 7.07e-03 | 4.83e-04 | 1.52e-04 |
+| N(0, 8) | 4096 | 256-entry table (bin-centred) | Q24 | 3.08e-04 | 1.92e-03 | 2.72e-04 | 4.89e-04 |
+| N(0, 8) | 4096 | 64-entry table + linear interpolation | Q24 | 4.28e-06 | 4.23e-05 | 1.05e-05 | 7.99e-06 |
+| N(0, 8) | 4096 | degree-3 polynomial (minimax relative) | Q24 | 1.80e-05 | 1.19e-04 | 2.44e-05 | 3.37e-05 |
+| one logit +10 above N(0, 1) | 128 | 256-entry table (bin-centred) | Q16 | 1.75e-05 | 7.95e-03 | 4.95e-04 | 1.12e-04 |
+| one logit +10 above N(0, 1) | 128 | 64-entry table + linear interpolation | Q16 | 7.94e-06 | 7.29e-03 | 4.95e-04 | 1.19e-04 |
+| one logit +10 above N(0, 1) | 128 | degree-3 polynomial (minimax relative) | Q16 | 7.94e-06 | 7.29e-03 | 4.95e-04 | 1.19e-04 |
+| one logit +10 above N(0, 1) | 1024 | 256-entry table (bin-centred) | Q16 | 2.48e-05 | 8.49e-03 | 3.98e-03 | 3.47e-04 |
+| one logit +10 above N(0, 1) | 1024 | 64-entry table + linear interpolation | Q16 | 9.58e-06 | 7.39e-03 | 3.98e-03 | 3.47e-04 |
+| one logit +10 above N(0, 1) | 1024 | degree-3 polynomial (minimax relative) | Q16 | 8.40e-06 | 7.39e-03 | 3.98e-03 | 3.47e-04 |
+| one logit +10 above N(0, 1) | 4096 | 256-entry table (bin-centred) | Q16 | 1.95e-05 | 8.76e-03 | 1.60e-02 | 6.87e-04 |
+| one logit +10 above N(0, 1) | 4096 | 64-entry table + linear interpolation | Q16 | 9.79e-06 | 7.41e-03 | 1.60e-02 | 6.57e-04 |
+| one logit +10 above N(0, 1) | 4096 | degree-3 polynomial (minimax relative) | Q16 | 8.79e-06 | 7.41e-03 | 1.60e-02 | 6.57e-04 |
+
+### M4.3 Integer RMSNorm
+
+| Newton steps from the 64-entry seed | Max relative error of 1/sqrt, dense sweep of [1, 4) |
+|---|---|
+| 0 | 7.72e-03 |
+| 1 | 8.92e-05 |
+| 2 | 1.29e-08 |
+| 3 | 2.07e-09 |
+
+End-to-end against double on the float row (2,560 wide, 2,000 rows, Gaussian plus 4 outlier channels at 30 sigma). The input is quantized per row (absmax) to int8 or int16 first; the norm itself is exact integer math.
+
+| Input | Max abs error (units of the normalized value) | RMS error | Max error on the outlier channels |
+|---|---|---|---|
+| int8 | 8.57e-02 | 4.39e-02 | 5.35e-02 |
+| int16 | 3.37e-04 | 1.70e-04 | 1.90e-04 |
+
+Safe input bounds (enforced, refused otherwise with zeroed output) and the largest intermediates they allow:
+
+| Quantity | Bound | Worst case | Fits |
+|---|---|---|---|
+| x_i | -32767..32767 (int16, -32768 refused) | 2^15 | |
+| n | 1..2^20 | 2^20 | |
+| sum of squares | int64 | 32767^2 x 2^20 < 2^50 | yes, 2^13 headroom |
+| mean with S fractional bits | S even, 12..30, chosen so ss << S < 2^62 | < 2^62 | yes |
+| eps term | eps_q8 (1..2^32-1) << (S - 8) | < 2^54 | yes, v < 2^63 |
+| Newton intermediates | u < 2^32, y <= 2^30 | u * y^2 < 2^62, y * (3 - u y^2) < 2^62 | yes |
+| x_i * R | |x| < 2^15, R <= 2^30 | < 2^45 | yes |
+| output | |x| / rms <= sqrt(n) | 2^10 in Q16 = 2^26 | yes (int32; clamped at 2^30 anyway) |
+
+Worst cases run: all 32767 at n = 2^20 with the largest eps: ok, y[0] = 0.992279; one spike at n = 2^20: ok, y[0] = 1023.9980 (double: 1023.9980).
+
+Scalar speed, one thread, n = 4,096: RMSNorm T ns per element; softmax (table 256) T ns; softmax (table 64 + lerp) T ns; softmax (poly 3) T ns per element.
+
+(section run time T s)

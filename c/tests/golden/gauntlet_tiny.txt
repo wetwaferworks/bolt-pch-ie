@@ -1,0 +1,48 @@
+[GAUNTLET] CPU determinism gauntlet tests (PchStack/maze; CUDA/Trace fixture/UI deferred)
+[GAUNTLET] unit: Ln / Sigmoid / Pow / exp_deterministic bits pinned (amendment 2)       PASS
+[GAUNTLET] unit: JoinJobDispatcher(1).size()                                            PASS
+[GAUNTLET] unit: n=1 visits each index exactly once                                     PASS
+[GAUNTLET] unit: JoinJobDispatcher(2).size()                                            PASS
+[GAUNTLET] unit: n=2 visits each index exactly once                                     PASS
+[GAUNTLET] unit: JoinJobDispatcher(4).size()                                            PASS
+[GAUNTLET] unit: n=4 visits each index exactly once                                     PASS
+[GAUNTLET] unit: JoinJobDispatcher(8).size()                                            PASS
+[GAUNTLET] unit: n=8 visits each index exactly once                                     PASS
+[GAUNTLET] unit: JoinJobDispatcher(16).size()                                           PASS
+[GAUNTLET] unit: n=16 visits each index exactly once                                    PASS
+[GAUNTLET] unit: parallel_for reduction is independent of worker count                  PASS
+[GAUNTLET] unit: NemotronModel::set_dispatcher routes size 8 then back to serial 1      PASS
+[GAUNTLET] unit: workers <=0 or >16 are refused when the dispatcher is built            PASS
+[GAUNTLET] unit: GauntletChainTrace records kinds in append order                       PASS
+[GAUNTLET] unit: identical records => identical SHA-256 and FNV heads                   PASS
+[GAUNTLET] unit: first_diff of identical traces is empty                                PASS
+[GAUNTLET] unit: first_diff names the first differing step and both record kinds        PASS
+[GAUNTLET] unit: trace SHA-256 head FNV != first 8 bytes of SHA-256                     PASS
+[GAUNTLET] unit: reference maze seed=1 run succeeds (within 1.2x BFS)                   PASS
+[GAUNTLET] unit: 100-run gauntlet over workers 1,2,4,8,16 passes                        PASS
+[GAUNTLET] unit: each row is 100/100, unique_hashes=1, same H_bolt, no first_diff       PASS
+[GAUNTLET] unit: gauntlet H_bolt and H_world match the reference maze run_unit          PASS
+[GAUNTLET] unit: gauntlet chain length matches the reference maze run                   PASS
+[GAUNTLET] unit: H_bolt FNV != first 8 bytes of SHA-256                                 PASS
+[GAUNTLET] unit: FNV-1a64 chain head != first 8 bytes of SHA-256 H_bolt                 PASS
+[GAUNTLET] unit H_bolt sha256=de479b0a2dd6c4ad69dc379c34139a3a64a7a27d6c9074d59e22a6b632e79533 chain_len=3882 (provisional, unlocked)
+[GAUNTLET] unit: set_perturb fails the named row and reports first differing step       PASS
+[GAUNTLET] perturb first diff run=3 step=1 kind_a=Expansion kind_b=Expansion
+[GAUNTLET] unit: CUDA configuration fails cleanly (not faked)                           PASS
+[GAUNTLET] unit: Trace fixture fails cleanly (not built, not faked)                     PASS
+[GAUNTLET] adversarial: first_diff of a shorter chain names the missing index and kind  PASS
+[GAUNTLET] adversarial: first_diff of same-kind different payload is index 0            PASS
+[GAUNTLET] adversarial: GauntletChainTrace restore_head then append matches a fresh chain PASS
+[GAUNTLET] adversarial: workers=2, count=5 visits each index once                       PASS
+[GAUNTLET] adversarial: worker exception is rethrown after join                         PASS
+[GAUNTLET] adversarial: empty workers list fails cleanly                                PASS
+[GAUNTLET] adversarial: seed=2 unit 3/3 is deterministic (not a golden)                 PASS
+[GAUNTLET] real Little Nemo: 2-run gauntlet over 1,2,4,8,16 workers passes              PASS
+[GAUNTLET] real Little Nemo: each worker row is 2/2, one H_bolt, no first_diff          PASS
+[GAUNTLET] real Little Nemo: H_bolt and H_world SHA-256 are 32 bytes                    PASS
+[GAUNTLET] real Little Nemo: H_bolt FNV != first 8 bytes of SHA-256                     PASS
+[GAUNTLET] real Little Nemo: FNV-1a64 chain head != first 8 bytes of SHA-256 H_bolt     PASS
+[GAUNTLET] real H_bolt sha256=9932d9e19a2e0aa2dae50055b452e9b2012bf84f0152e39959ebae440ed3aaba fnv=0x69EE535131383B7C world=457668e71e112ab1fee54d08220ad5dc445245f53a1a91390c95d8c324be8ec5 (provisional, unlocked)
+[GAUNTLET] real Little Nemo: no KV page leak after the gauntlet                         PASS
+[GAUNTLET] live_pages start=0 end=0
+[GAUNTLET] gauntlet PASS (0 failures)

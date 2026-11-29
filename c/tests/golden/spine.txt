@@ -1,0 +1,12 @@
+[PCHIE GATE] archie-scenario nodes=8 forks=2 mainline_head=0x07B7D8C083D3FEC5 tree=0x430A8EA7A74191AC
+[PCHIE GATE] q4xq8 matvec 1t=0xAF22A1DFAD9B7399 2t=0xAF22A1DFAD9B7399 16t=0xAF22A1DFAD9B7399
+[PCHIE GATE] rollouts N=64 run=1 threads= 1 digest=0x05F50306D4C2221F
+[PCHIE GATE] rollouts N=64 run=1 threads= 2 digest=0x05F50306D4C2221F
+[PCHIE GATE] rollouts N=64 run=1 threads=16 digest=0x05F50306D4C2221F
+[PCHIE GATE] rollouts N=64 run=2 threads= 1 digest=0x05F50306D4C2221F
+[PCHIE GATE] rollouts N=64 run=2 threads= 2 digest=0x05F50306D4C2221F
+[PCHIE GATE] rollouts N=64 run=2 threads=16 digest=0x05F50306D4C2221F
+[PCHIE GATE] rollouts N=64 run=3 threads= 1 digest=0x05F50306D4C2221F
+[PCHIE GATE] rollouts N=64 run=3 threads= 2 digest=0x05F50306D4C2221F
+[PCHIE GATE] rollouts N=64 run=3 threads=16 digest=0x05F50306D4C2221F
+STEP1 GATE: PASS

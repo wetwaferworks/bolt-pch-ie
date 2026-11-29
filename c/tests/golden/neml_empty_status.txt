@@ -1,0 +1,3 @@
+ledger: DIR/nemo_episodic.bin
+recording: on   memory prior: on   chat write-back: off
+receipts: 0 in the ring, 0 written in all; snapshot sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

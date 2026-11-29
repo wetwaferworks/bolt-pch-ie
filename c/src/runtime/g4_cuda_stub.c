@@ -1,7 +1,8 @@
 /* Bolt PCHIE (C port) - the CUDA device operations in a C-only build: none. Every entry point reports that
- * this build has no CUDA (make CUDA=1 builds src/cuda/pchie_g4_cuda.cu instead). Zero CUDA dependency.
+ * this build has no CUDA (make CUDA=1 builds accel/cuda/pchie_g4_cuda.cu instead). Zero CUDA dependency.
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #include "pchie_c/g4_cuda_ops.h"
+#include "pchie_c/gemma4.h"
 #include <stdio.h>
 
 #define NO_CUDA 1 /* any nonzero code */
@@ -82,4 +83,9 @@ void pchie_cu_gelu_mul(float *g, const float *ple, int l, int NL, int P, int B) 
 }
 void pchie_cu_ple_combine(float *p, const float *c, float ple_scale, float comb, int n) {
     (void)p, (void)c, (void)ple_scale, (void)comb, (void)n;
+}
+bool pchie_g4_cuda_open(pchie_g4_backend *b, pchie_g4_model *m, const pchie_g4_backend_options *o, pchie_err *err) {
+    (void)b, (void)m, (void)o;
+    pchie_err_set(err, "this build has no CUDA backend (rebuild with make CUDA=1)");
+    return false;
 }

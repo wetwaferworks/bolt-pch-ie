@@ -1,0 +1,134 @@
+seed1 ok=1 rok=1 err=[] n=50 acts=0c21184625c3c03b8cfb4259213604f731098618cbbb578e0473eaa44333aa4e bfs=50 avoid=50 exit=1 within=1 chain=3882 head=9caf47515d5677d8
+  nodes=17 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=1 steps=3882 err=[] commit=a1ee5dfdf1b6d4b87531b37bd6ad62af6d1e5d237022f5cfa6094d12d22bbcf2 attest=1/1 neml=1/0/0 world=457668e71e112ab1fee54d08220ad5dc445245f53a1a91390c95d8c324be8ec5
+seed2 ok=1 rok=1 err=[] n=39 acts=486cc9ac7a33989813cdc44f889f325e07f8f4c30cd93f17b3c8f32044cf2713 bfs=39 avoid=39 exit=1 within=1 chain=2960 head=e6ad67bc15fc6159
+  nodes=17 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=1 steps=2960 err=[] commit=ad9b31b0dcfa1142527ef442e0856e11348d06239005eb37f5b92ee960fb683f attest=1/1 neml=1/0/0 world=8ae3aba4213b2ac6ad1224f3a1685c7334e0ddc2c82715f5a114caa8009bd6a0
+seed3 ok=1 rok=1 err=[] n=39 acts=486cc9ac7a33989813cdc44f889f325e07f8f4c30cd93f17b3c8f32044cf2713 bfs=39 avoid=39 exit=1 within=1 chain=2960 head=e6ad67bc15fc6159
+  nodes=17 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=1 steps=2960 err=[] commit=3ee240b54eed74a4508f347d8beba955caad4d839fba06016bff7c36ca84ef12 attest=1/1 neml=1/0/0 world=2872ae08e14a851a0eaa9674a2e1a70abfc9ba5aae515a9652fe42d93ba034c2
+seed7 ok=1 rok=1 err=[] n=19 acts=c4a133606a02bac2ee79763d40261e560f6cd7236e76978dd9c10367517df929 bfs=19 avoid=19 exit=1 within=1 chain=1357 head=1f0dd1d63293c386
+  nodes=17 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=1 steps=1357 err=[] commit=0fe88c6b4c03a3f660f23cad353f1b0d017ace27b4cc892ae781820e2f2343d9 attest=1/1 neml=1/0/0 world=0b514d02e176d974d576b3e94a1a65ebf8cd06f9c0eaa8601829882765ed9f46
+seed42 ok=1 rok=1 err=[] n=28 acts=7611e65556f5f34cc4dc6b324f3458fdec70290ee8d3b971fd55847436f340d5 bfs=28 avoid=28 exit=1 within=1 chain=2084 head=c415d1a2f93c7bf1
+  nodes=17 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=1 steps=2084 err=[] commit=f1fe3affacc28228c280b835e74cec955c08fa2ba6dd61e36047a73419ebabd8 attest=1/1 neml=1/0/0 world=e1c18b5918315e974f56c645565eb0cd921a3442921b910103e80979c43ae7c2
+seed99 ok=1 rok=1 err=[] n=39 acts=486cc9ac7a33989813cdc44f889f325e07f8f4c30cd93f17b3c8f32044cf2713 bfs=39 avoid=39 exit=1 within=1 chain=2960 head=e6ad67bc15fc6159
+  nodes=17 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=1 steps=2960 err=[] commit=a20775bfdec0486e515ae887f9fae7909769a84991f47247a7b5756073b264e2 attest=1/1 neml=1/0/0 world=d7ce8615f571e681a3b2d0be079b9cdb58f78edadc6192aef27dc88c4a2e6824
+seed1000 ok=1 rok=1 err=[] n=39 acts=486cc9ac7a33989813cdc44f889f325e07f8f4c30cd93f17b3c8f32044cf2713 bfs=39 avoid=39 exit=1 within=1 chain=2960 head=e6ad67bc15fc6159
+  nodes=17 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=1 steps=2960 err=[] commit=310c2850401f1211a854caecd6934f45b8c71441b1163d640dfc35cc92da26e9 attest=1/1 neml=1/0/0 world=173eee8d81a20b3dea6a30f11251bd380232aedaf6f5f3c4f6779279970f05b9
+sha1 ok=1 rok=1 err=[] n=50 acts=0c21184625c3c03b8cfb4259213604f731098618cbbb578e0473eaa44333aa4e bfs=50 avoid=50 exit=1 within=1 chain=3882 head=de479b0a2dd6c4ad69dc379c34139a3a64a7a27d6c9074d59e22a6b632e79533
+  nodes=17 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=1 steps=3882 err=[] commit=a1ee5dfdf1b6d4b87531b37bd6ad62af6d1e5d237022f5cfa6094d12d22bbcf2 attest=1/1 neml=1/0/0 world=457668e71e112ab1fee54d08220ad5dc445245f53a1a91390c95d8c324be8ec5
+mirror1 ok=1 rok=1 err=[] n=50 acts=0c21184625c3c03b8cfb4259213604f731098618cbbb578e0473eaa44333aa4e bfs=50 avoid=50 exit=1 within=1 chain=3882 head=9caf47515d5677d8
+  nodes=17 ticks=0 exh=0 bex=0 mir=50/0 stall=0 msha=5b0105c40214902c67ba5ed117138d2512061c9015313bb89239c925c0b0a3a1 mfnv=716b89d590c1c38c tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=457668e71e112ab1fee54d08220ad5dc445245f53a1a91390c95d8c324be8ec5
+bypass_mirror ok=0 rok=0 err=[step budget] n=40 acts=f21fb000b0fb4b070fd546bbf66964a1e268cb35168f2895101e55abab71a197 bfs=10 avoid=10 exit=0 within=0 chain=4439 head=8a09ae863ffe0771
+  nodes=65 ticks=0 exh=0 bex=0 mir=40/0 stall=0 msha=21d8e5f00b7306a09e9af534c4949e9a161ae2ddd27b7b52dd13c88cfb15944c mfnv=b94e6c15de851a4e tip=228/0/0/0 loop=5 iters=0
+  log loop guard: TRIGGER #1 at committed step 7, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #1 committed step 8 -> cell (1,3)
+  log loop guard: TRIGGER #2 at committed step 15, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #2 committed step 16 -> cell (1,3)
+  log loop guard: TRIGGER #3 at committed step 23, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #3 committed step 24 -> cell (1,3)
+  log loop guard: TRIGGER #4 at committed step 31, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #4 committed step 32 -> cell (1,3)
+  log loop guard: TRIGGER #5 at committed step 39, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #5 committed step 40 -> cell (1,3)
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=0/0/0 world=854952a2011527b2ffe37a1e57d8cd9af697e3abfd2ff497d2cfe34180956a3f
+bypass_tiptoe ok=0 rok=0 err=[step budget] n=40 acts=f21fb000b0fb4b070fd546bbf66964a1e268cb35168f2895101e55abab71a197 bfs=10 avoid=10 exit=0 within=0 chain=0 head=e506282453744c35
+  nodes=65 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=5 iters=0
+  log loop guard: TRIGGER #1 at committed step 7, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #1 committed step 8 -> cell (1,3)
+  log loop guard: TRIGGER #2 at committed step 15, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #2 committed step 16 -> cell (1,3)
+  log loop guard: TRIGGER #3 at committed step 23, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #3 committed step 24 -> cell (1,3)
+  log loop guard: TRIGGER #4 at committed step 31, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #4 committed step 32 -> cell (1,3)
+  log loop guard: TRIGGER #5 at committed step 39, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #5 committed step 40 -> cell (1,3)
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=0/0/0 world=
+bypass_plain ok=0 rok=0 err=[step budget] n=40 acts=f21fb000b0fb4b070fd546bbf66964a1e268cb35168f2895101e55abab71a197 bfs=10 avoid=10 exit=0 within=0 chain=0 head=8a09ae863ffe0771
+  nodes=65 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=5 iters=0
+  log loop guard: TRIGGER #1 at committed step 7, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #1 committed step 8 -> cell (1,3)
+  log loop guard: TRIGGER #2 at committed step 15, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #2 committed step 16 -> cell (1,3)
+  log loop guard: TRIGGER #3 at committed step 23, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #3 committed step 24 -> cell (1,3)
+  log loop guard: TRIGGER #4 at committed step 31, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #4 committed step 32 -> cell (1,3)
+  log loop guard: TRIGGER #5 at committed step 39, cell (1,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #5 committed step 40 -> cell (1,3)
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=0/0/0 world=
+nolg_b4_1 ok=1 rok=1 err=[] n=50 acts=0c21184625c3c03b8cfb4259213604f731098618cbbb578e0473eaa44333aa4e bfs=50 avoid=50 exit=1 within=1 chain=1064 head=fcbc94706c060253
+  nodes=5 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=457668e71e112ab1fee54d08220ad5dc445245f53a1a91390c95d8c324be8ec5
+lg_b4_1 ok=1 rok=1 err=[] n=50 acts=0c21184625c3c03b8cfb4259213604f731098618cbbb578e0473eaa44333aa4e bfs=50 avoid=50 exit=1 within=1 chain=1064 head=fcbc94706c060253
+  nodes=5 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=457668e71e112ab1fee54d08220ad5dc445245f53a1a91390c95d8c324be8ec5
+nolg_b4_2 ok=1 rok=1 err=[] n=39 acts=486cc9ac7a33989813cdc44f889f325e07f8f4c30cd93f17b3c8f32044cf2713 bfs=39 avoid=39 exit=1 within=1 chain=821 head=1328f5ddad1993a5
+  nodes=5 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=8ae3aba4213b2ac6ad1224f3a1685c7334e0ddc2c82715f5a114caa8009bd6a0
+lg_b4_2 ok=1 rok=1 err=[] n=39 acts=486cc9ac7a33989813cdc44f889f325e07f8f4c30cd93f17b3c8f32044cf2713 bfs=39 avoid=39 exit=1 within=1 chain=821 head=1328f5ddad1993a5
+  nodes=5 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=8ae3aba4213b2ac6ad1224f3a1685c7334e0ddc2c82715f5a114caa8009bd6a0
+nolg_b4_3 ok=1 rok=1 err=[] n=39 acts=486cc9ac7a33989813cdc44f889f325e07f8f4c30cd93f17b3c8f32044cf2713 bfs=39 avoid=39 exit=1 within=1 chain=821 head=1328f5ddad1993a5
+  nodes=5 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=2872ae08e14a851a0eaa9674a2e1a70abfc9ba5aae515a9652fe42d93ba034c2
+lg_b4_3 ok=1 rok=1 err=[] n=39 acts=486cc9ac7a33989813cdc44f889f325e07f8f4c30cd93f17b3c8f32044cf2713 bfs=39 avoid=39 exit=1 within=1 chain=821 head=1328f5ddad1993a5
+  nodes=5 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=2872ae08e14a851a0eaa9674a2e1a70abfc9ba5aae515a9652fe42d93ba034c2
+nolg_b4_7 ok=1 rok=1 err=[] n=19 acts=c4a133606a02bac2ee79763d40261e560f6cd7236e76978dd9c10367517df929 bfs=19 avoid=19 exit=1 within=1 chain=382 head=d3f5df6883026881
+  nodes=5 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=0b514d02e176d974d576b3e94a1a65ebf8cd06f9c0eaa8601829882765ed9f46
+lg_b4_7 ok=1 rok=1 err=[] n=19 acts=c4a133606a02bac2ee79763d40261e560f6cd7236e76978dd9c10367517df929 bfs=19 avoid=19 exit=1 within=1 chain=382 head=d3f5df6883026881
+  nodes=5 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=0b514d02e176d974d576b3e94a1a65ebf8cd06f9c0eaa8601829882765ed9f46
+nolg_b4_42 ok=1 rok=1 err=[] n=28 acts=7611e65556f5f34cc4dc6b324f3458fdec70290ee8d3b971fd55847436f340d5 bfs=28 avoid=28 exit=1 within=1 chain=580 head=b947643f818d2c74
+  nodes=5 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=e1c18b5918315e974f56c645565eb0cd921a3442921b910103e80979c43ae7c2
+lg_b4_42 ok=1 rok=1 err=[] n=28 acts=7611e65556f5f34cc4dc6b324f3458fdec70290ee8d3b971fd55847436f340d5 bfs=28 avoid=28 exit=1 within=1 chain=580 head=b947643f818d2c74
+  nodes=5 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=e1c18b5918315e974f56c645565eb0cd921a3442921b910103e80979c43ae7c2
+nolg_b4_99 ok=1 rok=1 err=[] n=39 acts=486cc9ac7a33989813cdc44f889f325e07f8f4c30cd93f17b3c8f32044cf2713 bfs=39 avoid=39 exit=1 within=1 chain=821 head=1328f5ddad1993a5
+  nodes=5 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=d7ce8615f571e681a3b2d0be079b9cdb58f78edadc6192aef27dc88c4a2e6824
+lg_b4_99 ok=1 rok=1 err=[] n=39 acts=486cc9ac7a33989813cdc44f889f325e07f8f4c30cd93f17b3c8f32044cf2713 bfs=39 avoid=39 exit=1 within=1 chain=821 head=1328f5ddad1993a5
+  nodes=5 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=d7ce8615f571e681a3b2d0be079b9cdb58f78edadc6192aef27dc88c4a2e6824
+nolg_b4_1000 ok=1 rok=1 err=[] n=39 acts=486cc9ac7a33989813cdc44f889f325e07f8f4c30cd93f17b3c8f32044cf2713 bfs=39 avoid=39 exit=1 within=1 chain=821 head=1328f5ddad1993a5
+  nodes=5 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=173eee8d81a20b3dea6a30f11251bd380232aedaf6f5f3c4f6779279970f05b9
+lg_b4_1000 ok=1 rok=1 err=[] n=39 acts=486cc9ac7a33989813cdc44f889f325e07f8f4c30cd93f17b3c8f32044cf2713 bfs=39 avoid=39 exit=1 within=1 chain=821 head=1328f5ddad1993a5
+  nodes=5 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=173eee8d81a20b3dea6a30f11251bd380232aedaf6f5f3c4f6779279970f05b9
+nodes20 ok=1 rok=1 err=[] n=50 acts=0c21184625c3c03b8cfb4259213604f731098618cbbb578e0473eaa44333aa4e bfs=50 avoid=50 exit=1 within=1 chain=3882 head=9caf47515d5677d8
+  nodes=17 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=457668e71e112ab1fee54d08220ad5dc445245f53a1a91390c95d8c324be8ec5
+ticks100 ok=0 rok=0 err=[exit not reached] n=7 acts=68001fc2120be239066e3dfe29fc4c3173b68ef857dd49d543e07b90f05e772a bfs=50 avoid=50 exit=0 within=0 chain=516 head=3f702eb607b63756
+  nodes=17 ticks=100 exh=1 bex=1 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=0/0/0 world=75cb073a09ad81e12b9a824c259bba17cc73086bf83828c4df2923b77339cbd1
+tokens10 ok=0 rok=0 err=[exit not reached] n=10 acts=ba3c4d8a286736a9a4822a1169025ad340b7457816c943d07678ab68d2101313 bfs=50 avoid=50 exit=0 within=0 chain=822 head=364ff3b9c5dbf952
+  nodes=17 ticks=0 exh=1 bex=1 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=0/0/0 world=3d3397a870abaada5b46b9e7ba97445ab10384d520e47b9616858ddb2a0454b6
+steps10 ok=0 rok=0 err=[step budget] n=10 acts=ba3c4d8a286736a9a4822a1169025ad340b7457816c943d07678ab68d2101313 bfs=50 avoid=50 exit=0 within=0 chain=0 head=d22d7e51b45e453d
+  nodes=17 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=0/0/0 world=
+freeze3 ok=1 rok=1 err=[] n=50 acts=0c21184625c3c03b8cfb4259213604f731098618cbbb578e0473eaa44333aa4e bfs=50 avoid=50 exit=1 within=1 chain=3882 head=9caf47515d5677d8
+  nodes=17 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=800
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=1/0/0 world=457668e71e112ab1fee54d08220ad5dc445245f53a1a91390c95d8c324be8ec5
+scaled64_tiptoe ok=1 rok=1 err=[] n=470 acts=f54dbaefbfc501b56b8563f4f66fd75e1cd86ad86a89130f0abbe3f0f21bce9d bfs=470 avoid=470 exit=1 within=1 chain=38380 head=d3e458fc9b480aa2
+  nodes=17 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=808/49/49/0 loop=0 iters=0
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=103/102/0 world=0301298d8796ae1f5d368f8fb00deabcceeb2ffb81ec1217e41f1976276dbd13
+scaled64_mirror ok=1 rok=1 err=[] n=478 acts=0723de73b63cced9f4e365602298cf97b11eef2cd81eb73275a26e882e655873 bfs=470 avoid=470 exit=1 within=1 chain=39266 head=0a37e43722a87215
+  nodes=65 ticks=0 exh=0 bex=0 mir=478/0 stall=0 msha=9985fdef448d2ac2668f5ca8b7f94ee3915f926c008d4adb0925ea1e4507b439 mfnv=88bf73fe6ace38bc tip=819/0/0/0 loop=1 iters=0
+  log loop guard: TRIGGER #1 at committed step 11, cell (5,2) entered 4 times; 1 loop cells; forcing a new decision point + reasoning check; cautious crossing ON
+  log loop guard: reasoning check #1 committed step 12 -> cell (5,1)
+  tesla=0 steps=0 err=[] commit= attest=0/1 neml=106/105/0 world=0301298d8796ae1f5d368f8fb00deabcceeb2ffb81ec1217e41f1976276dbd13
+nochain ok=1 rok=1 err=[] n=50 acts=0c21184625c3c03b8cfb4259213604f731098618cbbb578e0473eaa44333aa4e bfs=50 avoid=50 exit=1 within=1 chain=0 head=
+  nodes=17 ticks=0 exh=0 bex=0 mir=0/0 stall=0 msha= mfnv=0000000000000000 tip=0/0/0/0 loop=0 iters=0
+  tesla=1 steps=0 err=[] commit=a1ee5dfdf1b6d4b87531b37bd6ad62af6d1e5d237022f5cfa6094d12d22bbcf2 attest=1/1 neml=1/0/0 world=457668e71e112ab1fee54d08220ad5dc445245f53a1a91390c95d8c324be8ec5

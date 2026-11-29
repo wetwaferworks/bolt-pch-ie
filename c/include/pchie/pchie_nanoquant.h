@@ -74,6 +74,13 @@ int pchie_nq_choose_rank(int rows, int cols, float bits);
 uint64_t pchie_nq_packed_bytes(int rows, int cols, int rank, int scale_bytes);
 pchie_nq_cuda_info pchie_nq_query_cuda(void);
 int pchie_nq_cuda_available(void);
+/* Optional CUDA factorizer hook. NULL in a C-only build. The accel module sets this
+ * (plain C ABI; the core never includes an accel header). */
+typedef pchie_nq_status (*pchie_nq_cuda_factorize_fn)(const float *w, int rows, int cols, const float *d_in,
+                                                      const float *d_out, const pchie_nq_config *cfg, int rank,
+                                                      int8_t *u_sign, int8_t *v_sign, float *s1, float *s2,
+                                                      pchie_nq_stats *stats, char *error, size_t errcap);
+extern pchie_nq_cuda_factorize_fn pchie_nq_cuda_factorize_hook;
 
 pchie_nq_status pchie_nq_factorize(const float *w, int rows, int cols, const float *d_in, const float *d_out,
                                    const pchie_nq_config *config, int8_t *u_sign, int8_t *v_sign, float *s1,

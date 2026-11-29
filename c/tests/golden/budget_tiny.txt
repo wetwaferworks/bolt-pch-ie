@@ -1,0 +1,33 @@
+[BUDGET] budget and timeout tests (headless maze; watch/wall-clock/CUDA deferred)
+[BUDGET] unit: reference maze seed=1 open run succeeds (within 1.2x BFS)              PASS
+[BUDGET] unit: 3-run gauntlet over node budgets 1,10,100,1000 passes                  PASS
+[BUDGET] unit: unlimited/open run matches the live maze H_bolt and chain length       PASS
+[BUDGET] unit nodes=1 max_nodes=1 exhaust=50 exit=1 chain_len=151 sha=484887ef138f72ec3030d6bd71c7904398109f691ca48bdcae6e0fd241712968
+[BUDGET] unit nodes=10 max_nodes=10 exhaust=37 exit=1 chain_len=2729 sha=6db2874821fbe37826c89889b36c8073fd89a037238fd209a7826bb94772634d
+[BUDGET] unit nodes=100 max_nodes=100 exhaust=25 exit=1 chain_len=22997 sha=36705261406dcda0e3f408812ddfd59be534f12a87646d67d9a7a20c8521ce79
+[BUDGET] unit nodes=1000 max_nodes=1000 exhaust=17 exit=1 chain_len=221505 sha=046e59e4179e12390998b8c60e6e9ee8f93cf32c3bf60e3f75cfcbb93d22a9f5
+[BUDGET] unit: each node cap is honored, BudgetExhausted is recorded, 3/3 H_bolt, legal actions PASS
+[BUDGET] unit: open H_bolt FNV-of-SHA != first 8 of SHA-256                           PASS
+[BUDGET] unit open H_bolt sha256=de479b0a2dd6c4ad69dc379c34139a3a64a7a27d6c9074d59e22a6b632e79533 chain_len=3882 (provisional, unlocked)
+[BUDGET] unit: a non-positive node budget in the list fails cleanly                   PASS
+[BUDGET] unit: tick budget 8 is honored (deterministic, not wall-clock) with BudgetExhausted PASS
+[BUDGET] unit: token budget 5 is honored (path_length <= 5) with one BudgetExhausted  PASS
+[BUDGET] unit: tick budget 8 records BudgetExhausted once (no double-append after best-so-far) PASS
+[BUDGET] unit: tick budget 1 uses exactly one tick and records exhaustion once        PASS
+[BUDGET] unit: token budget 1 commits exactly one legal action and records exhaustion once PASS
+[BUDGET] unit: a non-positive tick budget fails cleanly                               PASS
+[BUDGET] unit: watch / budget-slider UI fails cleanly (not faked)                     PASS
+[BUDGET] unit: real wall-clock timeout fails cleanly (tick budget is the honest path) PASS
+[BUDGET] unit: CUDA configuration fails cleanly (not faked)                           PASS
+[BUDGET] unit: node_budget=1 returns a legal best-so-far (no empty-commit failure)    PASS
+[BUDGET] unit: node_budget=1 appends one BudgetExhausted(reason=nodes,limit=1,used=1) per action PASS
+[BUDGET] unit: tick budget 8 stops after one best-so-far and one ticks payload        PASS
+[BUDGET] real Little Nemo: 2-run gauntlet over node budgets 10,100 passes             PASS
+[BUDGET] real nodes=10 max_nodes=10 exhaust=37 sha=cd972f025fc19d05cae3f81a15dc7372f1104a9e085eea2fe6d8aefe19ac46dd
+[BUDGET] real nodes=100 max_nodes=100 exhaust=25 sha=1b4d92db817ad80f5562319dcd28231d6f062966af25ac1762c7b63626d3406a
+[BUDGET] real Little Nemo: each cap is honored, BudgetExhausted recorded, 2/2 H_bolt, legal actions PASS
+[BUDGET] real Little Nemo: H_bolt FNV-of-SHA != first 8 of SHA-256                    PASS
+[BUDGET] real Little Nemo: FNV-1a64 chain head != first 8 bytes of SHA-256 H_bolt     PASS
+[BUDGET] real Little Nemo: no KV page leak after budget runs                          PASS
+[BUDGET] live_pages start=0 end=0
+[BUDGET] budget PASS (0 failures)

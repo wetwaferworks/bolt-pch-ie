@@ -1,0 +1,41 @@
+[PCH] NcmCandidateGenerator tests (score then id, max_span=16)
+[NCM] max_span is 16 tokens                                                    PASS
+[NCM] NcmConcept stores id, name, tokens, score                                PASS
+[NCM] token expansion of a concept is the stored span, in order                PASS
+[NCM] add accepts a 16-token span (at the cap)                                 PASS
+[NCM] add rejects a 17-token span (over the cap)                               PASS
+[NCM] add rejects an empty token span                                          PASS
+[NCM] candidates() keeps only the in-cap concept                               PASS
+[NCM] add id 5 score 1.0                                                       PASS
+[NCM] add id 2 score 1.0 (tie)                                                 PASS
+[NCM] add id 9 score 2.0                                                       PASS
+[NCM] add id 1 score 0.25                                                      PASS
+[NCM] four accepted concepts                                                   PASS
+[NCM] order is score descending, then id ascending (2 before 5 on a 1.0 tie)   PASS
+[NCM] pairwise score-then-id order holds                                       PASS
+[NCM] add accepts a negative finite score                                      PASS
+[NCM] add rejects a NaN score                                                  PASS
+[NCM] add accepts +Inf (sorts first)                                           PASS
+[NCM] add accepts -Inf (sorts last)                                            PASS
+[NCM] add accepts score 0                                                      PASS
+[NCM] NaN dropped; +Inf first, then 0, then -1.5, then -Inf                    PASS
+[NCM] finite/Inf order is score descending then id                             PASS
+[NCM] empty generator has no candidates                                        PASS
+[NCM] propose_from_logits on empty logits succeeds                             PASS
+[NCM] empty logits yields no candidates                                        PASS
+[NCM] propose_from_logits on a 1-logit vector succeeds                         PASS
+[NCM] short input: one 1-token concept, id=0, score=logit                      PASS
+[NCM] two propose_from_logits calls succeed                                    PASS
+[NCM] propose_from_logits is deterministic and keeps all finite logits         PASS
+[NCM] logit ties break by lower token id; all spans have length 1              PASS
+[NCM] concept tokens() is {id}                                                 PASS
+[NCM] max_candidates=2 keeps the top two after score-then-id                   PASS
+[NCM] NaN logit entries are skipped, remaining stay ordered                    PASS
+[NCM] real-weight NCM: logits present                                          PASS
+[NCM] real Little Nemo propose_from_logits(K=8) succeeds twice                 PASS
+[NCM] real Little Nemo candidates are run-to-run deterministic, size 8         PASS
+[NCM] real Little Nemo order is score descending then id                       PASS
+[NCM] real Little Nemo proposed spans are length 1 and within the cap          PASS
+[NCM] candidate-id FNV-1a64 != first 8 bytes of SHA-256                        PASS
+[NCM] ids sha256=3988b3fbef73ee2cfda6f29561ddd1c0122f84ae5ee1d254fc28af6b79a289c2 fnv=0x04CBA9E0E9CCAE20 first_id=268 score=2.552843
+[PCH] NcmCandidateGenerator PASS (0 failures)

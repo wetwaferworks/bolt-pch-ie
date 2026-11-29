@@ -1,0 +1,51 @@
+[MAZE] headless maze tests (PchStack driver; golden unlocked; no gauntlet)
+[MAZE] unit fixture: 16x16 seed=1 stores size and seed                              PASS
+[MAZE] unit fixture: same seed and size produce identical grids                     PASS
+[MAZE] unit fixture: a different seed is not equal to seed=1                        PASS
+[MAZE] unit fixture: Start, KeyA, DoorA, Exit are present                           PASS
+[MAZE] unit fixture: find() cells match their kinds                                 PASS
+[MAZE] unit fixture: in_bounds rejects negatives and width                          PASS
+[MAZE] unit fixture: BFS length is positive and matches path size                   PASS
+[MAZE] unit fixture: BFS path is legal and reaches the exit                         PASS
+[MAZE] unit fixture: closed_box is unsolvable (BFS returns -1)                      PASS
+[MAZE] unit driver: two runs succeed                                                PASS
+[MAZE] unit driver: plan is GoToKeyA, PickUpKeyA, GoToDoorA, UseKeyA, GoToExit and ignores world text PASS
+[MAZE] unit driver: actions are nonempty and deterministic (world text ignored)     PASS
+[MAZE] unit driver: exit is reached                                                 PASS
+[MAZE] unit driver: BFS length is positive and shared                               PASS
+[MAZE] unit driver: path length is within 1.0 to 1.2 times BFS optimal              PASS
+[MAZE] unit driver: committed actions are legal and reach the exit                  PASS
+[MAZE] unit driver: H_world FNV and SHA-256 are deterministic                       PASS
+[MAZE] unit driver: H_bolt FNV chain head is deterministic                          PASS
+[MAZE] unit driver: H_world FNV != first 8 bytes of SHA-256                         PASS
+[MAZE] unit driver: action-list FNV != first 8 bytes of SHA-256                     PASS
+[MAZE] unit H_world sha256=457668e71e112ab1fee54d08220ad5dc445245f53a1a91390c95d8c324be8ec5 fnv=0xD968C7EE5D48C403 bfs=50 path=50
+[MAZE] unit driver: closed_box fails cleanly and does not claim the exit            PASS
+[MAZE] unit driver: make_domain decomposes Mission into the five primitives         PASS
+[MAZE] adversarial: seeds 1,2,3,7,42,99,1000,123456789 all solve within 1.2x BFS    PASS
+[MAZE] adversarial: minimum 5x5 seed=1 reaches the exit within 1.2x BFS             PASS
+[MAZE] adversarial: 4x4 is unsolvable (below min size)                              PASS
+[MAZE] adversarial: 4x4 driver does not falsely solve                               PASS
+[MAZE] adversarial: 0x0 grid is empty and unsolvable                                PASS
+[MAZE] adversarial: walking into the north wall from start fails                    PASS
+[MAZE] adversarial: Pickup off the key cell fails                                   PASS
+[MAZE] adversarial: Use without the key and not at the door fails                   PASS
+[MAZE] adversarial: door is present                                                 PASS
+[MAZE] adversarial: closed door is not walkable before Use                          PASS
+[MAZE] adversarial: step budget below BFS length fails cleanly                      PASS
+[MAZE] real Little Nemo: four serial maze runs complete                             PASS
+[MAZE] real Little Nemo: plan is the five primitives and ignores world text         PASS
+[MAZE] real Little Nemo: actions are run-to-run deterministic                       PASS
+[MAZE] real Little Nemo: exit is reached                                            PASS
+[MAZE] real Little Nemo: path length is within 1.0 to 1.2 times BFS optimal         PASS
+[MAZE] real Little Nemo: H_bolt FNV chain head is deterministic                     PASS
+[MAZE] real Little Nemo: H_bolt SHA-256 chain head is deterministic                 PASS
+[MAZE] real Little Nemo: H_world is deterministic                                   PASS
+[MAZE] real Little Nemo: H_world FNV != first 8 bytes of SHA-256                    PASS
+[MAZE] real Little Nemo: NCM candidates were produced                               PASS
+[MAZE] real Little Nemo: action-list FNV != first 8 bytes of SHA-256                PASS
+[MAZE] real H_world sha256=457668e71e112ab1fee54d08220ad5dc445245f53a1a91390c95d8c324be8ec5 fnv=0xD968C7EE5D48C403 bfs=50 path=50 ncm=8
+[MAZE] real actions sha256=0c21184625c3c03b8cfb4259213604f731098618cbbb578e0473eaa44333aa4e fnv=0xA994E1FD181D969E (provisional, unlocked)
+[MAZE] real Little Nemo: no KV page leak after maze runs                            PASS
+[MAZE] live_pages start=0 end=0
+[MAZE] headless maze PASS (0 failures)

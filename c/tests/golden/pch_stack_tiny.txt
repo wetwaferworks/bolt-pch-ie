@@ -1,0 +1,34 @@
+[PCH] PchStack coordinator glue tests (PchGate path; original AcceptAllGate untouched)
+[PCH-STACK] unit-test fixture domain registered (not maze maze)                      PASS
+[PCH-STACK] domain decompose(Goal) => {Utter}                                        PASS
+[PCH-STACK] unit fixture run_unit_fixture succeeds twice                             PASS
+[PCH-STACK] unit fixture plan equals domain decompose and ignores untrusted world text PASS
+[PCH-STACK] unit fixture last task is Utter                                          PASS
+[PCH-STACK] unit fixture committed tokens are nonempty and deterministic             PASS
+[PCH-STACK] unit fixture PUCT digest is nonzero and deterministic                    PASS
+[PCH-STACK] unit fixture FNV chain head and length are deterministic                 PASS
+[PCH-STACK] unit fixture chain starts with the planner Custom record                 PASS
+[PCH-STACK] unit fixture chain ends with Commit                                      PASS
+[PCH-STACK] unit fixture coordinator records Expansion, Selection, LeafValue, GateVerdict, Backup PASS
+[PCH-STACK] unit fixture clean path: PchGate passes and V > 0                        PASS
+[PCH-STACK] unit fixture NCM candidates were produced                                PASS
+[PCH-STACK] unit fixture without set_goal fails cleanly                              PASS
+[PCH-STACK] unit fixture reject-path run still completes                             PASS
+[PCH-STACK] unit fixture PchGate reject path zeros V (G=0)                           PASS
+[PCH-STACK] real-weight stack: root logits and hidden present                        PASS
+[PCH-STACK] real Little Nemo four serial PchStack runs complete (budget 2)           PASS
+[PCH-STACK] real Little Nemo plan is {Utter} and ignores world text                  PASS
+[PCH-STACK] real Little Nemo committed tokens are run-to-run deterministic           PASS
+[PCH-STACK] real Little Nemo PUCT digest is run-to-run deterministic                 PASS
+[PCH-STACK] real Little Nemo FNV chain head is run-to-run deterministic              PASS
+[PCH-STACK] real Little Nemo SHA-256 chain head is run-to-run deterministic          PASS
+[PCH-STACK] real Little Nemo clean path: PchGate passes, V > 0                       PASS
+[PCH-STACK] real Little Nemo NCM candidates present, within K                        PASS
+[PCH-STACK] commit-path FNV-1a64 != first 8 bytes of SHA-256                         PASS
+[PCH-STACK] digest=0xCBBA26CF57762AE6 commit_sha256=70c5276b2c6970e5137c162c30cc8312296dc030a2f92de708d2f5e01da04cd3 fnv=0xC466ABA0F1BD078E n=1 V=0.500000
+[PCH-STACK] real Little Nemo reject-path run completes                               PASS
+[PCH-STACK] gate split: rejecting a PROMPT token no longer zeros V (gate sees proposals only) PASS
+[PCH-STACK] gate split: BOS inside the trusted prompt no longer rejects leaves (OPEN ITEM closed) PASS
+[PCH-STACK] no KV page leak after PchStack runs and root release                     PASS
+[PCH-STACK] live_pages prompt=2 end=0
+[PCH] PchStack PASS (0 failures)

@@ -1,0 +1,45 @@
+[MIRROR-SIM] Mirror-Sim Action Gate tests (maze only; official chain untouched)
+[MIRROR-SIM] preview UI: clean not-implemented fail (deferred to the in-engine pilot)     PASS
+[MIRROR-SIM] default rule name is pit_trap                                                PASS
+[MIRROR-SIM] fixture: South to (1,2)                                                      PASS
+[MIRROR-SIM] fixture: East enters the pit                                                 PASS
+[MIRROR-SIM] pit_trap: stepping into a pit is unsafe                                      PASS
+[MIRROR-SIM] fixture: South from (1,2) is safe                                            PASS
+[MIRROR-SIM] pit_trap: the bypass step is safe                                            PASS
+[MIRROR-SIM] pit_trap: start South is safe                                                PASS
+[MIRROR-SIM] gate unit: move to the pit fork                                              PASS
+[MIRROR-SIM] gate: East into the pit is refused by pit_trap                               PASS
+[MIRROR-SIM] gate: simulate does not mutate the real pre-state                            PASS
+[MIRROR-SIM] gate: South bypass is allowed, no rule fired                                 PASS
+[MIRROR-SIM] forced refusal: the driver refused at least one commit                       PASS
+[MIRROR-SIM] forced refusal: no refused action reached the real world                     PASS
+[MIRROR-SIM] forced refusal: predicted == real H_world for every allowed commit           PASS
+[MIRROR-SIM] forced refusal: honest stall (step budget), never a fake win                 PASS
+[MIRROR-SIM] forced refusal: official Commit count equals allowed commits only            PASS
+[MIRROR-SIM] forced refusal: a refusal leaves zero official Commit records for that step  PASS
+[MIRROR-SIM] forced-refusal stall path=0 allowed=0 refused=200 official_commits=0 err=step budget
+[MIRROR-SIM] default 16x16 gate-off unit path is 50                                       PASS
+[MIRROR-SIM] default 16x16 gate-on unit path is still 50                                  PASS
+[MIRROR-SIM] gate on a no-pit 16x16 does not move official actions, H_world, or chain     PASS
+[MIRROR-SIM] no-pit maze: every commit allowed, 0 refusals                                PASS
+[MIRROR-SIM] large fixture: 16x16 labeled pit maze, at least one pit                      PASS
+[MIRROR-SIM] large fixture: pits-as-walls BFS still reaches the exit in 50 (path intact)  PASS
+[MIRROR-SIM] large fixture pits=5 pit-avoiding BFS path length=50
+[MIRROR-SIM] unit large maze: no refused action reached the real world                    PASS
+[MIRROR-SIM] unit large maze: predicted == real H_world for every allowed commit          PASS
+[MIRROR-SIM] unit large maze: exit reached                                                PASS
+[MIRROR-SIM] unit large maze path=50 avoid_bfs=50 allowed=50 refused=0
+[MIRROR-SIM] unit large maze: side-log FNV != first 8 of SHA-256                          PASS
+[MIRROR-SIM] real Little Nemo: no refused action reached the real world                   PASS
+[MIRROR-SIM] real Little Nemo: predicted == real H_world for every allowed commit         PASS
+[MIRROR-SIM] real Little Nemo: side log is run-to-run deterministic (FNV and SHA chains)  PASS
+[MIRROR-SIM] real Little Nemo path=50 avoid_bfs=50 exit=1 ok=1 err= allowed=50 refused=0 exhaust=0
+[MIRROR-SIM] real side_log sha256=e11a942fd5e2bae59e80d599750e3fdeee06af62a9ff2dc21360acb4143daac3 fnv=0x55F6F91EBAEA1EB6 (provisional, unlocked)
+[MIRROR-SIM] real Little Nemo: reaches the exit on the large pit maze                     PASS
+[MIRROR-SIM] real Little Nemo: path length is at least pit-avoiding BFS                   PASS
+[MIRROR-SIM] real Little Nemo: actions and H_world are run-to-run deterministic           PASS
+[MIRROR-SIM] real Little Nemo: side-log FNV != first 8 of SHA-256                         PASS
+[MIRROR-SIM] real Little Nemo: H_world FNV != first 8 of SHA-256                          PASS
+[MIRROR-SIM] real Little Nemo: no KV page leak after Mirror-Sim runs                      PASS
+[MIRROR-SIM] live_pages start=0 end=0
+[MIRROR-SIM] Mirror-Sim PASS (0 failures)

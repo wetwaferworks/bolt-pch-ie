@@ -1,0 +1,52 @@
+[NCM-JOIN] NCM spans joined to HTN and PUCT - synthetic parts are LABELED UNIT-TEST FIXTURES ONLY
+[NCM-JOIN] bind 3-token concept as a method on compound Greet                         PASS
+[NCM-JOIN] concept task (primitive) and method exist at reserved ids                  PASS
+[NCM-JOIN] binder resolves concept task -> span                                       PASS
+[NCM-JOIN] priority 0 bound method loses to authored lower id                         PASS
+[NCM-JOIN] rebinding the same concept fails closed                                    PASS
+[NCM-JOIN] bind with precondition and priority 3                                      PASS
+[NCM-JOIN] precondition holds + priority: concept method chosen over authored         PASS
+[NCM-JOIN] precondition false: authored method chosen                                 PASS
+[NCM-JOIN] binder rejects empty/17-token/negative/NaN/primitive/unknown/concept head/id range PASS
+[NCM-JOIN] rejected binds add no task and no method (fail closed, no partial mutation) PASS
+[NCM-JOIN] same concept id with a different span is refused                           PASS
+[NCM-JOIN] a hand-added method in the reserved range blocks the bind                  PASS
+[NCM-JOIN] 1-token concepts: span-trie root edges == original edges_from_ncm (bit-exact) PASS
+[NCM-JOIN] trie builds from multi-token spans                                         PASS
+[NCM-JOIN] root: one edge per first token; shared prefix sums concept masses          PASS
+[NCM-JOIN] mid-span single continuation gets prior 1.0                                PASS
+[NCM-JOIN] branch inside span: renormalized integer priors, higher score first        PASS
+[NCM-JOIN] continues/ends report span structure                                       PASS
+[NCM-JOIN] complete or unknown prefix has no trie edges                               PASS
+[NCM-JOIN] concept ending inside a longer one is counted (longest-span policy)        PASS
+[NCM-JOIN] trie rejects empty set, temp<=0, 17 tokens, NaN, negative token            PASS
+[NCM-JOIN] span mode: concept task searched along its span                            PASS
+[NCM-JOIN] committed tokens start with the concept span 12,34,56,9                    PASS
+[NCM-JOIN] mid-span nodes were expanded from the trie                                 PASS
+[NCM-JOIN] span mode is run-to-run deterministic (chain head, digest, commit)         PASS
+[NCM-JOIN] concept task without span mode fails closed                                PASS
+[NCM-JOIN] budget below span length fails closed (no partial span claimed)            PASS
+[NCM-JOIN] concept span through a PchGate-rejected token fails closed                 PASS
+[NCM-JOIN] without set_plan_state the legacy lowest-id plan is used (opt-in only)     PASS
+[NCM-JOIN] root span with dominant score becomes a multi-token PUCT path and is committed PASS
+[NCM-JOIN] N2 sanity (fixture): the old BOS-less spans are all rejected               PASS
+[NCM-JOIN] N2 sanity (fixture): varied spans pass; period-2 is caught, near-miss is not PASS
+[NCM-JOIN] N2 sanity (fixture): collapsed root = top-1 p > 0.99 on the last prompt token PASS
+[NCM-JOIN] real: N2 prompt is {2 BOS, 10979 Hi} (tokenize honors add_bos_token)       FAIL
+[NCM-JOIN] real root top-1 id=268 p=0.0201
+[NCM-JOIN] real: N2 root is not collapsed (no copy loop on the last prompt token)     PASS
+[NCM-JOIN] real: NcmSpanProposer gives 4 spans, deterministic                         PASS
+[NCM-JOIN] real: at least one multi-token span from Little Nemo                       PASS
+[NCM-JOIN] real: proposer releases every fork                                         PASS
+[NCM-JOIN] real span id=1000 len=3 score=-5.1309 tokens=268 268 268 text="iii"
+[NCM-JOIN] real span id=1001 len=3 score=-4.2557 tokens=359 359 359 text=""
+[NCM-JOIN] real span id=1002 len=3 score=-4.7152 tokens=73 30 355 text="@\x15"
+[NCM-JOIN] real span id=1003 len=3 score=-4.8253 tokens=241 241 28 text="ии\x13"
+[NCM-JOIN] real: N2 spans are not collapsed or pure-repeat (sanity check)             FAIL
+[NCM-JOIN] real N1 bound span id=1001
+[NCM-JOIN] real: HTN concept method -> forced PUCT span, committed with real forwards PASS
+[NCM-JOIN] real: concept-method run is deterministic                                  PASS
+[NCM-JOIN] real: root spans merged with model candidates; deterministic               PASS
+[NCM-JOIN] real root-span run: span_expansions=4 committed_len=2 stop_dropped=4
+[NCM-JOIN] real: no KV page leak after runs and root release                          PASS
+[NCM-JOIN] FAIL (2 failures)

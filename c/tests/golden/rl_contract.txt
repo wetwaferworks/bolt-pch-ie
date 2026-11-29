@@ -1,0 +1,112 @@
+[RL] flags-off identity: hooks idle, official_clean                               PASS
+[RL] flags-off identity: no hash_moves.jsonl records exist                        PASS
+[RL] hash-move append refuses a path outside scratch/rl/                          PASS
+[RL] refused append wrote 0 records                                               PASS
+[RL] scratch side chain starts at 32 zero bytes                                   PASS
+[RL] side chain refuses a path outside scratch/rl/                                PASS
+[RL] refused side-chain write did not advance the head                            PASS
+[RL] hash-move append under scratch/rl/ succeeds                                  PASS
+[RL] one hash-move record written                                                 PASS
+[RL] fixture record cleaned; default log empty again                              PASS
+[RL] flags off: leaf source is oracle                                             PASS
+[RL] oracle at distance 0 is Q20                                                  PASS
+[RL] oracle at distance 1 is Q20/2 (1/(1+1))                                      PASS
+[RL] oracle is deterministic                                                      PASS
+[RL] --rl-puct-model selects ModelLeafValue                                       PASS
+[RL] model closer-mass = 1 is Q20                                                 PASS
+[RL] oracle-poison: model path does not call the oracle                           PASS
+[RL] poison oracle would fire if selected (control)                               PASS
+[RL] null control selected                                                        PASS
+[RL] null control is the uniform Q20/2 constant                                   PASS
+[RL] legal edge prior unchanged                                                   PASS
+[RL] illegal-move edge prior 0 and fail-closed                                    PASS
+[RL] flags off: prior source is current mix                                       PASS
+[RL] L1 flag: prior source is model logits                                        PASS
+[RL] empty store loads as empty                                                   PASS
+[RL] empty store: miss recorded                                                   PASS
+[RL] mid-run write is refused                                                     PASS
+[RL] between-run write of a verified row succeeds                                 PASS
+[RL] store has one row                                                            PASS
+[RL] store reloads one chained row                                                PASS
+[RL] seeded verified fragment is a hit                                            PASS
+[RL] hit is chain_valid and SimVerified                                           PASS
+[RL] mixed-truth rows append                                                      PASS
+[RL] unverified and refuted are never returned                                    PASS
+[RL] HumanVerified is returned at min-truth=sim                                   PASS
+[RL] min-truth=human returns HumanVerified                                        PASS
+[RL] tamper fixture wrote one honest row                                          PASS
+[RL] tamper fixture has row_hash                                                  PASS
+[RL] tampered row_hash reports a broken link                                      PASS
+[RL] tampered row is never returned                                               PASS
+[RL] poisoned fragment (illegal move) is rejected by the gate and fails closed    PASS
+[RL] compile-time: scratch step_back allowed                                      PASS
+[RL] compile-time: official step_back forbidden                                   PASS
+[RL] runtime: official-chain step_back is refused                                 PASS
+[RL] runtime: scratch step_back allowed                                           PASS
+[RL] decision tuple re-hashes to its sealed value                                 PASS
+[RL] a changed decision breaks the seal                                           PASS
+[RL] fork-join fold is independent of arrival order                               PASS
+[RL] agent cell is Visited                                                        PASS
+[RL] north/south walls observed                                                   PASS
+[RL] west/east floor observed                                                     PASS
+[RL] unknown stays unknown                                                        PASS
+[RL] mask excludes observed walls, allows floor                                   PASS
+[RL] belief digest is deterministic for a fixed observation sequence              PASS
+[RL] blocked move marks Bumped                                                    PASS
+[RL] mask then excludes the bumped direction                                      PASS
+[RL] blocked move does not change pose                                            PASS
+[RL] first visit count is 1                                                       PASS
+[RL] revisit counts grow on a loop path                                           PASS
+[RL] untrusted tokenize accepts special-token *strings*                           PASS
+[RL] special-token strings stay plain tokens (parse_special=false)                PASS
+[RL] parse_special=true is refused                                                PASS
+[RL] BOS is refused                                                               PASS
+[RL] world read allowed when audit is off                                         PASS
+[RL] deliberate world read under --rl-vision-only aborts with CRUTCH_VIOLATION    PASS
+[RL] message names CRUTCH_VIOLATION                                               PASS
+[RL] built-in options register in the reserved range                              PASS
+[RL] id outside the reserved range is refused at registration                     PASS
+[RL] N-S corridor can start FollowCorridor                                        PASS
+[RL] max_steps is honored                                                         PASS
+[RL] gate-rejected step fails closed and leaves no partial action committed       PASS
+[RL] fail-closed leaves pose uncommitted                                          PASS
+[RL] option boundaries are deterministic on a fixed belief                        PASS
+[RL] LABELED UNIT-TEST FIXTURE ONLY
+[RL] verifier flags a 2-cycle loop as Incoherent                                  PASS
+[RL] verifier flags a move into ObservedWall as Incoherent                        PASS
+[RL] legal step under belief is Coherent                                          PASS
+[RL] record mode leaves the prior unchanged                                       PASS
+[RL] coherent enforce does not raise the prior                                    PASS
+[RL] incoherent enforce zeros the prior, never raises                             PASS
+[RL] even a huge verifier score cannot raise the prior                            PASS
+[RL] symbolic-only proposals are tagged                                           PASS
+[RL] no candidate appears with a missing source or empty untagged plan            PASS
+[RL] in-repo L6 label fixtures are at reasoning/data/labels/v0                    PASS
+[RL] schema-test load L6-v0-001                                                   PASS
+[RL] L6-v0-001 status is STUB_AWAITING_JD_REVIEW                                  PASS
+[RL] L6-v0-001 schema l6-label-v0                                                 PASS
+[RL] L6-v0-001 label_hash matches canonical SHA-256                               PASS
+[RL] L6-v0-001 is refused for runs                                                PASS
+[RL] schema-test load L6-v0-002                                                   PASS
+[RL] L6-v0-002 status is STUB_AWAITING_JD_REVIEW                                  PASS
+[RL] L6-v0-002 schema l6-label-v0                                                 PASS
+[RL] L6-v0-002 label_hash matches canonical SHA-256                               PASS
+[RL] L6-v0-002 is refused for runs                                                PASS
+[RL] schema-test load L6-v0-003                                                   PASS
+[RL] L6-v0-003 status is STUB_AWAITING_JD_REVIEW                                  PASS
+[RL] L6-v0-003 schema l6-label-v0                                                 PASS
+[RL] L6-v0-003 label_hash matches canonical SHA-256                               PASS
+[RL] L6-v0-003 is refused for runs                                                PASS
+[RL] schema-test load L6-v0-004                                                   PASS
+[RL] L6-v0-004 status is STUB_AWAITING_JD_REVIEW                                  PASS
+[RL] L6-v0-004 schema l6-label-v0                                                 PASS
+[RL] L6-v0-004 label_hash matches canonical SHA-256                               PASS
+[RL] L6-v0-004 is refused for runs                                                PASS
+[RL] schema-test load L6-v0-005                                                   PASS
+[RL] L6-v0-005 status is STUB_AWAITING_JD_REVIEW                                  PASS
+[RL] L6-v0-005 schema l6-label-v0                                                 PASS
+[RL] L6-v0-005 label_hash matches canonical SHA-256                               PASS
+[RL] L6-v0-005 is refused for runs                                                PASS
+[RL] all 5 stubs load for schema tests and are refused for runs                   PASS
+[RL] USES_HIDDEN_INFO on the vision-path stub is labeled incoherent               PASS
+[RL] ALL PASS (contract / flags-off identity). 98/98 official-token regression is DEFERRED.

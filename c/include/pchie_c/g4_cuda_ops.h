@@ -1,7 +1,7 @@
 /* Bolt PCHIE (C port) - the device operations of the optional CUDA backend, as plain C functions.
- * src/cuda/pchie_g4_cuda.cu implements them (CUDA C, extern "C", no classes/templates/STL);
- * src/cuda/g4_cuda_stub.c implements them for a C-only build (every call reports that this build has no
- * CUDA). src/runtime/g4_cuda_backend.c is the backend itself, in C, and calls only these functions.
+ * accel/cuda/pchie_g4_cuda.cu implements them (CUDA C, extern "C", no classes/templates/STL);
+ * src/runtime/g4_cuda_stub.c implements them for a C-only build (every call reports that this build has no
+ * CUDA). accel/cuda/g4_cuda_backend.c is the backend itself, in C, and calls only these functions.
  * Every kernel mirrors one CPU routine op for op (see the .cu file).
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. Original implementation (pchie_cuda.cu): Cortana. */
 #ifndef PCHIE_C_G4_CUDA_OPS_H

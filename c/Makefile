@@ -19,55 +19,59 @@ CUDA ?= 0
 NVCC ?= /tmp/pc2/cuda13/bin/nvcc
 CUDA_ARCH ?= -gencode arch=compute_86,code=sm_86 -gencode arch=compute_89,code=sm_89 -gencode arch=compute_86,code=compute_86
 NVCCFLAGS = -O2 -fmad=false -prec-div=true -prec-sqrt=true -ftz=false -Xcompiler -ffp-contract=off -Iinclude $(CUDA_ARCH)
-SRC = $(wildcard src/*.c src/ternary/*.c src/nanoquant/*.c src/runtime/*.c src/ternary_core/*.c src/core/*.c)
+SRC = $(wildcard src/*.c src/ternary/*.c src/nanoquant/*.c src/runtime/*.c src/ternary_core/*.c src/core/*.c src/harness/*.c src/research/*.c src/rl/*.c src/auth/*.c src/anchor/*.c src/neml/*.c src/maze/*.c src/trace/*.c src/vision/*.c)
+# Optional CUDA lives in accel/. CUDA=0 (default) never lists an accel path, so `rm -r accel`
+# leaves the core build and thread-gate unchanged. CUDA=1 is compile-only on this box (no GPU).
 ifeq ($(CUDA),1)
-CUDA_OBJ = $(BUILD)/src/cuda/pchie_g4_cuda.o $(BUILD)/src/cuda/pchie_ternary_convert_cuda.o
-SRC := $(filter-out src/ternary/pchie_ternary_convert_nocuda.c,$(SRC)) src/cuda/pchie_ternary_cuda_busy.c
+CUDA_OBJ = $(BUILD)/accel/cuda/pchie_g4_cuda.o $(BUILD)/accel/cuda/pchie_ternary_convert_cuda.o
+SRC := $(filter-out src/ternary/pchie_ternary_convert_nocuda.c src/runtime/g4_cuda_stub.c,$(SRC))
+SRC += accel/cuda/pchie_ternary_cuda_busy.c accel/cuda/g4_cuda_backend.c
 CUDA_HOME ?= $(abspath $(dir $(NVCC))..)
 # CUDA_NQ=1 (default with CUDA=1) adds the NanoQuant CUDA factorizer, which needs cuBLAS and cuSOLVER (headers and
 # libraries under CUDA_BLAS_HOME; on the box only the two shared libraries, for a link check).
 CUDA_NQ ?= 1
 CUDA_BLAS_HOME ?= $(abspath $(CUDA_HOME)/../blas)
 ifeq ($(CUDA_NQ),1)
-CUDA_OBJ += $(BUILD)/src/cuda/pchie_nanoquant_cuda.o
-NQ_CUDA_DEF = -DPCHIE_NANOQUANT_CUDA
+CUDA_OBJ += $(BUILD)/accel/cuda/pchie_nanoquant_cuda.o
+SRC := $(filter-out src/nanoquant/pchie_nanoquant_cuda_stub.c,$(SRC))
+SRC += accel/cuda/pchie_nanoquant_cuda_install.c
 LDLIBS += -L$(CUDA_BLAS_HOME)/lib -lcusolver -lcublas -Wl,--allow-shlib-undefined
 endif
 LDLIBS += -L$(CUDA_HOME)/lib64 -L$(CUDA_HOME)/lib -lcudart_static -lstdc++ -ldl -lrt  # nvcc host stubs need the C++ runtime (guards, personality)
-else
-SRC += src/cuda/g4_cuda_stub.c
 endif
 OBJ = $(patsubst %.c,$(BUILD)/%.o,$(SRC)) $(CUDA_OBJ)
-TOOLS = pchie_generate_c pchie_cuda_gate_c pchie_hemispheres_synthetic make_g4_fixture pchie_hemispheres_c pchie_nanoquant_c pchie_nq_idle_c make_synthetic make_nq_fixture pchie_ternary_convert pchie_ternary_pack pchie_write_l6_stubs pchie_visnav_extract pc_math_proof
-.PHONY: all test clean windows scan fuzz-smoke
+TOOLS = pchie_generate_c pchie_cuda_gate_c pchie_hemispheres_synthetic make_g4_fixture pchie_hemispheres_c pchie_nanoquant_c pchie_nq_idle_c make_synthetic make_nq_fixture pchie_ternary_convert pchie_ternary_pack pchie_write_l6_stubs pchie_visnav_extract pc_math_proof pchie_tesla_watcher pchie_anchor pchie_ternary_measure pchie_neml pchie_plug_server pchie_research_tool
+.PHONY: all test clean windows scan fuzz-smoke mcp-test
 TESTS = cuda_lane_emu g4_dump hemi_set_fuzz ternary_manifest_fuzz test_hemispheres parity_hemi_dump parity_nq_dump test_nanoquant test_nanoquant_recon test_nq_tools test_e2e
-CORE_TESTS = test_ternary test_ternary_research test_det_math test_kernels test_crypto_util test_ratchet_chain test_hash_chain test_threadpool test_cuda_limits test_search_rules test_strict_standin_gate test_pch_gate test_join_order test_htn_domain test_htn_planner test_rl_flags test_minijson_limits
-TESTS += $(CORE_TESTS)
+CORE_TESTS = test_ternary test_ternary_research test_det_math test_kernels test_crypto_util test_ratchet_chain test_hash_chain test_threadpool test_cuda_limits test_search_rules test_strict_standin_gate test_pch_gate test_join_order test_htn_domain test_htn_planner test_rl_flags test_minijson_limits test_spine test_harness_eval test_research test_trace_grader test_stageb_door test_rl_contract test_rl_run_compare test_neml test_visnav_pure test_rl_l1l2
+TESTS += $(CORE_TESTS) test_mcp_stdio test_tesla_stream test_anchor_unit test_anchor_verifier
+# Tests that load the tiny Gemma4 fixture (PCHIE_MODEL); their output must equal the C++ test's on the same file.
+MODEL_TESTS = test_mcts_search test_rollouts_at test_pch_stack test_ncm_candidate test_ncm_join test_maze test_mirror_sim test_gauntlet test_injection test_budget test_scaled_pit_maze test_trace_curriculum test_retry test_maze_rl
+TESTS += $(MODEL_TESTS)
 all: $(addprefix $(BUILD)/,$(TOOLS)) $(addprefix $(BUILD)/,$(TESTS)) $(BUILD)/pchie_c$(EXE) peachy
 $(BUILD)/libpchie_c.a: $(OBJ)
 	$(AR) rcs $@ $^
-$(BUILD)/src/cuda/pchie_g4_cuda.o: src/cuda/pchie_g4_cuda.cu include/pchie_c/g4_kernels.h include/pchie_c/g4_cuda_ops.h
+$(BUILD)/accel/cuda/pchie_g4_cuda.o: accel/cuda/pchie_g4_cuda.cu include/pchie_c/g4_kernels.h include/pchie_c/g4_cuda_ops.h
 	@mkdir -p $(dir $@)
 	$(NVCC) $(NVCCFLAGS) -c $< -o $@
-$(BUILD)/src/cuda/pchie_ternary_convert_cuda.o: src/cuda/pchie_ternary_convert_cuda.cu include/pchie/pchie_ternary_convert.h
+$(BUILD)/accel/cuda/pchie_ternary_convert_cuda.o: accel/cuda/pchie_ternary_convert_cuda.cu include/pchie/pchie_ternary_convert.h
 	@mkdir -p $(dir $@)
 	$(NVCC) $(NVCCFLAGS) -Isrc/ternary -c $< -o $@
-$(BUILD)/src/cuda/pchie_nanoquant_cuda.o: src/cuda/pchie_nanoquant_cuda.cu include/pchie/pchie_nanoquant.h
+$(BUILD)/accel/cuda/pchie_nanoquant_cuda.o: accel/cuda/pchie_nanoquant_cuda.cu include/pchie/pchie_nanoquant.h
 	@mkdir -p $(dir $@)
 	$(NVCC) $(NVCCFLAGS) -I$(CUDA_BLAS_HOME)/include -c $< -o $@
-$(BUILD)/src/nanoquant/pchie_nanoquant.o: src/nanoquant/pchie_nanoquant.c
-	@mkdir -p $(dir $@)
-	$(CC) $(CPPFLAGS) $(NQ_CUDA_DEF) $(CFLAGS) -c $< -o $@
 $(BUILD)/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+# Header dependencies: a changed struct layout must rebuild every object that includes it.
+-include $(OBJ:.o=.d)
 $(BUILD)/%: tools/%.c $(BUILD)/libpchie_c.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
 $(BUILD)/test_hemispheres: tests/test_hemispheres.c tests/test_util.c $(BUILD)/libpchie_c.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_hemispheres.c tests/test_util.c $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
 $(BUILD)/parity_hemi_dump: tests/parity_hemi_dump.c tests/test_util.c $(BUILD)/libpchie_c.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/parity_hemi_dump.c tests/test_util.c $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
-test: all fuzz-smoke g4-test lane-test hemi-g4-test peachy-test core-test thread-gate
+test: all fuzz-smoke g4-test lane-test hemi-g4-test peachy-test core-test mcp-test model-test thread-gate
 	$(BUILD)/test_hemispheres $(abspath $(BUILD)/test_hemispheres)
 	$(BUILD)/parity_hemi_dump > $(BUILD)/hemi_dump.txt
 	cd $(BUILD) && sha256sum -c ../tests/golden/hemi_dump.sha256
@@ -80,14 +84,54 @@ test: all fuzz-smoke g4-test lane-test hemi-g4-test peachy-test core-test thread
 windows:
 	@mkdir -p build-win
 	cd win && x86_64-w64-mingw32-windres utf8.rc -O coff -o ../build-win/utf8_res.o
-	$(MAKE) CC=x86_64-w64-mingw32-gcc AR=x86_64-w64-mingw32-ar BUILD=build-win EXTRA_CPPFLAGS=-D__USE_MINGW_ANSI_STDIO=1 EXTRA_LDFLAGS="-static $(abspath build-win/utf8_res.o)" EXE=.exe LDLIBS_EXTRA=-lshell32 all
-scan:
-	@! nm -u $(OBJ) | grep -E 'pthread_mutex|pthread_cond|sem_(init|wait|post|timedwait|trywait|destroy)'
-	@! find include src tests tools fuzz -type f | grep -Ei '\.(py|cpp|cc|cxx|hpp|cu|cuh)$$' | grep -vxE 'src/cuda/pchie_(g4|nanoquant|ternary_convert)_cuda.cu'
-$(addprefix $(BUILD)/,$(CORE_TESTS)): $(BUILD)/%: tests/%.c $(BUILD)/libpchie_c.a
+	$(MAKE) CC=x86_64-w64-mingw32-gcc AR=x86_64-w64-mingw32-ar BUILD=build-win EXTRA_CPPFLAGS=-D__USE_MINGW_ANSI_STDIO=1 EXTRA_LDFLAGS="-static $(abspath build-win/utf8_res.o)" EXE=.exe LDLIBS_EXTRA="-lshell32 -lbcrypt" all
+scan: $(BUILD)/src/mcp/mcp_stdio.o
+	@! nm -u $(OBJ) $(BUILD)/src/mcp/mcp_stdio.o | grep -E 'pthread_mutex|pthread_cond|sem_(init|wait|post|timedwait|trywait|destroy)'
+	@! find include src tests tools fuzz -type f | grep -Ei '\.(py|cpp|cc|cxx|hpp|cu|cuh)$$'
+	@if [ -d accel ]; then ! find accel -type f | grep -Ei '\.(py|cpp|cc|cxx|hpp)$$'; fi
+	@if [ -d accel ]; then ! grep -REn 'pthread_mutex|pthread_cond|sem_(init|wait|post|timedwait|trywait|destroy)|std::mutex' accel; fi
+$(addprefix $(BUILD)/,$(CORE_TESTS) $(MODEL_TESTS) test_tesla_stream test_anchor_unit test_anchor_verifier): $(BUILD)/%: tests/%.c $(BUILD)/libpchie_c.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
-core-test: $(addprefix $(BUILD)/,$(CORE_TESTS))
+core-test: $(addprefix $(BUILD)/,$(CORE_TESTS)) $(BUILD)/test_tesla_stream $(BUILD)/pchie_tesla_watcher$(EXE) $(BUILD)/test_anchor_unit $(BUILD)/test_anchor_verifier $(BUILD)/pchie_anchor$(EXE) $(BUILD)/pchie_ternary_measure$(EXE) $(BUILD)/pchie_neml$(EXE) $(BUILD)/pchie_plug_server$(EXE) $(BUILD)/pchie_research_tool$(EXE)
 	@for t in $(CORE_TESTS); do $(BUILD)/$$t > $(BUILD)/$$t.log 2>&1 || { cat $(BUILD)/$$t.log; echo "$$t FAILED"; exit 1; }; tail -n 1 $(BUILD)/$$t.log; done
+	@$(BUILD)/test_tesla_stream --watcher $(BUILD)/pchie_tesla_watcher$(EXE) > $(BUILD)/test_tesla_stream.log 2>&1 || { cat $(BUILD)/test_tesla_stream.log; echo "test_tesla_stream FAILED"; exit 1; }; tail -n 1 $(BUILD)/test_tesla_stream.log
+	@$(BUILD)/test_anchor_unit > $(BUILD)/test_anchor_unit.log 2>&1 || { cat $(BUILD)/test_anchor_unit.log; echo "test_anchor_unit FAILED"; exit 1; }; tail -n 1 $(BUILD)/test_anchor_unit.log
+	@rm -rf $(BUILD)/anchor-verifier-tmp; $(BUILD)/test_anchor_verifier $(BUILD)/anchor-verifier-tmp tests/golden/anchor_policy $(BUILD)/pchie_anchor$(EXE) > $(BUILD)/test_anchor_verifier.log 2>&1 || { cat $(BUILD)/test_anchor_verifier.log; echo "test_anchor_verifier FAILED"; exit 1; }; tail -n 1 $(BUILD)/test_anchor_verifier.log
+	@$(BUILD)/pchie_ternary_measure$(EXE) all 4 > $(BUILD)/ternary_measure_all.txt
+	@awk -f tests/mask_ternary_measure.awk $(BUILD)/ternary_measure_all.txt > $(BUILD)/ternary_measure_all_masked.txt
+	@cmp -s $(BUILD)/ternary_measure_all_masked.txt tests/golden/ternary_measure_all_masked.txt && echo "ternary measure: tables identical to the C++ all 4 oracle (timings masked)" || { diff tests/golden/ternary_measure_all_masked.txt $(BUILD)/ternary_measure_all_masked.txt; exit 1; }
+	@$(BUILD)/pchie_research_tool$(EXE) > $(BUILD)/research_tool_usage.txt 2>&1; test $$? = 2
+	@cmp -s $(BUILD)/research_tool_usage.txt tests/golden/research_tool_usage.txt && echo "research tool: usage identical to the C++ tool" || { diff tests/golden/research_tool_usage.txt $(BUILD)/research_tool_usage.txt; exit 1; }
+	@$(BUILD)/pchie_research_tool$(EXE) verify tests/fixtures/research_side.jsonl > $(BUILD)/research_tool_verify.txt
+	@cmp -s $(BUILD)/research_tool_verify.txt tests/golden/research_tool_verify.txt && echo "research tool: verify identical to the C++ tool" || { diff tests/golden/research_tool_verify.txt $(BUILD)/research_tool_verify.txt; exit 1; }
+	@$(BUILD)/pchie_research_tool$(EXE) freeze $(BUILD)/research_tool_dyn.txt tests/fixtures/research_side.jsonl > $(BUILD)/research_tool_freeze.txt
+	@cmp -s $(BUILD)/research_tool_freeze.txt tests/golden/research_tool_freeze.txt && cmp -s $(BUILD)/research_tool_dyn.txt tests/golden/research_tool_dyn.txt && echo "research tool: freeze stdout and model identical to the C++ tool" || { diff tests/golden/research_tool_freeze.txt $(BUILD)/research_tool_freeze.txt; diff tests/golden/research_tool_dyn.txt $(BUILD)/research_tool_dyn.txt; exit 1; }
+	@printf '%s\n' '{"cmd":"list"}' '{"cmd":"make","plug":"lithokraft.maze.b1"}' '{"cmd":"reset","seed":42}' '{"cmd":"grade"}' '{"cmd":"step","action":0}' '{"cmd":"step","action":1}' '{"cmd":"grade"}' '{"cmd":"reset","seed":7}' '{"cmd":"step","action":99}' '{"cmd":"close"}' | $(BUILD)/pchie_plug_server$(EXE) > $(BUILD)/plug_server_session.txt
+	@cmp -s $(BUILD)/plug_server_session.txt tests/golden/plug_server_session.txt && echo "plug server: list/make/reset/step/grade session identical to the C++ tool" || { diff tests/golden/plug_server_session.txt $(BUILD)/plug_server_session.txt; exit 1; }
+	@$(BUILD)/pchie_neml$(EXE) > $(BUILD)/neml_usage.txt 2> $(BUILD)/neml_usage.err.txt; test $$? = 2
+	@cmp -s $(BUILD)/neml_usage.err.txt tests/golden/neml_usage.err.txt && echo "neml CLI: usage identical to the C++ tool" || { diff tests/golden/neml_usage.err.txt $(BUILD)/neml_usage.err.txt; exit 1; }
+	@rm -rf $(BUILD)/neml-empty && mkdir -p $(BUILD)/neml-empty
+	@$(BUILD)/pchie_neml$(EXE) --neml $(BUILD)/neml-empty --status > $(BUILD)/neml_empty_status.raw.txt
+	@sed 's|$(abspath $(BUILD))/neml-empty|DIR|g; s|$(BUILD)/neml-empty|DIR|g' $(BUILD)/neml_empty_status.raw.txt > $(BUILD)/neml_empty_status.txt
+	@cmp -s $(BUILD)/neml_empty_status.txt tests/golden/neml_empty_status.txt && echo "neml CLI: empty --status identical to the C++ tool (path masked)" || { diff tests/golden/neml_empty_status.txt $(BUILD)/neml_empty_status.txt; exit 1; }
+	@$(BUILD)/pchie_neml$(EXE) --neml $(BUILD)/neml-empty --priors > $(BUILD)/neml_empty_priors.txt
+	@cmp -s $(BUILD)/neml_empty_priors.txt tests/golden/neml_empty_priors.txt && echo "neml CLI: empty --priors identical to the C++ tool" || { diff tests/golden/neml_empty_priors.txt $(BUILD)/neml_empty_priors.txt; exit 1; }
+	@$(BUILD)/pchie_neml$(EXE) --neml $(BUILD)/neml-empty --verify > $(BUILD)/neml_empty_verify.raw.txt
+	@sed 's|$(abspath $(BUILD))/neml-empty|DIR|g; s|$(BUILD)/neml-empty|DIR|g' $(BUILD)/neml_empty_verify.raw.txt > $(BUILD)/neml_empty_verify.txt
+	@cmp -s $(BUILD)/neml_empty_verify.txt tests/golden/neml_empty_verify.txt && echo "neml CLI: empty --verify identical to the C++ tool (path masked)" || { diff tests/golden/neml_empty_verify.txt $(BUILD)/neml_empty_verify.txt; exit 1; }
+	@$(BUILD)/pchie_neml$(EXE) --neml $(BUILD)/neml-empty --repair-tail > $(BUILD)/neml_empty_repair.raw.txt
+	@sed 's|$(abspath $(BUILD))/neml-empty|DIR|g; s|$(BUILD)/neml-empty|DIR|g' $(BUILD)/neml_empty_repair.raw.txt > $(BUILD)/neml_empty_repair.txt
+	@cmp -s $(BUILD)/neml_empty_repair.txt tests/golden/neml_empty_repair.txt && echo "neml CLI: empty --repair-tail identical to the C++ tool (path masked)" || { diff tests/golden/neml_empty_repair.txt $(BUILD)/neml_empty_repair.txt; exit 1; }
+	@$(BUILD)/pchie_visnav_extract$(EXE) ../src-orig/vision/pchie_lk_visnav.cpp $(BUILD)/visnav_pure.inc | grep -x 'regions 4'
+	@cmp -s $(BUILD)/visnav_pure.inc tests/golden/visnav_pure.inc && echo "visnav extract: pure.inc identical to the Python extractor on 7227c05 pchie_lk_visnav.cpp" || { diff tests/golden/visnav_pure.inc $(BUILD)/visnav_pure.inc; exit 1; }
+	@$(BUILD)/test_visnav_pure > $(BUILD)/test_visnav_pure.log
+	@cmp -s $(BUILD)/test_visnav_pure.log tests/golden/visnav_pure.txt && echo "visnav pure: stdout identical to the 7227c05 visnav_pure_test oracle (64/64)" || { diff tests/golden/visnav_pure.txt $(BUILD)/test_visnav_pure.log; exit 1; }
+	@$(BUILD)/test_rl_l1l2 --root /tmp/pchie-rl-l1l2 > $(BUILD)/test_rl_l1l2.log
+	@cmp -s $(BUILD)/test_rl_l1l2.log tests/golden/rl_l1l2_unit.txt && echo "rl l1l2: --unit stdout identical to build-orig/pchie_rl_l1l2_test --unit" || { diff tests/golden/rl_l1l2_unit.txt $(BUILD)/test_rl_l1l2.log; exit 1; }
+	@awk '!/\[NEML\] (lock:|threads:|processes:)/' $(BUILD)/test_neml.log > $(BUILD)/neml_nolock.txt
+	@awk '!/\[NEML\] (lock:|threads:|processes:)/' tests/golden/neml_nomodel_cpp.txt > $(BUILD)/neml_cpp_nolock.txt
+	@cmp -s $(BUILD)/neml_nolock.txt $(BUILD)/neml_cpp_nolock.txt && echo "neml: non-lock lines identical to the C++ no-model oracle (lock section: refuse-instead-of-wait, documented deviation)" || { diff $(BUILD)/neml_cpp_nolock.txt $(BUILD)/neml_nolock.txt; exit 1; }
+	@cmp -s $(BUILD)/test_neml.log tests/golden/neml_nomodel.txt && echo "neml: full stdout matches the C golden (adapted lock lines)" || { diff tests/golden/neml_nomodel.txt $(BUILD)/test_neml.log; exit 1; }
 $(BUILD)/test_e2e: tests/test_e2e.c tests/test_util.c $(BUILD)/libpchie_c.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_e2e.c tests/test_util.c $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
 clean:
@@ -158,12 +202,61 @@ endif
 
 # Thread-count hash gate: the same outputs must hash identically at 1, 4 and 8 threads.
 GATE_THREADS ?= 1 4 8
-thread-gate: $(BUILD)/g4_dump$(EXE) $(BUILD)/make_g4_fixture$(EXE) $(BUILD)/pchie_generate_c$(EXE) $(BUILD)/parity_nq_dump$(EXE) $(BUILD)/pchie_hemispheres_c$(EXE)
+thread-gate: $(BUILD)/test_harness_eval $(BUILD)/test_research $(BUILD)/test_mcts_search $(BUILD)/test_rollouts_at $(BUILD)/test_maze $(BUILD)/test_gauntlet $(BUILD)/test_injection $(BUILD)/test_budget $(BUILD)/test_retry $(BUILD)/test_maze_rl $(BUILD)/test_trace_curriculum $(BUILD)/g4_dump$(EXE) $(BUILD)/make_g4_fixture$(EXE) $(BUILD)/pchie_generate_c$(EXE) $(BUILD)/parity_nq_dump$(EXE) $(BUILD)/pchie_hemispheres_c$(EXE)
 	@mkdir -p $(BUILD)/tg/tern && $(BUILD)/make_g4_fixture $(BUILD)/tg/tiny.gguf > /dev/null && $(BUILD)/make_g4_fixture $(BUILD)/tg/hemi.gguf --hemi $(BUILD)/tg/tern > /dev/null
 	@rm -f $(BUILD)/tg/*.h; for t in $(GATE_THREADS); do \
 	  echo "$$($(BUILD)/g4_dump $(BUILD)/tg/tiny.gguf $$t | sha256sum | cut -c1-64) g4_dump" >> $(BUILD)/tg/$$t.h; \
 	  echo "$$($(BUILD)/pchie_generate_c $(BUILD)/tg/tiny.gguf $$t 40 chat 'hello <mask> world' 2>&1 | grep -o 'run hash=0x[0-9A-F]*') generate" >> $(BUILD)/tg/$$t.h; \
 	  echo "$$(OMP_NUM_THREADS=$$t $(BUILD)/parity_nq_dump | sha256sum | cut -c1-64) nq_dump" >> $(BUILD)/tg/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_mcts_search 2>&1 | sha256sum | cut -c1-64) mcts_search" >> $(BUILD)/tg/$$t.h; \
+	  echo "$$($(BUILD)/test_rollouts_at $$t | sha256sum | cut -c1-64) rollouts" >> $(BUILD)/tg/$$t.h; \
+	  echo "$$($(BUILD)/test_harness_eval --workers $$t | sha256sum | cut -c1-64) harness_eval" >> $(BUILD)/tg/$$t.h; \
+	  echo "$$($(BUILD)/test_research --workers $$t | sha256sum | cut -c1-64) research" >> $(BUILD)/tg/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_maze 2>&1 | sha256sum | cut -c1-64) maze" >> $(BUILD)/tg/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_gauntlet 2>&1 | sha256sum | cut -c1-64) gauntlet" >> $(BUILD)/tg/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_injection 2>&1 | sha256sum | cut -c1-64) injection" >> $(BUILD)/tg/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_budget 2>&1 | sha256sum | cut -c1-64) budget" >> $(BUILD)/tg/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_trace_curriculum 2>&1 | sha256sum | cut -c1-64) trace_l1" >> $(BUILD)/tg/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_retry --dump 2>&1 | sha256sum | cut -c1-64) retry" >> $(BUILD)/tg/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_maze_rl --dump-fast 2>&1 | sha256sum | cut -c1-64) maze_rl" >> $(BUILD)/tg/$$t.h; \
 	  echo "$$($(BUILD)/pchie_hemispheres_c --backend c probe --gguf $(BUILD)/tg/hemi.gguf --ternary $(BUILD)/tg/tern --tail-from 3 --threads $$t | grep -v 'tok/s' | sha256sum | cut -c1-64) hemi_probe" >> $(BUILD)/tg/$$t.h; \
 	done; set -- $(GATE_THREADS); first=$$1; ok=1; for t in $(GATE_THREADS); do cmp -s $(BUILD)/tg/$$first.h $(BUILD)/tg/$$t.h || { echo "thread-gate MISMATCH at $$t threads"; diff $(BUILD)/tg/$$first.h $(BUILD)/tg/$$t.h; ok=0; }; done; \
 	cat $(BUILD)/tg/$$first.h; [ $$ok = 1 ] && echo "thread-gate: identical at $(GATE_THREADS) threads"
+
+# Model-backed tests against the C++ output on the tiny fixture (golden = the 7227c05 test binary's stdout+stderr).
+model-test: $(addprefix $(BUILD)/,$(MODEL_TESTS)) $(BUILD)/test_trace_grader $(BUILD)/test_stageb_door $(BUILD)/test_rl_contract $(BUILD)/test_rl_run_compare $(BUILD)/test_harness_eval $(BUILD)/test_research $(BUILD)/make_g4_fixture$(EXE)
+	@mkdir -p $(BUILD)/tg && $(BUILD)/make_g4_fixture $(BUILD)/tg/tiny.gguf > /dev/null
+	@PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 $(BUILD)/test_mcts_search > $(BUILD)/mcts_search_tiny.txt 2>&1; \
+	  cmp -s $(BUILD)/mcts_search_tiny.txt tests/golden/mcts_search_tiny.txt && echo "mcts search: identical to the C++ test on the tiny fixture" || { diff $(BUILD)/mcts_search_tiny.txt tests/golden/mcts_search_tiny.txt; exit 1; }
+	@$(BUILD)/test_harness_eval --dir $(BUILD) | grep 'harness eval compass' > $(BUILD)/harness_eval_compass.txt; cmp -s $(BUILD)/harness_eval_compass.txt tests/golden/harness_eval_compass.txt && echo "harness eval: compass digest and side-chain head identical to the C++ test" || { diff $(BUILD)/harness_eval_compass.txt tests/golden/harness_eval_compass.txt; exit 1; }
+	@$(BUILD)/test_rl_contract > $(BUILD)/rl_contract.txt; cmp -s $(BUILD)/rl_contract.txt tests/golden/rl_contract.txt && echo "rl contract: identical to the C++ pchie_rl_contract_test (L1-L6 contracts, label stubs)" || { diff $(BUILD)/rl_contract.txt tests/golden/rl_contract.txt; exit 1; }
+	@$(BUILD)/test_rl_run_compare > $(BUILD)/rl_run_compare.txt; cmp -s $(BUILD)/rl_run_compare.txt tests/golden/rl_run_compare.txt && echo "rl run-compare: identical to the C++ pchie_rl_run_compare_test" || { diff $(BUILD)/rl_run_compare.txt tests/golden/rl_run_compare.txt; exit 1; }
+	@$(BUILD)/test_spine > $(BUILD)/spine.txt; cmp -s $(BUILD)/spine.txt tests/golden/spine.txt && echo "spine: identical to the C++ test" || { diff $(BUILD)/spine.txt tests/golden/spine.txt; exit 1; }
+	@$(BUILD)/test_research | grep '^  ' > $(BUILD)/research_lines.txt; cmp -s $(BUILD)/research_lines.txt tests/golden/research_lines.txt && echo "research: every printed line identical to the C++ test" || { diff $(BUILD)/research_lines.txt tests/golden/research_lines.txt; exit 1; }
+	@$(BUILD)/test_scaled_pit_maze --unit > $(BUILD)/scaled_pit_maze_unit.txt; head -n 14 $(BUILD)/scaled_pit_maze_unit.txt | cmp -s - tests/golden/scaled_pit_maze_unit.txt && echo "scaled pit maze: geometry lines identical to the C++ --unit run" || { head -n 14 $(BUILD)/scaled_pit_maze_unit.txt | diff - tests/golden/scaled_pit_maze_unit.txt; exit 1; }
+	@PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 $(BUILD)/test_scaled_pit_maze 2>&1 | sed -E 's/wall_clock_s=[0-9.]+/wall_clock_s=X/; s/run2=[0-9.]+/run2=X/' > $(BUILD)/scaled_pit_maze_tiny.txt; \
+	  cmp -s $(BUILD)/scaled_pit_maze_tiny.txt tests/golden/scaled_pit_maze_tiny_masked.txt && echo "scaled pit maze: unit driver and real section identical to the C++ test on the tiny fixture (timings masked; Little Nemo weights are workstation-only)" || { diff $(BUILD)/scaled_pit_maze_tiny.txt tests/golden/scaled_pit_maze_tiny_masked.txt; exit 1; }
+	@for g in maze mirror_sim gauntlet injection budget trace_curriculum; do PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 $(BUILD)/test_$$g > $(BUILD)/$${g}_tiny.txt 2>&1; \
+	  cmp -s $(BUILD)/$${g}_tiny.txt tests/golden/$${g}_tiny.txt || { diff $(BUILD)/$${g}_tiny.txt tests/golden/$${g}_tiny.txt; echo "$$g differs from the C++ test"; exit 1; }; done; \
+	  $(BUILD)/test_maze --dump > $(BUILD)/maze_dump.txt; cmp -s $(BUILD)/maze_dump.txt tests/golden/maze_dump.txt || { diff $(BUILD)/maze_dump.txt tests/golden/maze_dump.txt; echo "maze dump differs from parity/maze_driver_dump.cpp"; exit 1; }; \
+	  $(BUILD)/test_trace_grader | cmp -s - tests/golden/trace_grader.txt || { echo "trace grader differs from the C++ test"; exit 1; }; \
+	  $(BUILD)/test_stageb_door --unit | sed -E 's/wall_clock_s=[0-9.]+/wall_clock_s=X/' > $(BUILD)/stageb_door_unit.txt; \
+	  cmp -s $(BUILD)/stageb_door_unit.txt tests/golden/stageb_door_unit.txt || { echo "stage b (--unit, timings masked) differs from the C++ test"; diff $(BUILD)/stageb_door_unit.txt tests/golden/stageb_door_unit.txt; exit 1; }; \
+	  PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 $(BUILD)/test_stageb_door --workers 8 | sed -E 's/wall_clock_s=[0-9.]+/wall_clock_s=X/' > $(BUILD)/stageb_door_tiny.txt; \
+	  cmp -s $(BUILD)/stageb_door_tiny.txt tests/golden/stageb_door_tiny.txt || { echo "stage b (tiny.gguf, --workers 8, timings masked) differs from the C++ test"; diff $(BUILD)/stageb_door_tiny.txt tests/golden/stageb_door_tiny.txt; exit 1; }; \
+	  PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 $(BUILD)/test_retry > /dev/null || { echo "retry pieces FAILED"; exit 1; }; \
+	  PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 $(BUILD)/test_retry --dump | cmp -s - tests/golden/retry_dump_tiny.txt || { echo "retry dump differs from parity/retry_dump.cpp"; exit 1; }; \
+	  PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 $(BUILD)/test_maze_rl > /dev/null || { echo "maze rl self-checks FAILED"; exit 1; }; \
+	  PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 $(BUILD)/test_maze_rl --dump-fast | cmp -s - tests/golden/maze_rl_dump_fast.txt || { echo "maze rl dump differs from parity/maze_rl_dump.cpp"; exit 1; }; \
+	  echo "headless maze, mirror sim, determinism gauntlet, prompt injection, budget harness, trace grader, trace L1 curriculum, stage B --unit and the real section on tiny.gguf (--workers 8, timings masked), retry dump (FailureTrace + TraceL1RetryHarness), maze rl dump (MazeRl in HeadlessMaze): identical to the C++ tests on the tiny fixture; maze dump (134 configs) identical"
+	@for g in pch_stack ncm_candidate ncm_join; do PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 $(BUILD)/test_$$g > $(BUILD)/$${g}_tiny.txt 2>&1; \
+	  cmp -s $(BUILD)/$${g}_tiny.txt tests/golden/$${g}_tiny.txt || { diff $(BUILD)/$${g}_tiny.txt tests/golden/$${g}_tiny.txt; echo "$$g differs from the C++ test"; exit 1; }; done; \
+	  $(BUILD)/test_ncm_join --unit > /dev/null || { echo "ncm join --unit FAILED"; exit 1; }; \
+	  echo "pch stack, ncm candidate, ncm join: identical to the C++ tests on the tiny fixture (ncm join keeps the C++'s two Little-Nemo-only FAIL lines; --unit is green)"
+	@$(BUILD)/test_harness_eval --dir $(BUILD) | grep '^  ' > $(BUILD)/harness_lines.txt; cmp -s $(BUILD)/harness_lines.txt tests/golden/harness_lines.txt && echo "harness: eval, plug and skill lines identical to the C++ test (plug task dbf917742fca55d4, skills 9e1c0a4689e35445)" || { diff $(BUILD)/harness_lines.txt tests/golden/harness_lines.txt; exit 1; }
+
+# MCP stdio client (not in libpchie_c.a: the core never links it) against a fake game child.
+$(BUILD)/test_mcp_stdio: tests/test_mcp_stdio.c src/mcp/mcp_stdio.c include/pchie_c/mcp_stdio.h $(BUILD)/libpchie_c.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_mcp_stdio.c src/mcp/mcp_stdio.c $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
+mcp-test: $(BUILD)/test_mcp_stdio
+	@$(BUILD)/test_mcp_stdio

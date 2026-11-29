@@ -1,0 +1,156 @@
+/* Bolt PCHIE (C port) - transparency anchoring (port of anchoring/ at 7227c05).
+ * Hashes are provisional. Additive side log: observes runs, never feeds them. Labels are never upgraded.
+ * Nothing here touches any public log or network. Coordinator thread only: no mutex.
+ * File lock: the C++ ExclusiveFileLock (flock / LockFileEx) is not used, same ruling as NEML
+ * (locks-and-backends.md, reversible). Exclusive writer claim (O_CREAT|O_EXCL, no wait);
+ * temp+fsync+rename; O_APPEND appends; a second writer is refused with PCHIE_ANCHOR_BUSY.
+ * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
+#ifndef PCHIE_C_ANCHOR_H
+#define PCHIE_C_ANCHOR_H
+#include "pchie_c/chain.h"
+#include "pchie_c/common.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#define PCHIE_ANCHOR_BUSY "anchor busy: another writer already holds this lock"
+#define PCHIE_RATCHET_FILE_TAG "pchie.ratchet.v2.chainfile"
+#define PCHIE_VISNAV_GENERATION_ID "pchie.visnav.v1-sha256"
+#define PCHIE_HBS_H 10
+#define PCHIE_HBS_P 67
+#define PCHIE_HBS_W 15
+#define PCHIE_HBS_LEAVES (1u << PCHIE_HBS_H)
+#define PCHIE_HBS_SIG_LEN (4 + 32 + 32 * (PCHIE_HBS_P + PCHIE_HBS_H))
+#define PCHIE_FP_ITERS 5200
+
+/* ---- hex / wipe helpers (errors: "bad hex", "bad hash length") ---- */
+bool pchie_anchor_unhex(const char *s, uint8_t *out, size_t cap, size_t *n, const char **err);
+bool pchie_anchor_unhex32(const char *s, uint8_t out[32], const char **err);
+
+/* ---- crash-safe writes and exclusive writer claim (no flock) ---- */
+bool pchie_anchor_durable_write(const char *path, const char *data, size_t n, const char **err);
+bool pchie_anchor_durable_append(const char *path, const char *data, size_t n, const char **err);
+typedef struct { int fd; char path[1024]; } pchie_anchor_lock;
+bool pchie_anchor_lock_acquire(pchie_anchor_lock *lk, const char *path, char *err, size_t err_cap);
+void pchie_anchor_lock_release(pchie_anchor_lock *lk);
+
+/* ---- Merkle tree, RFC 9162 s2.1 ---- */
+void pchie_anchor_sha(const uint8_t *p, size_t n, uint8_t out[32]);
+void pchie_anchor_leaf_hash(const uint8_t *d, size_t n, uint8_t out[32]);
+void pchie_anchor_node_hash(const uint8_t l[32], const uint8_t r[32], uint8_t out[32]);
+/* False and *err = "merkle range past the end of the log" / inclusion / consistency messages. */
+bool pchie_anchor_mth(const uint8_t (*L)[32], size_t nL, size_t a, size_t b, uint8_t out[32], const char **err);
+bool pchie_anchor_inclusion_proof(const uint8_t (*L)[32], size_t nL, size_t m, size_t n, uint8_t (**out)[32], size_t *n_out,
+                                  const char **err);
+bool pchie_anchor_consistency_proof(const uint8_t (*L)[32], size_t nL, size_t m, size_t n, uint8_t (**out)[32], size_t *n_out,
+                                    const char **err);
+bool pchie_anchor_verify_inclusion(const uint8_t leaf[32], uint64_t index, uint64_t size, const uint8_t (*p)[32], size_t np,
+                                   const uint8_t root[32]);
+bool pchie_anchor_verify_consistency(uint64_t first, const uint8_t first_hash[32], uint64_t second, const uint8_t second_hash[32],
+                                     const uint8_t (*p)[32], size_t np);
+
+/* ---- Hash-based signature (modeled on RFC 8554 LMS/LM-OTS; SHA-256, n=32, w=4, p=67, ls=4, h=10) ---- */
+typedef struct {
+    uint8_t I[16], seed[32];
+    uint32_t next_q;
+    uint8_t (*T)[32]; /* 2 * PCHIE_HBS_LEAVES, malloc'd */
+} pchie_hbs_key;
+void pchie_hbs_key_wipe(pchie_hbs_key *k);
+void pchie_hbs_key_free(pchie_hbs_key *k);
+bool pchie_hbs_key_generate(pchie_hbs_key *k, const char *label, const char **err);
+bool pchie_hbs_key_from_seed(pchie_hbs_key *k, const uint8_t *I, size_t I_len, const uint8_t seed[32], uint32_t next_q,
+                             const char **err);
+void pchie_hbs_pub(const pchie_hbs_key *k, uint8_t pub[48]);
+/* False if the key is exhausted ("HBS key exhausted (1024 signatures)"). Caller persists next_q before releasing sig. */
+bool pchie_hbs_sign(pchie_hbs_key *k, const uint8_t *msg, size_t n, uint8_t *sig, size_t *sig_len, const char **err);
+bool pchie_hbs_verify(const uint8_t pub[48], const uint8_t *msg, size_t n, const uint8_t *sig, size_t sig_len);
+
+/* ---- Anchor record, STH, fingerprint ---- */
+typedef struct {
+    char *run_id, *label, *weights_sha256, *chain_head_sha256, *prev_anchor_sha256, *emitted_utc;
+    uint64_t chain_length;
+    char *chain_generation, *epoch_id; /* empty/NULL for v1 */
+} pchie_anchor_record;
+void pchie_anchor_record_init(pchie_anchor_record *a);
+void pchie_anchor_record_free(pchie_anchor_record *a);
+bool pchie_anchor_label_ok(const char *l);
+bool pchie_anchor_canonical(const pchie_anchor_record *a, pchie_buf *out);
+void pchie_anchor_record_hash(const pchie_anchor_record *a, uint8_t out[32]);
+bool pchie_anchor_record_parse(const char *line, pchie_anchor_record *out, const char **err);
+
+typedef struct {
+    char *log_id, *timestamp_utc;
+    uint64_t tree_size;
+    uint8_t root[32], *sig;
+    size_t sig_len;
+} pchie_sth;
+void pchie_sth_init(pchie_sth *s);
+void pchie_sth_free(pchie_sth *s);
+bool pchie_sth_signed_text(const pchie_sth *s, pchie_buf *out);
+bool pchie_sth_line(const pchie_sth *s, pchie_buf *out);
+bool pchie_sth_parse(const char *line, pchie_sth *out, const char **err);
+bool pchie_cosig_text(const char *witness, const pchie_sth *s, pchie_buf *out);
+
+bool pchie_fingerprint(const char *chain_head_hex, const char *run_id, int iterations, char out[72]);
+bool pchie_fingerprint_for(const char *chain_head_hex, const char *run_id, const char *chain_generation, int iterations,
+                           char out[72]);
+
+/* ---- Chain file re-derivation ---- */
+bool pchie_rederive_visnav_chain(const char *path, uint8_t head[32], uint64_t *len);
+const char *pchie_ratchet_file_generation(const char *path); /* "" if not a ratchet file; pointer is static/owned? returned via buf */
+bool pchie_is_ratchet_chain_file(const char *path);
+bool pchie_ratchet_file_generation_copy(const char *path, char *out, size_t cap);
+void pchie_ratchet_epoch_id(uint32_t epoch, const uint8_t *commit, size_t n, char *out, size_t cap);
+
+typedef struct {
+    bool ok;
+    char error[320];
+    uint8_t head[32];
+    uint64_t length;
+    char generation[80], genesis_run_id[256], epoch_run_id[256], weights_sha256[65], harness[256], epoch_id[96];
+} pchie_ratchet_file_result;
+/* secret_salt NULL or n=0: recomputable (the default). */
+pchie_ratchet_file_result pchie_rederive_ratchet_chain(const char *path, const uint8_t *secret_salt, size_t salt_len);
+
+typedef struct {
+    FILE *f;
+    pchie_hash_chain *c;
+} pchie_ratchet_file_writer;
+bool pchie_ratchet_file_writer_open(pchie_ratchet_file_writer *w, const char *path, pchie_hash_chain *c, const char **err);
+bool pchie_ratchet_file_writer_copy_entries(pchie_ratchet_file_writer *w, const char *parent_path, const char **err);
+bool pchie_ratchet_file_writer_append(pchie_ratchet_file_writer *w, const pchie_chain_record *r, const char **err);
+bool pchie_ratchet_file_writer_reroot(pchie_ratchet_file_writer *w, const char *event, const char *run_id, const uint8_t *detail,
+                                      size_t detail_len, const char **err);
+void pchie_ratchet_file_writer_close(pchie_ratchet_file_writer *w);
+
+/* ---- Log, keys, STH (used by the tool and the verifier test) ---- */
+typedef struct {
+    char *dir, *log_id;
+    char **recs;
+    uint8_t (*L)[32];
+    size_t n, cap;
+} pchie_anchor_log;
+bool pchie_anchor_log_load(pchie_anchor_log *lg, const char *dir, const char **err);
+void pchie_anchor_log_free(pchie_anchor_log *lg);
+bool pchie_anchor_log_pub(const pchie_anchor_log *lg, uint8_t pub[48], const char **err);
+bool pchie_anchor_log_root(const pchie_anchor_log *lg, size_t n, uint8_t out[32], const char **err);
+bool pchie_anchor_log_sth(const pchie_anchor_log *lg, size_t n, pchie_sth *out, const char **err);
+
+bool pchie_anchor_mkdir_p(const char *path);
+bool pchie_anchor_slurp(const char *path, char **out, size_t *n, const char **err);
+bool pchie_anchor_spit(const char *path, const char *data, const char **err);
+char *pchie_anchor_trim_dup(const char *s); /* malloc, strips trailing \n\r space */
+bool pchie_anchor_now_utc(char out[32]);
+bool pchie_witness_id_ok(const char *id);
+const char *pchie_require_witness_id(const char *id, const char **err);
+
+bool pchie_anchor_keygen(const char *dir, const char *label, const char **err);
+bool pchie_anchor_load_key(const char *path, pchie_hbs_key *k, const char **err);
+bool pchie_anchor_save_key(const char *path, const pchie_hbs_key *k, const char **err);
+/* Reserves next_q durably under the exclusive claim, then signs. */
+bool pchie_anchor_sign_persist(const char *key_path, const char *text, uint8_t *sig, size_t *sig_len, const char **err);
+bool pchie_anchor_make_sth(const pchie_anchor_log *lg, size_t n, pchie_sth *out, const char **err);
+
+int pchie_anchor_main(int argc, char **argv);
+#endif

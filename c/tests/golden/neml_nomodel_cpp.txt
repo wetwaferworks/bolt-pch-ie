@@ -1,0 +1,81 @@
+[NEML] token counter: stand-in (model file not found)
+[NEML] layout: event 32 B, receipt 256 B, header 32 B                                 PASS
+[NEML] default: recording ON, memory prior ON, chat write-back OFF                    PASS
+[NEML] disable: PCHIE_NEML=0 and PCHIE_NEML_REASON=off turn both off                  PASS
+[NEML] disable: --neml off / --neml-reason off; a bad value is refused                PASS
+[NEML] ledger folder: user data folder, outside the repository                        PASS
+[NEML] recording only: actions, H_world and chain head identical with recording on and off PASS
+[NEML] default on: one receipt written at teardown (4128-byte ring)                   PASS
+[NEML] disable: recording off writes no file                                          PASS
+[NEML] receipt: steps, maze identity and size match the run                           PASS
+[NEML] ExitFound fires exactly when the exit is reached                               PASS
+[NEML] forks: counts ForkPivot events only, not every decision                        PASS
+[NEML] seed 1 unit run: steps=50 events=1 forks=0 dead_ends=0 exit=1
+[NEML] forks: one pivot among three events counts as one fork                         PASS
+[NEML] ring wrap: 20 appended, newest 16 kept (run ids 5..20, oldest first)           PASS
+[NEML] round trip: parse(bytes) is byte-identical                                     PASS
+[NEML] older ledgers: a v1 file still loads                                           PASS
+[NEML] token cap: a full ring plus 16 chat notes stays <= 384 tokens                  PASS
+[NEML] full block: 351 tokens
+[NEML] block: header and footer                                                       PASS
+[NEML] token cap: oldest lines go first                                               PASS
+[NEML] honest misses: a MISS is kept and shown like an exit                           PASS
+[NEML] honest misses: counted in the lifetime line                                    PASS
+[NEML] token cap: a tight cap (200) drops lines and still fits                        PASS
+[NEML] chat write-back: OFF by default, nothing written                               PASS
+[NEML] chat write-back: when enabled, writes one note                                 PASS
+[NEML] chat write-back: a note is at most 64 bytes                                    PASS
+[NEML] memory_block(): reads the ledger and notes under the cap                       PASS
+[NEML] query determinism: same bytes, same answers                                    PASS
+[NEML] query: filters by maze and seed                                                PASS
+[NEML] query: dead ends per direction at a junction                                   PASS
+[NEML] snapshot: fixed at run start; later writes do not change it                    PASS
+[NEML] memory prior: a dead end north at this junction makes east the top choice (total kept) PASS
+[NEML] memory prior: nothing remembered, nothing changes                              PASS
+[NEML] memory prior: the seed 1 run passes a junction                                 PASS
+[NEML] junction (3,14) step 15 dir E: plain steps=50, with memory steps=200 nudges=1118
+[NEML] memory prior: a remembered dead end at the junction changes the choice there   PASS
+[NEML] memory prior: same snapshot, same run (reproducible)                           PASS
+[NEML] provenance: the snapshot hash is in the run's chain                            PASS
+[NEML] memory prior: memory of another maze changes nothing here                      PASS
+[NEML] journal: 20 saves give a starting record plus 20 chained records               PASS
+[NEML] tamper: an edited ring is refused, and the loaded ring is empty, not the edit  PASS
+[NEML] tamper: a save refuses and changes neither file                                PASS
+[NEML] tamper: a snapshot reports the refusal (ok=false, why) instead of an empty memory PASS
+[NEML] tamper: memory_block() refuses with a reason instead of an empty block         PASS
+[NEML] tamper: putting the byte back loads again                                      PASS
+[NEML] tamper: an edited journal record is refused                                    PASS
+[NEML] tamper: a removed journal record is refused                                    PASS
+[NEML] tamper: a journaled ring without its journal is refused                        PASS
+[NEML] tamper: a journal without its ring is refused                                  PASS
+[NEML] torn line: refused, with the repair named                                      PASS
+[NEML] torn line: repair cuts exactly the partial line and keeps a full backup        PASS
+[NEML] torn line: the ledger loads after the repair                                   PASS
+[NEML] repair: nothing torn, nothing changed                                          PASS
+[NEML] repair: refuses when a complete record is bad, and leaves the file alone       PASS
+[NEML] repair: refuses a tail that cannot be the start of a record                    PASS
+[NEML] interrupted save: the journal's extra record is used                           PASS
+[NEML] interrupted save: the next save completes it                                   PASS
+[NEML] interrupted save: a ring two records behind is refused                         PASS
+[NEML] older ledger: loads without a journal                                          PASS
+[NEML] older ledger: the next save works                                              PASS
+[NEML] older ledger: its bytes are the journal's starting record                      PASS
+[NEML] unreadable ledger: refused, never reset to empty                               PASS
+[NEML] chat notes: 18 notes, newest 16 kept, journaled                                PASS
+[NEML] chat notes: an edited notes file is refused and never reset                    PASS
+[NEML] chat notes: an unreadable older notes file is refused, not overwritten         PASS
+[NEML] journal: every record's hash is available for pinning                          PASS
+[NEML] counter: the lifetime count is 64-bit and survives a save                      PASS
+[NEML] lock: a second lock waits and gives up while the first is held (no takeover)   PASS
+[NEML] lock: a writer waits while the lock is held                                    PASS
+[NEML] lock: the waiting writer saves once the holder lets go                         PASS
+[NEML] lock: take() waits, then reports busy; it never steals a live lock             PASS
+[NEML] threads: 6 x 10 saves, all chained, none lost                                  PASS
+[NEML] processes: 4 x 10 saves, all chained, none lost                                PASS
+[NEML] inject gate: not asked for, nothing to refuse (default runs unchanged)         PASS
+[NEML] inject gate: the normal build does not allow it                                PASS
+[NEML] inject gate: refused by a build without the option, even in a scratch folder   PASS
+[NEML] inject gate: refused for an output folder that is not under scratch*           PASS
+[NEML] inject gate: '..' out of a scratch folder is refused                           PASS
+[NEML] inject gate: both gates passed, scratch output, allowed                        PASS
+[NEML] PASS (0 failures)

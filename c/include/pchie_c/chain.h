@@ -14,15 +14,15 @@
 #include <stdint.h>
 
 /* ---- growable byte buffer (the std::vector<uint8_t> the C++ passed around) ---- */
-typedef struct { uint8_t *p; size_t n, cap; bool oom; } pchie_bytes;
-void pchie_bytes_init(pchie_bytes *b);
-void pchie_bytes_free(pchie_bytes *b);  /* wipes before freeing */
-void pchie_bytes_put(pchie_bytes *b, const void *data, size_t n);
-void pchie_bytes_put_str(pchie_bytes *b, const char *s);
-void pchie_bytes_put_u8(pchie_bytes *b, uint8_t v);
-void pchie_bytes_put_u32be(pchie_bytes *b, uint32_t v);
-void pchie_bytes_put_u64be(pchie_bytes *b, uint64_t v);
-void pchie_bytes_put_lp(pchie_bytes *b, const char *s); /* u32be(len) | s */
+typedef struct { uint8_t *p; size_t n, cap; bool oom; } pchie_bytebuf;
+void pchie_bytes_init(pchie_bytebuf *b);
+void pchie_bytes_free(pchie_bytebuf *b);  /* wipes before freeing */
+void pchie_bytes_put(pchie_bytebuf *b, const void *data, size_t n);
+void pchie_bytes_put_str(pchie_bytebuf *b, const char *s);
+void pchie_bytes_put_u8(pchie_bytebuf *b, uint8_t v);
+void pchie_bytes_put_u32be(pchie_bytebuf *b, uint32_t v);
+void pchie_bytes_put_u64be(pchie_bytebuf *b, uint64_t v);
+void pchie_bytes_put_lp(pchie_bytebuf *b, const char *s); /* u32be(len) | s */
 
 /* ---- crypto helpers (HmacSha256.h) ---- */
 void pchie_wipe(void *p, size_t n); /* volatile writes: never dropped by the compiler */
@@ -61,7 +61,7 @@ void pchie_ratchet_genesis_init(pchie_ratchet_genesis *g);
 /* Switch into secret-salt mode (salt at least 16 bytes, at most 64 in this port). */
 bool pchie_ratchet_genesis_with_secret_salt(pchie_ratchet_genesis *g, const uint8_t *salt, size_t n);
 bool pchie_ratchet_salt_commitment(const pchie_ratchet_genesis *g, uint8_t out[32]); /* false if salt_len > 64 */
-bool pchie_ratchet_genesis_bytes(const pchie_ratchet_genesis *g, pchie_bytes *out, const char **err);
+bool pchie_ratchet_genesis_bytes(const pchie_ratchet_genesis *g, pchie_bytebuf *out, const char **err);
 
 /* Pure derivation steps (the chain and any verifier use exactly these). */
 bool pchie_ratchet_genesis_state(const pchie_ratchet_genesis *g, uint8_t ck0[32], const char **err);
@@ -90,6 +90,10 @@ typedef struct pchie_hash_chain {
     bool detached;
     /* a side wrapper (TESLA etc.) points at its official inner chain; NULL means this one */
     struct pchie_hash_chain *official;
+    /* optional append observer (the C++ IHashChain decorators: recording chains, side streams). Called after a
+     * successful append (r != NULL) and after a restore_head (r == NULL); never hashed. Set after init. */
+    void (*observer)(void *ctx, const struct pchie_hash_chain *c, const pchie_chain_record *r);
+    void *observer_ctx;
 } pchie_hash_chain;
 
 void pchie_chain_init_fnv(pchie_hash_chain *c);

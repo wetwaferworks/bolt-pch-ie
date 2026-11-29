@@ -1,0 +1,67 @@
+[RLON] unit section (no model). Official tree untouched; scratch logs under /tmp/pchie-rl-l1l2/scratch/rl/
+[RLON] default MazeRl (all flags off) is not engaged                                                PASS
+[RLON] default MazeRl flags pass official_runner_clean                                              PASS
+[RLON] maze seed=1 official(unit) ok=1 exit=1 path=50 err= actions=0c21184625c3c03b8cfb4259213604f731098618cbbb578e0473eaa44333aa4e world=457668e71e112ab1fee54d08220ad5dc445245f53a1a91390c95d8c324be8ec5 chain=de479b0a2dd6c4ad69dc379c34139a3a64a7a27d6c9074d59e22a6b632e79533 side= digest=0000000000000000
+[RLON] flags off: set_rl(idle) == no set_rl (actions, H_world, chain head)                          PASS
+[RLON] flags off: rl loop never ran, no tuple sealed                                                PASS
+[RLON] L1 without a model fails closed                                                              PASS
+[RLON] L3/L4/L5/L6 flags on the maze path fail closed (no silent official-path identity)            PASS
+[RLON] fidelity: rl loop with oracle prior+value == official maze (8 seeds, actions/H_world/chain)  PASS
+[RLON] StageB official(unit right-answers) ok=1 exit=1 path=40 err= actions=a1b8944a16e60bdc2f5c8c9f9a1d9858a0569fe672e4017bff2217ff87d2fad6 world=7587ad56f229dd9f6ca94390950217eb94cd6e55e38f9310907a16e49ea6e5c1 chain= side=9a116bd67c930b973e69e1a699b8653920cb121b8c47008d749ca3e56426a8ec digest=0000000000000000
+[RLON] fidelity: rl loop == official Stage B unit (actions/H_world/side log)                        PASS
+[RLON] StageA official(unit) ok=1 exit=1 path=478 err= actions=0723de73b63cced9f4e365602298cf97b11eef2cd81eb73275a26e882e655873 world=0301298d8796ae1f5d368f8fb00deabcceeb2ffb81ec1217e41f1976276dbd13 chain= side=9985fdef448d2ac2668f5ca8b7f94ee3915f926c008d4adb0925ea1e4507b439 digest=0000000000000000
+[RLON] fidelity: rl loop == official Stage A unit 64x64 (actions/H_world/side log)                  PASS
+[RLON] maze seed=1 rl-loop oracle POISONED ok=0 exit=0 path=0 err=step budget actions=2c88053c94d0383b7653ec86bb96ecbfc4ee5820a4fa177ee19141e44f0b0cd3 world= chain=43d07222eef66dcd85c8ab2838a197d82e1ea400ecb01ee3cbf627bc9eaaa9b8 side= digest=5171198875900c13
+[RLON] poison control: oracle path consults the oracle (calls > 0)                                  PASS
+[RLON] poison control: poisoning the oracle moves the oracle-valued result                          PASS
+[RLON] L2 empty store: actions, H_world and official chain head identical to flags-off              PASS
+[RLON] L2 empty store: one miss per decision, zero hits                                             PASS
+[RLON] L2 empty store: one hit/miss record per decision on the scratch chain                        PASS
+[RLON] Tuples: every sealed DecisionTuple re-hashes to its seal                                     PASS
+[RLON] Tuples: a tampered tuple (decision flipped) no longer matches its seal                       PASS
+[RLON] Tuples: tuple decisions equal the committed actions, in order                                PASS
+[RLON] L2-empty decisions=50 tuple_side_head=bc0b59fb0bd2354c20174caf0b9169fa63b16329d1bc7939a14d342797aa98c7 qbp_side_head=3567b521a3f9b325c6ec05b3e098a5fcc1d290786864290f8a1cb1a0eb0ef8ca
+[RLON] Tuples/L2: a second identical run gives identical tokens and identical tuple/qbp side-chain heads PASS
+[RLON] L2 capture: one situation hash per committed decision                                        PASS
+[RLON] L2 between-run append of verified rows succeeds (no run live)                                PASS
+[RLON] L2 store reloads with a valid row chain                                                      PASS
+[RLON] L2 append attempted mid-run is refused                                                       PASS
+[RLON] L2 seeded correct store: every decision is a hit and passes gate + legality                  PASS
+[RLON] L2 seeded correct store: actions and H_world unchanged (hits agree with search)              PASS
+[RLON] L2-seeded chain=ba2cd640490cd1dcadfe04ca1a37152fb35958886c49305bbc21d648881b7189 (flags-off de479b0a2dd6c4ad69dc379c34139a3a64a7a27d6c9074d59e22a6b632e79533) digest=7e461bfc00fc3ecc hits=50
+[RLON] L2 seeded store: hits raise root priors, so the official-format chain head moves (recorded as an L2 move) PASS
+[RLON] L2 min-truth=human: SimVerified rows are not returned; identical to flags-off                PASS
+[RLON] L2 unverified/refuted rows are never returned; identical to flags-off                        PASS
+[RLON] L2 tampered row: store reports the broken link                                               PASS
+[RLON] L2 tampered store: nothing returned; identical to flags-off                                  PASS
+[RLON] L2 poisoned fragments (wall move, gate-reject id) are rejected and planning falls back; identical to flags-off PASS
+[RLON] L2-divergent decision_index=1 official_action=8 proposed_alt=7
+[RLON] L2-divergent action_at_index=7 (flags-off 8) actions_changed=1 hits=3 ok=1 path=56 chain=f68921bb962936f6676b1624259c00a0bb115d928e0a36480549a2d40af56b51 actions=81d2143cdb2283cc716000921ba15a29a509d3b14fb05cc4ced17b8762e39ec2
+[RLON] L2 divergent legal fragment: hit is used as a raised root prior (proposal)                   PASS
+[RLON] L2 divergent fragment moves the chain head (prior change is hashed); attributed to the hit row PASS
+[RLON] L2 divergent fragment: no false exit claim (honest stall or solve)                           PASS
+[RLON] L2-divergent boost_q20=262144 hits=3 ok=1 exit=1 actions_changed=1 err= chain=255c0bf416c3b8fe4e21674b5dae3e75482bac13910805cb4cc4670801000e64
+[RLON] L2-divergent boost_q20=65536 hits=1 ok=1 exit=1 actions_changed=0 err= chain=dceb6424a4b216309baddf9467777d056c157272c0c1cd952dee4d347032755b
+[RLON] L1 gate: a rejected edge keeps prior 0 (fail closed) even with the top logit                 PASS
+[RL-UNIT] unit section (no model)
+[RLON] L2 capture: one situation per committed decision                                             PASS
+[RLON] L2 off (store present): zero queries, qbp_side_head all zero, identical to flags-off         PASS
+[RLON] L2 on without a store fails closed (no silent no-L2 'flags-on' run)                          PASS
+[RL-UNIT] L2-seeded decisions=50 hits=50 qbp_side_head=b5f667b062be41a8481eaa4d8f10af78f5d0f1f3c27fd58ffaddd296c4b49f4b
+[RLON] L2 engaged: qbp_side_head non-zero, one record per decision, all hits                        PASS
+[RL-UNIT] L2-partial k=10 decisions=50 hits=10 misses=40 rejected=0
+[RLON] L2 partial store: seen situations hit, unseen ones miss and plan by search                   PASS
+[RLON] L2 partial store: hits agree with search; actions and H_world unchanged                      PASS
+[RLON] L2 rows from other weights never hit (situation key binds weights_hash)                      PASS
+[RLON] Tuple sealing on (oracle sources): official-format chain head, actions, H_world identical to flags-off PASS
+[RL-UNIT] tuple verify lines=50 seal_pass=50 seal_fail=0 parse_fail=0 head=bce3a3b398dd5ec8c76d7cd85b650962b47c7125d2b1e4c5fa9b8626f2e7f981 expect=bce3a3b398dd5ec8c76d7cd85b650962b47c7125d2b1e4c5fa9b8626f2e7f981 ok=1
+[RLON] Tuple verifier: every tuple line re-seals and the side-chain head re-hashes                  PASS
+[RL-UNIT] tuple tamper line0_bytes=394 caught=394 (seal=194 parse=158 head_only=42)
+[RLON] Tuple tamper: every single-byte flip of a tuple line -> verify FAIL                          PASS
+[RLON] Tuple tamper: flipped decision_token -> seal mismatch (FAIL)                                 PASS
+[RLON] Tuple tamper: truncated log (last tuple dropped) -> head mismatch (FAIL)                     PASS
+[RLON] Tuple tamper: two tuples reordered -> head mismatch (FAIL)                                   PASS
+[RLON] Tuple control: untampered copy verifies PASS                                                 PASS
+[RL-UNIT] tuple canonical_bytes=93 flips_that_move_seal=93
+[RLON] Tuple canonical form: every byte is covered by the seal                                      PASS
+[RLON] unit PASS (0 failures)

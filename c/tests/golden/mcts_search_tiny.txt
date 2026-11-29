@@ -1,0 +1,23 @@
+[PCH] MctsSearch wrapper tests (synthetic fixture + Little Nemo)
+[MCTS] reset stores task_id (per-task search)                                   PASS
+[MCTS] fixture expands the PUCT root via the wrapper                            PASS
+[MCTS] fixture digest is nonzero and run-to-run deterministic                   PASS
+[MCTS] fixture commit path is nonempty and deterministic                        PASS
+[MCTS] fixture coordinator chain length and FNV head are deterministic          PASS
+[MCTS] fixture chain starts with Expansion                                      PASS
+[MCTS] fixture chain ends with Commit                                           PASS
+[MCTS] fixture chain records Selection, LeafValue, Backup, GateVerdict          PASS
+[MCTS] first select creates a non-terminal leaf and zeros the pick              PASS
+[MCTS] re-hit of a terminal sets pick.terminal                                  PASS
+[MCTS] commit-path FNV-1a64 != first 8 bytes of SHA-256 (no accidental agreement) PASS
+[MCTS] fixture digest=0xA9F449ADFF4978CA commit_sha256=43927a090c9cea5856b3085cc3ba86d93406db3e56d89ec862111d6cecc83f2e fnv=0xD62520401CC825F4
+[MCTS] real-weight MCTS: root logits present                                    PASS
+[MCTS] real Little Nemo two serial searches complete (budget 2)                 PASS
+[MCTS] real Little Nemo PUCT digest is run-to-run deterministic                 PASS
+[MCTS] real Little Nemo commit path is run-to-run deterministic                 PASS
+[MCTS] real Little Nemo FNV chain head is run-to-run deterministic              PASS
+[MCTS] real Little Nemo SHA-256 chain head is run-to-run deterministic          PASS
+[MCTS] real Little Nemo digest/commit match the FNV-chain runs                  PASS
+[MCTS] real commit-path FNV-1a64 != first 8 bytes of SHA-256                    PASS
+[MCTS] real digest=0xF9A1EE466A8B31F3 commit_sha256=70c5276b2c6970e5137c162c30cc8312296dc030a2f92de708d2f5e01da04cd3 fnv=0xC466ABA0F1BD078E n=1
+[PCH] MctsSearch PASS (0 failures)

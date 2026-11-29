@@ -1,0 +1,1 @@
+  harness eval compass: digest=84d7c5d41ee0ee27 head=d0f4a7ba504db8d5 (1/2/4/8/12 workers)

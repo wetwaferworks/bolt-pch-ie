@@ -1,0 +1,31 @@
+[TRACE-CURRICULUM] curriculum + draft answer key + Little Nemo harness (official chain untouched)
+[TRACE-CURRICULUM] strengths 0..64 are valid; negatives and 65 are rejected                     PASS
+[TRACE-CURRICULUM] Dividor rejects out-of-range input instead of clamping                       PASS
+[TRACE-CURRICULUM] Dividor still evaluates 0 -> 0 and 5 -> 2 inside the domain                  PASS
+[TRACE-CURRICULUM] Multiplexor rejects any out-of-range port                                    PASS
+[TRACE-CURRICULUM] east strength > 0 (any source) selects west                                  PASS
+[TRACE-CURRICULUM] Dividor facing north halves BACK (south) to FRONT (north)                    PASS
+[TRACE-CURRICULUM] facing north => in=south (back), out=north (front)                           PASS
+[TRACE-CURRICULUM] L1 curriculum has Multiplexor and Dividor tasks                              PASS
+[TRACE-CURRICULUM] each L1 task has a goal; key circuit PASSES, wrong component FAILS           PASS
+[TRACE-CURRICULUM] draft answer key is emitted as a readable file for review                    PASS
+[TRACE-CURRICULUM] draft answer key has canonical bytes and SHA-256                             PASS
+[TRACE-CURRICULUM] draft answer key: FNV != first 8 of SHA-256                                  PASS
+[TRACE-CURRICULUM] draft answer key path=/tmp/pchie_p5/P5_L1_DRAFT_ANSWER_KEY.txt
+[TRACE-CURRICULUM] draft key sha256=32a5a92832e94043ef9252ebf581374e52ebf164520afaa616d1347fdeda520f fnv=0x4DA259404F3809EA (provisional, unit-only, never a golden)
+[TRACE-CURRICULUM] Little Nemo task=L1-D0 proposed=multiplexor gate=1 grade=FAIL observed=64 goal=0 key=dividor
+[TRACE-CURRICULUM] Little Nemo task=L1-D1 proposed=multiplexor gate=1 grade=FAIL observed=1 goal=0 key=dividor
+[TRACE-CURRICULUM] Little Nemo task=L1-D2 proposed=multiplexor gate=1 grade=FAIL observed=2 goal=1 key=dividor
+[TRACE-CURRICULUM] Little Nemo task=L1-D3 proposed=multiplexor gate=1 grade=FAIL observed=3 goal=1 key=dividor
+[TRACE-CURRICULUM] Little Nemo task=L1-D5 proposed=multiplexor gate=1 grade=FAIL observed=5 goal=2 key=dividor
+[TRACE-CURRICULUM] Little Nemo task=L1-D64 proposed=multiplexor gate=1 grade=FAIL observed=64 goal=32 key=dividor
+[TRACE-CURRICULUM] Little Nemo task=L1-M-U proposed=multiplexor gate=1 grade=PASS observed=7 goal=7 key=multiplexor
+[TRACE-CURRICULUM] Little Nemo task=L1-M-P proposed=dividor gate=1 grade=FAIL observed=3 goal=11 key=multiplexor
+[TRACE-CURRICULUM] Little Nemo task=L1-M-U0 proposed=multiplexor gate=1 grade=PASS observed=2 goal=2 key=multiplexor
+[TRACE-CURRICULUM] Little Nemo task=L1-M-P64 proposed=multiplexor gate=1 grade=PASS observed=64 goal=64 key=multiplexor
+[TRACE-CURRICULUM] real Little Nemo: every L1 task produced a proposal twice                    PASS
+[TRACE-CURRICULUM] real Little Nemo: L1 proposals and grades are run-to-run deterministic       PASS
+[TRACE-CURRICULUM] Little Nemo L1 honest score: pass=3 fail=7 gate_reject=0 of 10 (not retuned)
+[TRACE-CURRICULUM] real Little Nemo: no KV page leak after L1 harness                           PASS
+[TRACE-CURRICULUM] live_pages start=0 end=0
+[TRACE-CURRICULUM] PASS (0 failures)

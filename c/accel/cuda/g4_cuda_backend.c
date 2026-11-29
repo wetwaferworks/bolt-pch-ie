@@ -1,7 +1,8 @@
 /* Bolt PCHIE (C port) - the optional CUDA backend of the Gemma 4 runtime, in C.
  * Port of CudaBackend (src/pchie_cuda.cu, host side) and pchie_cuda_limits.h. The device work goes through
- * the plain C entry points of pchie_c/g4_cuda_ops.h; in a C-only build those are the stub and opening this
- * backend fails with "this build has no CUDA backend".
+ * the plain C entry points of pchie_c/g4_cuda_ops.h. This file is linked only into CUDA builds.
+ * In a C-only build, src/runtime/g4_cuda_stub.c provides pchie_g4_cuda_open and fails with
+ * "this build has no CUDA backend (rebuild with make CUDA=1)".
  * Layers 0..G-1 run on the GPU, G..n_layer-1 on the CPU (G = what fits the VRAM budget). token_embd and
  * per_layer_token_embd stay memory-mapped on the host. Every GPU kernel mirrors a CPU routine op for op, so
  * a CUDA run is meant to give the same bits as the CPU run.
@@ -79,47 +80,6 @@ static size_t qbytes(const pchie_qtensor *t, bool *ok) {
     case 14: return n / 256 * 210;
     default: *ok = false; return 0;
     }
-}
-
-/* ---- pchie_cuda_limits.h */
-uint64_t pchie_cuda_matvec_blocks(uint32_t type, uint64_t ne0) {
-    switch (type) {
-    case 8: return ne0 / 32;
-    case 12: return ne0 / 256;
-    case 14: return ne0 / 256;
-    default: return 0;
-    }
-}
-const char *pchie_cuda_matvec_shape_why(uint32_t type, uint64_t ne0, uint64_t ne1) {
-    if (ne0 == 0 || ne1 == 0 || ne0 > (1u << 30) || ne1 > (1u << 30)) return "weight shape out of range";
-    switch (type) {
-    case 8:
-    case 12:
-    case 14: {
-        const uint64_t blk = type == 8 ? 32 : 256;
-        if (ne0 % blk != 0) return "row is not a whole number of blocks";
-        if (pchie_cuda_matvec_blocks(type, ne0) > (uint64_t)PCHIE_CU_MV_MAX_BLOCKS)
-            return "row has more blocks than the CUDA matvec holds in shared memory";
-        return NULL;
-    }
-    case 30:
-        if (ne0 % 8 != 0) return "BF16 row is not a multiple of 8 (the matvec reads 8 at a time)";
-        return NULL;
-    default: return "weight type the CUDA matvec does not run";
-    }
-}
-pchie_cuda_scratch_dims pchie_cuda_scratch_dims_of(const pchie_g4_config *C) {
-    pchie_cuda_scratch_dims d;
-    d.head_dim = (size_t)(C->hd_global > C->hd_swa ? C->hd_global : C->hd_swa);
-    d.q_floats = (size_t)C->n_head * d.head_dim;
-    d.kv_floats = (size_t)C->n_head_kv * d.head_dim;
-    size_t a = (size_t)C->d_ff;
-    if ((size_t)C->d_model > a) a = (size_t)C->d_model;
-    if ((size_t)C->d_ple > a) a = (size_t)C->d_ple;
-    if (d.q_floats > a) a = d.q_floats;
-    d.act_width = a;
-    d.xq_bytes = sizeof(pchie_block_q8_0) * ((a + 31) / 32) + sizeof(pchie_block_q8_k) * ((a + PCHIE_QK_K - 1) / PCHIE_QK_K);
-    return d;
 }
 
 static bool dalloc(cuda_impl *I, size_t bytes, void **out) {

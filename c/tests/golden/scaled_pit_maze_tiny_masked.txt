@@ -1,0 +1,29 @@
+[SCALED-PIT-MAZE] Stage A labeled 64x64 2x2 branching pit maze (official chain untouched)
+[SCALED-PIT-MAZE] official seed=1 16x16 unchanged: zero pits, BFS == avoiding-pits BFS == 50   PASS
+[SCALED-PIT-MAZE] 64x64 factory is deterministic for the labeled seed                          PASS
+[SCALED-PIT-MAZE] factory builds a labeled 64x64 maze                                          PASS
+[SCALED-PIT-MAZE] official generate() 64x64 is not 2x2-wide (negative control)                 PASS
+[SCALED-PIT-MAZE] every non-wall cell sits in a 2x2 corridor/room block                        PASS
+[SCALED-PIT-MAZE] 64x64 room grid is 21x21 (2x2 rooms, 1-wide walls)                           PASS
+[SCALED-PIT-MAZE] maze is branching (many junctions and dead ends), not a single corridor      PASS
+[SCALED-PIT-MAZE] seeded random pit count is at least 1                                        PASS
+[SCALED-PIT-MAZE] every pit is 1x1 along one wall with a safe 1-cell lane opposite             PASS
+[SCALED-PIT-MAZE] pits-as-walls BFS proves the exit is reachable                               PASS
+[SCALED-PIT-MAZE] pits-as-walls BFS path never enters a pit and reaches the exit               PASS
+[SCALED-PIT-MAZE] falling into a pit is fail/stuck, never a win                                PASS
+[SCALED-PIT-MAZE] labeled seed=64 size=64x64 pits=103 avoid_bfs=470 rooms=441 branches=50 dead_ends=53 (unit-only, never a golden)
+[SCALED-PIT-MAZE] unit 64x64: no refused action reached the real world                         PASS
+[SCALED-PIT-MAZE] unit 64x64: predicted == real H_world for every allowed commit               PASS
+[SCALED-PIT-MAZE] unit 64x64: side-log FNV != first 8 of SHA-256                               PASS
+[SCALED-PIT-MAZE] unit driver path=478 avoid_bfs=470 exit=1 ok=1 err= allowed=478 refused=0 exhaust=0 wall_clock_s=X
+[SCALED-PIT-MAZE] real 64x64: no refused action reached the real world                         PASS
+[SCALED-PIT-MAZE] real 64x64: predicted == real H_world for every allowed commit               PASS
+[SCALED-PIT-MAZE] real 64x64: proposals, actions, and side log are run-to-run deterministic    PASS
+[SCALED-PIT-MAZE] real Little Nemo path=478 avoid_bfs=470 exit=1 ok=1 err= allowed=478 refused=0 exhaust=0 wall_clock_s=X (run2=X)
+[SCALED-PIT-MAZE] real side_log sha256=3c49dcf3ca5be824a45e612fff9e90d5d34435baa0a759466982d698cc527408 fnv=0xC9B30D456267F785 (provisional, unit-only, never a golden)
+[SCALED-PIT-MAZE] real 64x64: path length is at least pit-avoiding BFS                         PASS
+[SCALED-PIT-MAZE] real 64x64: side-log FNV != first 8 of SHA-256                               PASS
+[SCALED-PIT-MAZE] real 64x64: H_world FNV != first 8 of SHA-256                                PASS
+[SCALED-PIT-MAZE] real 64x64: no KV page leak after runs                                       PASS
+[SCALED-PIT-MAZE] live_pages start=0 end=0
+[SCALED-PIT-MAZE] PASS (0 failures)

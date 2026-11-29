@@ -10,13 +10,13 @@
 #define FNV_PRIME UINT64_C(1099511628211)
 
 /* ---- buffer ---- */
-void pchie_bytes_init(pchie_bytes *b) { memset(b, 0, sizeof *b); }
-void pchie_bytes_free(pchie_bytes *b) {
+void pchie_bytes_init(pchie_bytebuf *b) { memset(b, 0, sizeof *b); }
+void pchie_bytes_free(pchie_bytebuf *b) {
     if (b->p) pchie_wipe(b->p, b->cap);
     free(b->p);
     pchie_bytes_init(b);
 }
-void pchie_bytes_put(pchie_bytes *b, const void *data, size_t n) {
+void pchie_bytes_put(pchie_bytebuf *b, const void *data, size_t n) {
     if (b->oom || n == 0) return;
     if (n > SIZE_MAX - b->n) { b->oom = true; return; }
     if (b->n + n > b->cap) {
@@ -36,19 +36,19 @@ void pchie_bytes_put(pchie_bytes *b, const void *data, size_t n) {
     memcpy(b->p + b->n, data, n);
     b->n += n;
 }
-void pchie_bytes_put_str(pchie_bytes *b, const char *s) { pchie_bytes_put(b, s, strlen(s)); }
-void pchie_bytes_put_u8(pchie_bytes *b, uint8_t v) { pchie_bytes_put(b, &v, 1); }
-void pchie_bytes_put_u32be(pchie_bytes *b, uint32_t v) {
+void pchie_bytes_put_str(pchie_bytebuf *b, const char *s) { pchie_bytes_put(b, s, strlen(s)); }
+void pchie_bytes_put_u8(pchie_bytebuf *b, uint8_t v) { pchie_bytes_put(b, &v, 1); }
+void pchie_bytes_put_u32be(pchie_bytebuf *b, uint32_t v) {
     uint8_t t[4];
     for (int i = 3; i >= 0; --i) t[3 - i] = (uint8_t)(v >> (8 * i));
     pchie_bytes_put(b, t, 4);
 }
-void pchie_bytes_put_u64be(pchie_bytes *b, uint64_t v) {
+void pchie_bytes_put_u64be(pchie_bytebuf *b, uint64_t v) {
     uint8_t t[8];
     for (int i = 7; i >= 0; --i) t[7 - i] = (uint8_t)(v >> (8 * i));
     pchie_bytes_put(b, t, 8);
 }
-void pchie_bytes_put_lp(pchie_bytes *b, const char *s) {
+void pchie_bytes_put_lp(pchie_bytebuf *b, const char *s) {
     pchie_bytes_put_u32be(b, (uint32_t)strlen(s));
     pchie_bytes_put_str(b, s);
 }
@@ -170,7 +170,7 @@ bool pchie_ratchet_salt_commitment(const pchie_ratchet_genesis *g, uint8_t out[3
     pchie_wipe(&s, sizeof s);
     return true;
 }
-bool pchie_ratchet_genesis_bytes(const pchie_ratchet_genesis *g, pchie_bytes *out, const char **err) {
+bool pchie_ratchet_genesis_bytes(const pchie_ratchet_genesis *g, pchie_bytebuf *out, const char **err) {
     if (!g->generation || !g->run_id) { if (err) *err = "ratchet genesis: missing generation or run_id"; return false; }
     const bool salted = g->salt_len != 0;
     if (g->weights_len != 32) { if (err) *err = "ratchet genesis: weights_sha256 must be 32 bytes"; return false; }
@@ -198,7 +198,7 @@ static void hmac_tagged(const uint8_t key[32], uint8_t tag, const char *label, u
 }
 
 bool pchie_ratchet_genesis_state(const pchie_ratchet_genesis *g, uint8_t ck0[32], const char **err) {
-    pchie_bytes gb;
+    pchie_bytebuf gb;
     pchie_bytes_init(&gb);
     if (!pchie_ratchet_genesis_bytes(g, &gb, err)) {
         if (err && gb.oom) *err = "ratchet genesis: out of memory";
@@ -327,7 +327,7 @@ bool pchie_chain_reset(pchie_hash_chain *c, const char **err) {
     if (!pchie_ratchet_genesis_state(&c->genesis, c->ck, err)) { memset(c->head, 0, 32); c->detached = true; return false; }
     pchie_ratchet_genesis_head(c->ck, c->head);
     c->epoch = 0;
-    pchie_bytes gb;
+    pchie_bytebuf gb;
     pchie_bytes_init(&gb);
     if (!pchie_ratchet_genesis_bytes(&c->genesis, &gb, err)) { /* cannot fail after genesis_state succeeded unless OOM */
         pchie_bytes_free(&gb);
@@ -344,7 +344,13 @@ bool pchie_chain_reset(pchie_hash_chain *c, const char **err) {
     return true;
 }
 
+static bool chain_append_inner(pchie_hash_chain *c, const pchie_chain_record *r, const char **err);
 bool pchie_chain_append(pchie_hash_chain *c, const pchie_chain_record *r, const char **err) {
+    if (!chain_append_inner(c, r, err)) return false;
+    if (c->observer) c->observer(c->observer_ctx, c, r);
+    return true;
+}
+static bool chain_append_inner(pchie_hash_chain *c, const pchie_chain_record *r, const char **err) {
     if (c->type == PCHIE_CHAIN_FNV) {
         uint8_t hdr[8];
         pchie_record_header(r, hdr);
@@ -395,7 +401,12 @@ size_t pchie_chain_head(const pchie_hash_chain *c, uint8_t out[32]) {
 size_t pchie_chain_length(const pchie_hash_chain *c) { return c->length; }
 uint64_t pchie_chain_fnv_head_u64(const pchie_hash_chain *c) { return c->fnv; }
 
+static void chain_restore_inner(pchie_hash_chain *c, const uint8_t *head, size_t head_len, size_t length);
 void pchie_chain_restore_head(pchie_hash_chain *c, const uint8_t *head, size_t head_len, size_t length) {
+    chain_restore_inner(c, head, head_len, length);
+    if (c->observer) c->observer(c->observer_ctx, c, NULL); /* NULL record: a restore (TeslaWrappingChain::on_restore) */
+}
+static void chain_restore_inner(pchie_hash_chain *c, const uint8_t *head, size_t head_len, size_t length) {
     if (c->type == PCHIE_CHAIN_FNV) {
         c->fnv = 0;
         for (size_t i = 0; i < head_len && i < 8; ++i) c->fnv |= ((uint64_t)head[i] << (8 * i));

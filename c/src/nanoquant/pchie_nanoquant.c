@@ -626,43 +626,24 @@ static pchie_nq_status factorize_core(nq_memory *mem, const float *W, int rows, 
     return PCHIE_NQ_OK;
 }
 
-#ifdef PCHIE_NANOQUANT_CUDA
-/* src/cuda/pchie_nanoquant_cuda.cu (extern "C" there); pchie_nq_query_cuda and pchie_nq_cuda_available come from it too. */
-pchie_nq_status pchie_nq_factorize_cuda(const float *w, int rows, int cols, const float *d_in, const float *d_out,
-                                        const pchie_nq_config *cfg, int rank, int8_t *u_sign, int8_t *v_sign, float *s1,
-                                        float *s2, pchie_nq_stats *stats, char *error, size_t errcap);
-#else
-pchie_nq_cuda_info pchie_nq_query_cuda(void) {
-    pchie_nq_cuda_info info;
-    memset(&info, 0, sizeof info);
-    return info;
-}
-
-int pchie_nq_cuda_available(void) { return 0; }
-#endif
-
 static pchie_nq_status run_factor(nq_memory *mem, const float *w, int rows, int cols, const float *d_in, const float *d_out,
                                   const pchie_nq_config *config, int rank, int8_t *u_sign, int8_t *v_sign, float *s1,
                                   float *s2, pchie_nq_stats *stats, char *error, size_t error_capacity) {
     const int want = config->use_cuda;
-#ifdef PCHIE_NANOQUANT_CUDA
-    if (want != 0 && pchie_nq_cuda_available()) {
-        const pchie_nq_status st = pchie_nq_factorize_cuda(w, rows, cols, d_in, d_out, config, rank, u_sign, v_sign, s1,
-                                                           s2, stats, error, error_capacity);
+    if (want != 0 && pchie_nq_cuda_factorize_hook && pchie_nq_cuda_available()) {
+        const pchie_nq_status st = pchie_nq_cuda_factorize_hook(w, rows, cols, d_in, d_out, config, rank, u_sign, v_sign, s1,
+                                                                s2, stats, error, error_capacity);
         if (st == PCHIE_NQ_OK) return st;
         if (want == 2) return st;
         if (st != PCHIE_NQ_TOO_LARGE && st != PCHIE_NQ_NO_MEMORY) return st;
         if (error && error_capacity) error[0] = 0;
     } else if (want == 2) {
-        set_error(error, error_capacity, "CUDA was required, but no device is present");
+        const pchie_nq_cuda_info qi = pchie_nq_query_cuda();
+        set_error(error, error_capacity,
+                  qi.built ? "CUDA was required, but no device is present"
+                           : "CUDA was required, but this build was made without it");
         return PCHIE_NQ_BAD_ARGUMENT;
     }
-#else
-    if (want == 2) {
-        set_error(error, error_capacity, "CUDA was required, but this build was made without it");
-        return PCHIE_NQ_BAD_ARGUMENT;
-    }
-#endif
     const pchie_nq_status st = factorize_core(mem, w, rows, cols, d_in, d_out, config, rank, u_sign, v_sign, s1, s2, stats,
                                               error, error_capacity);
     if (st == PCHIE_NQ_OK && stats) {

@@ -1,0 +1,14 @@
+[SCALED-PIT-MAZE] Stage A labeled 64x64 2x2 branching pit maze (official chain untouched) [--unit]
+[SCALED-PIT-MAZE] official seed=1 16x16 unchanged: zero pits, BFS == avoiding-pits BFS == 50   PASS
+[SCALED-PIT-MAZE] 64x64 factory is deterministic for the labeled seed                          PASS
+[SCALED-PIT-MAZE] factory builds a labeled 64x64 maze                                          PASS
+[SCALED-PIT-MAZE] official generate() 64x64 is not 2x2-wide (negative control)                 PASS
+[SCALED-PIT-MAZE] every non-wall cell sits in a 2x2 corridor/room block                        PASS
+[SCALED-PIT-MAZE] 64x64 room grid is 21x21 (2x2 rooms, 1-wide walls)                           PASS
+[SCALED-PIT-MAZE] maze is branching (many junctions and dead ends), not a single corridor      PASS
+[SCALED-PIT-MAZE] seeded random pit count is at least 1                                        PASS
+[SCALED-PIT-MAZE] every pit is 1x1 along one wall with a safe 1-cell lane opposite             PASS
+[SCALED-PIT-MAZE] pits-as-walls BFS proves the exit is reachable                               PASS
+[SCALED-PIT-MAZE] pits-as-walls BFS path never enters a pit and reaches the exit               PASS
+[SCALED-PIT-MAZE] falling into a pit is fail/stuck, never a win                                PASS
+[SCALED-PIT-MAZE] labeled seed=64 size=64x64 pits=103 avoid_bfs=470 rooms=441 branches=50 dead_ends=53 (unit-only, never a golden)

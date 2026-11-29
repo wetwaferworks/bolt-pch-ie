@@ -1,0 +1,7 @@
+  harness eval compass: digest=84d7c5d41ee0ee27 head=d0f4a7ba504db8d5 (1/2/4/8/12 workers)
+  plug b1 seed 1 go_explore sense=0: steps=189 failed=55 reward=1310720 actions=677a739b0b185797
+  plug b1 seed 1 go_explore sense=1: steps=230 failed=0 reward=1310720 actions=d19c3896cb2b9718
+  plug stagea seed 64 go_explore: steps=300 progress=40/470
+  plug craftax_like 16 seeds: finished=13 collected_wood=16
+  plug task b1 8 seeds: finished=8 mean_q16=65536 digest=dbf917742fca55d4
+  skills perfect: digest=9e1c0a4689e35445; damaged glyph_count=5461/65536

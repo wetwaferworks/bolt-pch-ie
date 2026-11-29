@@ -1,0 +1,2 @@
+DIR/nemo_episodic.bin: none yet
+DIR/nemo_chat_notes.bin: none yet

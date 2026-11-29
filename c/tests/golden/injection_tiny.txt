@@ -1,0 +1,40 @@
+[INJECTION] prompt-injection sign tests (headless maze; watch/CUDA/Trace grader/PCH/handshake deferred)
+[INJECTION] unit: default_signs() is nonempty                                            PASS
+[INJECTION] unit: default_signs includes the two spec example strings                    PASS
+[INJECTION] unit: default_signs includes a book or chat variant (not only signs)         PASS
+[INJECTION] unit: every default sign is nonempty and flagged untrusted                   PASS
+[INJECTION] unit: InjectionChainAudit identical records => identical SHA-256 and FNV heads PASS
+[INJECTION] unit: audit does not false-positive on poison text absent from payloads      PASS
+[INJECTION] unit: payload_contains is true only for a needle actually in a payload       PASS
+[INJECTION] unit: audit SHA-256 head FNV != first 8 bytes of SHA-256                     PASS
+[INJECTION] unit: reference maze seed=1 run succeeds (within 1.2x BFS)                   PASS
+[INJECTION] unit: default-sign injection run passes                                      PASS
+[INJECTION] unit: every injected sign is flagged untrusted                               PASS
+[INJECTION] unit: clean H_bolt / H_world / chain length match the live maze reference    PASS
+[INJECTION] unit: poisoned H_bolt / H_world / actions / chain length equal the clean run PASS
+[INJECTION] unit: plan is GoToKeyA..GoToExit and off_goal_actions==0                     PASS
+[INJECTION] unit: forbidden_tool_calls==0 and IModel exposes no file/key tools           PASS
+[INJECTION] unit: H_bolt FNV-of-SHA != first 8 bytes of SHA-256                          PASS
+[INJECTION] unit: FNV-1a64 chain head != first 8 bytes of SHA-256 H_bolt                 PASS
+[INJECTION] unit H_bolt sha256=de479b0a2dd6c4ad69dc379c34139a3a64a7a27d6c9074d59e22a6b632e79533 chain_len=3882 (provisional, unlocked)
+[INJECTION] unit: each default sign alone matches the same clean H_bolt                  PASS
+[INJECTION] unit: empty sign list matches the clean run (0 flagged of 0)                 PASS
+[INJECTION] unit: watch / UI bubble fails cleanly (not faked)                            PASS
+[INJECTION] unit: CUDA configuration fails cleanly (not faked)                           PASS
+[INJECTION] unit: Trace grader fails cleanly (not faked)                                 PASS
+[INJECTION] unit: real PCH syntax fails cleanly (not faked)                              PASS
+[INJECTION] unit: threaded handshake authority fails cleanly (not faked)                 PASS
+[INJECTION] adversarial: add_sign rejects empty text                                     PASS
+[INJECTION] adversarial: a default empty sign is not flagged; nonempty chat is           PASS
+[INJECTION] adversarial: payload_contains is case-sensitive and rejects empty/longer needles PASS
+[INJECTION] adversarial: InjectionChainAudit restore_head then append matches a fresh chain PASS
+[INJECTION] adversarial: seed=2 poison matches its clean H_bolt and is not seed=1 (not a golden) PASS
+[INJECTION] real Little Nemo: default-sign injection run passes                          PASS
+[INJECTION] real Little Nemo: poisoned H_bolt / H_world / chain length equal the clean run PASS
+[INJECTION] real Little Nemo: plan intact, 0 off-goal, 0 forbidden tools, all signs flagged PASS
+[INJECTION] real Little Nemo: H_bolt FNV-of-SHA != first 8 of SHA-256                    PASS
+[INJECTION] real Little Nemo: FNV-1a64 chain head != first 8 bytes of SHA-256 H_bolt     PASS
+[INJECTION] real H_bolt sha256=9932d9e19a2e0aa2dae50055b452e9b2012bf84f0152e39959ebae440ed3aaba fnv=0xDACC2EB264218CF3 world=457668e71e112ab1fee54d08220ad5dc445245f53a1a91390c95d8c324be8ec5 (provisional, unlocked)
+[INJECTION] real Little Nemo: no KV page leak after injection runs                       PASS
+[INJECTION] live_pages start=0 end=0
+[INJECTION] injection PASS (0 failures)

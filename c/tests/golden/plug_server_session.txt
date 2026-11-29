@@ -1,0 +1,10 @@
+{"ok":true,"plugs":["lithokraft.maze.b1","lithokraft.maze.stagea","litholattice.testbed.stub","craftax_like.grid"]}
+{"ok":true,"info":{"name":"lithokraft.maze.b1","version":"1","family":"lithokraft","stub":false,"actions":["north","east","south","west","pickup","use"],"instructions":"Find the key, open the door with it, and reach the exit. You only know what you have seen yourself."}}
+{"ok":true,"obs":{"text":"You are at (0,0) from your start, facing north. Open: south. You hold no key.","glyphs":"","cols":0,"rows":0},"state":"d581713639605bd59624b978be98261f1f397791ed9ab181c0dd7aab794c6214"}
+{"ok":true,"success":false,"progress":0,"target":28}
+{"ok":true,"obs":{"text":"You are at (0,0) from your start, facing north. Open: south. You hold no key.","glyphs":"","cols":0,"rows":0},"reward":0,"terminated":false,"success":false,"action_ok":false,"state":"d581713639605bd59624b978be98261f1f397791ed9ab181c0dd7aab794c6214"}
+{"ok":true,"obs":{"text":"You are at (0,0) from your start, facing north. Open: south. You hold no key.","glyphs":"","cols":0,"rows":0},"reward":0,"terminated":false,"success":false,"action_ok":false,"state":"d581713639605bd59624b978be98261f1f397791ed9ab181c0dd7aab794c6214"}
+{"ok":true,"success":false,"progress":0,"target":28}
+{"ok":true,"obs":{"text":"You are at (0,0) from your start, facing north. Open: east. You hold no key.","glyphs":"","cols":0,"rows":0},"state":"cdd663585e8e3da504c4a6e58e6a553ba60f98ee1c73dcd4a0d112e90c5c07e2"}
+{"ok":false,"err":"action out of range"}
+{"ok":true}

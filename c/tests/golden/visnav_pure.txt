@@ -1,0 +1,131 @@
+== gate / loop-breaker unit tests (pure regions of the scratch source) ==
+[T1 d031 first look, not shut] allowed={forward,back,left} open_r=-1 take_r=-1
+forward: floor, door (new)
+right: wall
+back: floor, floor, more (walked once)
+left: floor, wall (walked once)
+key carried: yes
+last moves: none
+  PASS T1 forward/back/left are walk leaves, right (wall) is not
+  PASS T1 open is NOT a leaf before any failed walk (door in cell 2 is not promoted)
+  PASS T1 forward still tagged (new) before a failure
+[T2 after one timeout, shut] allowed={back,left,open} open_r=0 take_r=-1
+forward: floor, door (shut)
+right: wall
+back: floor, floor, more (walked once)
+left: floor, wall (walked once)
+key carried: yes
+last moves: none
+  PASS T2 shut forward is dropped from allowed
+  PASS T2 shut forward tagged (shut), not (new)
+  PASS T2 blank control also says (shut)
+  PASS T2 open is a leaf on forward (carrying, first non-floor occluder = door in cell 2)
+  PASS T2 back and left remain leaves
+  PASS T2 leaves are exactly back, left, open
+[T3 shut, not carrying] allowed={back,left} open_r=-1 take_r=-1
+forward: floor, door (shut)
+right: wall
+back: floor, floor, more (walked once)
+left: floor, wall (walked once)
+key carried: no
+last moves: none
+  PASS T3 no open without the key; forward dropped
+[T4 old phrase floor,key shut] allowed={back,left} open_r=-1 take_r=-1
+forward: floor, key (shut)
+right: wall
+back: floor, floor, more (walked once)
+left: floor, wall (walked once)
+key carried: yes
+last moves: none
+  PASS T4 loop-breaker alone drops forward; open needs the door label
+[T5 door in cell 3 shut] allowed={back} open_r=-1 take_r=-1
+forward: floor, floor, door (shut)
+right: wall
+back: floor, more (walked once)
+left: wall
+key carried: yes
+last moves: none
+  PASS T5 door in cell 3 never makes open a leaf, even shut
+[T6 d029 not shut] allowed={forward,back} open_r=-1 take_r=-1
+forward: floor, floor, door (new)
+right: wall
+back: floor, more (walked once)
+left: wall
+key carried: yes
+last moves: none
+  PASS T6 d029 forward walk, no open (as in the run)
+[T7 adjacent door cell1] allowed={back,open} open_r=0 take_r=-1
+forward: door
+right: wall
+back: floor, more (walked once)
+left: wall
+key carried: yes
+last moves: none
+  PASS T7 door in cell 1 + key -> open leaf (unchanged)
+[T8 d025 key] allowed={back,left,take} open_r=-1 take_r=0
+forward: key
+right: wall
+back: floor, floor, more (walked once)
+left: floor, wall (walked once)
+key carried: no
+last moves: none
+  PASS T8 real key -> take leaf (unchanged)
+  PASS T8b take survives a shut flag
+[T9 three shut] allowed={left} open_r=-1 take_r=-1
+forward: floor, more (shut)
+right: floor, more (shut)
+back: floor, more (shut)
+left: floor, more (walked once)
+key carried: no
+last moves: none
+  PASS T9 only the unshut way is a leaf
+  PASS T9b all four shut -> last-resort fallback (all walks)
+  PASS T10 with no shut direction the gate equals the pre-fix rule (16 combos, incl. floor-then-door views)
+  PASS T11 edge (11,13)->W not shut before d031
+  PASS T11 one timed-out walk marks (11,13)->W shut
+  PASS T11 other edges unaffected
+  PASS T11 successful open clears the edge so the door cell can be walked
+[T12] replay: d31:forward d32:open  bumps=1
+  PASS T12 exactly one blocked walk before the forward leaf is gone (was 53)
+  PASS T12 with the fixed phrase and key, open is reachable at d032 (if the model picks it)
+== --reach tests ==
+  PASS R1 key 1 block(s) ahead + reach 4 -> take leaf, take_w=1
+  PASS R1 key 2 block(s) ahead + reach 4 -> take leaf, take_w=2
+  PASS R1 key 3 block(s) ahead + reach 4 -> take leaf, take_w=3
+  PASS R1b key 4 blocks ahead -> take leaf at 4 (no walk onto it)
+  PASS R1b forward walk stays a leaf too (the model chooses)
+  PASS R2 door 1 block(s) ahead + key + reach 4 -> open leaf, open_w=1, not shut
+  PASS R2 door 2 block(s) ahead + key + reach 4 -> open leaf, open_w=2, not shut
+  PASS R2 door 3 block(s) ahead + key + reach 4 -> open leaf, open_w=3, not shut
+  PASS R2 door 4 block(s) ahead + key + reach 4 -> open leaf, open_w=4, not shut
+  PASS R3 door/key 5 blocks ahead -> neither open nor take is a leaf
+  PASS R3 door/key 6 blocks ahead -> neither open nor take is a leaf
+  PASS R3 door/key 7 blocks ahead -> neither open nor take is a leaf
+  PASS R3 door/key 8 blocks ahead -> neither open nor take is a leaf
+  PASS R3b reach 2: a door 3 blocks ahead is not a leaf
+  PASS R4 carrying + key ahead -> no take, no open
+  PASS R4 not carrying + door ahead -> no open, no take
+  PASS R4 exit ahead is never take/open
+  PASS R4 wall ahead is never take/open
+  PASS R5 pit before anything -> no open
+  PASS R6 adjacent key -> take, take_w=1
+  PASS R6 adjacent door -> open, open_w=1, no forward walk
+  PASS R7 --reach 0 gate/obs identical to the way-shut gate (44 combos); every flag-off target is 1 block
+  PASS R8 shut forward still dropped from the walk leaves with reach 4
+  PASS R8 shut + door band 2 -> open at 1 block (odometry: the walk into block 1 was blocked)
+  PASS R8b shut + door read 3 blocks ahead -> no ranged open (bump contradicts clear floor), no walk
+  PASS R9 glass-at-feet signature maps band-2 door to 1 block
+  PASS R9 probe door two cells away (clean floor band 1) stays 2 blocks
+  PASS R9 d031 first look + key + reach 4 -> open leaf at 1 block, no bump first
+  PASS R10 glassy key bands (d030) -> no ranged take
+  PASS R10 d025 real key bands are clean
+  PASS R11 reach_miss -> ranged open dropped, forward walk kept
+  PASS R11b reach_miss never removes the flush (old-rule) open
+  PASS R12 d028: door 4 blocks to the left -> open leaf (left) at 4
+  PASS R12 d029: door 3 ahead -> open leaf at 3 and the forward walk
+  PASS R13 ranged door tagged in the live view
+  PASS R13 blank control carries no reach tag
+  PASS R13 ranged key tagged
+  PASS R13 flush door view text unchanged (no tag)
+  PASS R13 no key carried -> no door tag
+== 64 passed, 0 failed ==

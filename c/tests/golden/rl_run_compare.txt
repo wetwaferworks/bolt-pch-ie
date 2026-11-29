@@ -1,0 +1,36 @@
+[CMP] parser: start line, flags block and settings                                                     PASS
+[CMP] parser: a value with a space (err=step budget) does not swallow the next key                     PASS
+[CMP] parser: stats and g5 lines                                                                       PASS
+[CMP] parser: a cancelled run (start line only) is incomplete                                          PASS
+    query-before-plan verdict: L2_ENGAGED_WALK_UNCHANGED (maze=b1 steps=25 budget=8)
+    L1 seeded   b1_L1_qbp_seeded_s25b8: exit=0 path=0 progress=1 unique_cells=2 actions=199f76a0 forwards=2888 oracle_calls=0 wall_s=1481.4 mem_hit=25/25 mem_rej=0 gate_fail_closed=0 qbp_side_head=8212e308
+    L1 empty    b1_L1_qbp_empty_s25b8: exit=0 path=0 progress=1 unique_cells=2 actions=199f76a0 forwards=3020 oracle_calls=0 wall_s=1542.5 mem_hit=0/25 mem_rej=0 gate_fail_closed=0 qbp_side_head=536ed7f2
+    null seeded b1_null_qbp_seeded_s25b8: exit=0 path=0 progress=1 unique_cells=2 actions=199f76a0 forwards=2288 oracle_calls=0 wall_s=1157.5 mem_hit=25/25 mem_rej=0 gate_fail_closed=0 qbp_side_head=8988c695
+    L1 seeded vs empty: progress 1 vs 1, model forwards 2888 vs 3020 (-4.4%)
+    Memory hits were used as proposals but did not change the committed walk at this budget.
+[CMP] 1.5 real 2026-11-12 logs: L2 engaged on the side chain, hits did not change the walk             PASS
+[CMP] 1.5 report: seeded store cut model forwards by 4.4% against the empty store                      PASS
+[CMP] 1.5: an empty store passed off as the seeded run is INVALID (no hits)                            PASS
+[CMP] 1.5: mid-run store writes (qbp_write=1) are INVALID                                              PASS
+[CMP] query-before-plan: no L2 record on the scratch side chain is INVALID                             PASS
+[CMP] 1.5: a seeded walk that differs is reported as changed                                           PASS
+    planner comparison verdict: NO_SEPARATION_SAME_WALK (maze=b1 steps=60 budget=16)
+    L1     b1_L1_s60b16: exit=0 path=0 progress=1 unique_cells=2 actions=199f76a0 forwards=3020 oracle_calls=0 wall_s=1542.5
+    null   b1_null_s60b16: exit=0 path=0 progress=1 unique_cells=2 actions=199f76a0 forwards=3020 oracle_calls=0 wall_s=1542.5
+    oracle b1_oracle_s60b16: exit=1 path=50 progress=50 unique_cells=49 actions=0c211846 forwards=0 oracle_calls=0 wall_s=13.1
+    L1 progress 1 vs null 1 vs oracle 50; L1 and null committed the same walk
+    STOP AND REPORT: L1 did not beat null at this budget. Do not start a higher-budget run; report it first.
+[CMP] 1.3: L1 and null commit the same walk -> no separation, STOP AND REPORT (exit 10)                PASS
+[CMP] 1.3: L1 gets further than null -> SEPARATED (exit 0)                                             PASS
+[CMP] 1.3: a different walk with no extra progress is not separation -> STOP AND REPORT                PASS
+[CMP] 1.3: a cancelled L1 run is INVALID, never read as a result                                       PASS
+[CMP] 1.3: L1 that called the oracle is INVALID                                                        PASS
+[CMP] 1.3: mismatched budget between L1 and null is INVALID                                            PASS
+[CMP] 1.3: the null slot must hold a null-value run                                                    PASS
+[CMP] 1.3: a run whose sealed tuples do not re-hash is INVALID                                         PASS
+[CMP] store guard: a store under <root>/scratch/rl/mem/ is allowed                                     PASS
+[CMP] store guard: slashes and drive-letter case are normalized                                        PASS
+[CMP] store guard: .. is refused                                                                       PASS
+[CMP] store guard: a store outside the scratch tree is refused                                         PASS
+[CMP] store guard: the folder itself is not a store                                                    PASS
+RUN-COMPARE: 23 passed, 0 failed

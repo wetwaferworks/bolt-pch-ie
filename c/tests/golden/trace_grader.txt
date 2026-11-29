@@ -1,0 +1,22 @@
+[TRACE-GRADER] Trace sim grader (specified Multiplexor/Dividor rules; unit fixtures only)
+[TRACE-GRADER] Dividor: 0 -> 0                                                              PASS
+[TRACE-GRADER] Dividor: 1 halves rounding down to 0                                         PASS
+[TRACE-GRADER] Dividor: 2 -> 1                                                              PASS
+[TRACE-GRADER] Dividor: 3 halves rounding down to 1                                         PASS
+[TRACE-GRADER] Dividor: 5 halves rounding down to 2                                         PASS
+[TRACE-GRADER] Dividor: 64 -> 32                                                            PASS
+[TRACE-GRADER] Dividor: deterministic (compiler-keyword stable)                             PASS
+[TRACE-GRADER] Multiplexor: control 0 is not powered                                        PASS
+[TRACE-GRADER] Multiplexor: control > 0 is powered                                          PASS
+[TRACE-GRADER] Multiplexor: control 64 is powered                                           PASS
+[TRACE-GRADER] Multiplexor: unpowered east selects south (in1)                              PASS
+[TRACE-GRADER] Multiplexor: powered east selects west (in2)                                 PASS
+[TRACE-GRADER] Multiplexor: unpowered, in1=0                                                PASS
+[TRACE-GRADER] Multiplexor: powered, in2=64                                                 PASS
+[TRACE-GRADER] Multiplexor: deterministic (compiler-keyword stable)                         PASS
+[TRACE-GRADER] grader: Dividor fixture 5 -> 2 PASSES                                        PASS
+[TRACE-GRADER] grader: deliberately wrong Dividor expected is FAIL (negative control)       PASS
+[TRACE-GRADER] grader: Multiplexor powered fixture selects in2 and PASSES                   PASS
+[TRACE-GRADER] grader: wrong component (Dividor used as a mux) is FAIL (negative control)   PASS
+[TRACE-GRADER] grader: fixture verdicts are deterministic                                   PASS
+[TRACE-GRADER] Trace grader PASS (0 failures)

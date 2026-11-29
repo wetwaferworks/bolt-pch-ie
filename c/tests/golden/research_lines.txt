@@ -1,0 +1,22 @@
+  rl identity: puct_model=0 puct_prior=current puct_value=oracle qbp=0 qbp_write=0 qbp_min_truth=sim fork_score=0 fork_horizon=2 fork_budget=0 belief=0 vision_only=0 options=0 options_set= symbolic_peer=0 symbolic_weight_q20=0 verifier=0 verifier_mode=record
+  go-explore seed 1: steps=189 exit=1 digest=a47a589426bd22b6
+  go-explore 64-maze fold: 5957abf58c74ddf6 (1/2/4/8/12 workers)
+  stage B door 0 (SB-3F9A): dividor
+  pinned Z3: skipped (no --z3)
+  step scorer: rule table sha 1b27c7714c4b4dc4
+  tree of thoughts: 21 thoughts, best "N N N" q20=1551018 digest=bfd9f45e5bdc34d0
+  frozen dynamics: 156 entries sha bf628ecd052dd463; look-ahead depth 4 reached exit=1 in 50 steps (oracle shortest 50, exploration run 189), 3528 nodes
+  ctx=1024 views=fovea_forward:32x12,fovea_left:32x12,fovea_right:32x12 view_tokens=636 total=844 fits=yes
+  ctx=2048 views=forward:40x22,fovea_left:32x12,fovea_right:32x12 view_tokens=894 total=1102 fits=yes
+  flags-off B1 seed 1 actions a4f229b6c7bd7d9e, Stage A actions bf42ffa77b707148
+  B1 Go-Explore: err=step budget
+  B1 Go-Explore: ok=0 exit=0 proposals=160 applied=160 actions c7859c8f491c814d (off a4f229b6c7bd7d9e) side 7c15e2ed41286b50
+  Stage A Go-Explore: ok=0 exit=0 applied=80 err=step budget actions d1c3200132153ddd
+  look-ahead: 189 transitions -> 156 entries sha bf628ecd052dd463; B1 ok=1 exit=1 applied=50 actions a4f229b6c7bd7d9e
+  step scorer + Reflexion: ok=0 exit=1 capped=230 lessons=16
+  B1 Go-Explore 4-seed fold cc3365c47bd19c85
+  B1 Tree of Thoughts: ok=0 exit=1 runs=62 proposals=58 applied=58 err=path longer than 1.2 BFS
+  B1 constraint peer: ok=0 exit=0 questions=10 unreachable=3 proposals=7 applied=167 err=step budget
+  Stage A plans: ok=0 exit=0 tot=76 smt_questions=0 applied=76 err=step budget
+  B1 planners 4-seed fold 27522c95b4118481
+  (pinned Z3 maze check skipped: pass --z3=PATH --z3-sha=HEX)

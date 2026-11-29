@@ -1,0 +1,1 @@
+usage: pchie_neml --status | --block [--cap N] | --priors | --verify [--expect SEQ:SHA]... | --repair-tail   [--neml DIR]

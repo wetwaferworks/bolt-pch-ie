@@ -1,0 +1,1 @@
+usage: pchie_research_tool freeze OUT LOG [LOG ...] | verify LOG

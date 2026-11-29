@@ -654,7 +654,7 @@ typedef struct att_job {
     float *att;
     float *scores; /* B*HQ rows of stride smax */
     size_t smax;
-    _Atomic(const char *) err; /* first failure (the C++ rethrew the first exception) */
+    const char **err_at; /* per-item slot (bh); after the join, the lowest index wins */
 } att_job;
 static bool att_head(void *ctx, int bh) {
     att_job *J = (att_job *)ctx;
@@ -699,8 +699,7 @@ static bool att_head(void *ctx, int bh) {
     }
     return true;
 fail:
-    const char *none = NULL;
-    atomic_compare_exchange_strong(&J->err, &none, e);
+    J->err_at[bh] = e;
     return false;
 }
 
@@ -769,13 +768,25 @@ bool pchie_g4_layer_batch(pchie_g4_model *m, int l, pchie_g4_branch *const *bs, 
         }
     }
     {
-        att_job J = {m, bs, kvp, swa, HQ, hd, HQ / HKV, slot, QS, q, att, scores, smax, NULL};
-        atomic_init(&J.err, NULL);
-        if (!pchie_parallel_for(pool, B * HQ, att_head, &J)) {
-            const char *je = atomic_load(&J.err);
-            pchie_err_set(err, "%s", je ? je : "attention failed");
+        const int nh = B * HQ;
+        const char **err_at = (const char **)calloc((size_t)nh, sizeof *err_at);
+        if (!err_at) {
+            pchie_err_set(err, "out of memory in layer %d", l);
             goto done;
         }
+        att_job J = {m, bs, kvp, swa, HQ, hd, HQ / HKV, slot, QS, q, att, scores, smax, err_at};
+        if (!pchie_parallel_for(pool, nh, att_head, &J)) {
+            const char *je = NULL;
+            for (int i = 0; i < nh; ++i)
+                if (J.err_at[i]) {
+                    je = J.err_at[i];
+                    break;
+                }
+            pchie_err_set(err, "%s", je ? je : "attention failed");
+            free(err_at);
+            goto done;
+        }
+        free(err_at);
     }
     if (!pchie_g4_matvec_batch(&L->wo, att, B, tmp, pool, err)) goto done;
     for (int b = 0; b < B; ++b) {
