@@ -1,7 +1,7 @@
 # Bolt PCHIE → pure C11: port plan
 
 Brief (relayed from JD, Nov 21 02:21 ET): convert bolt-pch-ie to 100% C11, with no C++, CUDA or Python.
-Credit Cortana as the original implementer and JD for the architecture. Neon's 4 UML PNGs are the reference.
+Credit Cortana as the original implementer and JD for the architecture. Elfie's 4 UML PNGs are the reference.
 
 ## Rules
 - Never rebuild, rename, move or overwrite `pchie_nanoquant.exe` or anything it loads. The C build uses new names (`pchie_c*`).

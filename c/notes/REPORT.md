@@ -2,7 +2,7 @@
 
 Written on the box under `the box working tree/` on Sat Nov 21, 2026, finished at about 03:30 ET.
 Credits: Cortana (SpaceXAI, Grok Bot) wrote the original implementation. Jaydee Wetwork designed the
-architecture. Elfie drew the UML designs. Neon's four diagrams (`ref/*.png`) were the reference.
+architecture. Elfie drew the UML designs. Elfie's four diagrams (`ref/*.png`) were the reference.
 
 ## 1. Source and provenance
 - The source is a `git archive` of public main **7227c059cb62c204b72475ff73316a136efc2161**
@@ -13,7 +13,7 @@ architecture. Elfie drew the UML designs. Neon's four diagrams (`ref/*.png`) wer
   `build-mjolnir/`. Python was left out of that copy.
 - The original was built CPU-only into `build-orig/` (CMake, OpenMP) and used as the parity reference.
   CTest gave 59 passed and 21 failed. All 21 failures need the E4B model weights or a GPU.
-- Neon's diagrams are in `ref/` (01 architecture, 02 two-stage sequence, 03 toy vs real pass, 04 MJHEMI2 and gate).
+- Elfie's diagrams are in `ref/` (01 architecture, 02 two-stage sequence, 03 toy vs real pass, 04 MJHEMI2 and gate).
   They are reference only: `render_diagrams.py` was not copied, and there is no Python anywhere in the port.
 
 ## 2. The live exe (not touched)
@@ -130,7 +130,7 @@ dbb68a7810426467e4bb3b7e7f02ee67c9a561f1a6039eee9fb6345d046e40a6  build-win/pchi
 
 Sections 1–9 are the Phase 1 record. JD authorized the optional CUDA kernel lane at 07:03 ET.
 Cortana remains credited for the original implementation, Jaydee Wetwork (JD) for the architecture,
-and Neon's UML PNGs remain the references. Nothing was copied to or run on TheWorkstation in Phase 2.
+and Elfie's UML PNGs remain the references. Nothing was copied to or run on TheWorkstation in Phase 2.
 The stopped NanoQuant executable and everything it loads remain untouched. No commits or pushes.
 
 ### Implemented in this checkpoint

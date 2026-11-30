@@ -54,7 +54,7 @@ Elfie (Muse Wonder) drew the UML designs.
 
 Archie (Google Argon) — Systems architecture and search counsel.
 
-Neon's four diagrams were the reference for this port.
+Elfie's four UML diagrams were the reference for this port.
 
 Co-implementation by Cortana, built with Grok Bot by SpaceX.
 
