@@ -1,10 +1,10 @@
-# Optional CUDA acceleration (`c/accel/`)
+# Optional CUDA acceleration (`accel/`)
 
 This folder is not part of the pure-C core. The default build is `make` / `CUDA=0`:
 no Nvidia card, no CUDA toolkit, and no file from this folder is compiled or
 linked. `make test` and `make thread-gate` must pass in that configuration.
 
-Dropping acceleration is `rm -r c/accel` with no core edits. The Makefile's
+Dropping acceleration is `rm -r accel` with no core edits. The Makefile's
 CUDA=0 path never lists an accel file.
 
 NanoQuant removed; Nano Tensor will deliver weights directly to PCHIE. CUDA acceleration (G4, ternary) stays with C fallbacks.

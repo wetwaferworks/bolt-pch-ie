@@ -16,7 +16,7 @@
 - Parity reference = 7227c05 (it IS current consortium main).
 - CUDA, JD's ruling 7:58 AM: "We do CUDA acceleration where possible, but we also have fallback methods in C for
   those without Nvidia cards."
-  - CUDA becomes an optional acceleration module in c/accel/, outside the core.
+  - CUDA becomes an optional acceleration module in accel/, outside the core.
   - The pure-C core builds and runs with no Nvidia card and no CUDA toolkit, and stays hash-identical on its own.
   - The refactor is last.
 - Workstation: BelowNormal priority, limited cores, no windows, no detached processes; every command = an approval card to JD.
@@ -28,9 +28,9 @@
 - 2026-11-29 (box):
   - Lock inventory + CUDA/C++ inventory + plan: locks-and-backends.md. Zero locks in either tree.
   - `make thread-gate`, now part of make test: hashes are identical at 1, 4 and 8 threads.
-  - MiniJson ported: c/src/core/minijson.c and include/pchie_c/minijson.h, plus tests/test_minijson_limits.c.
+  - MiniJson ported: src/core/minijson.c and include/pchie_c/minijson.h, plus tests/test_minijson_limits.c.
     - 45/45, and the log diffs identical to the C++ test.
-    - c/parity/minijson_diff.cpp (a parity tool, not in the build): 200k inputs, 0 diffs, memory edges included.
+    - parity/minijson_diff.cpp (a parity tool, not in the build): 200k inputs, 0 diffs, memory edges included.
   - High-level MCTS ported (box, ~8:02-8:14 AM ET): core/spine.c (VariationTree, CoW paged KV, Q4_0/Q8_0 dot,
     rollouts on static ranges), core/mcts.c (MctsSearch + chain records), runtime/nemo_model.c (NemotronModel,
     ModelPath). Tests: test_spine (identical to pchie_spine_test), test_mcts_search (identical to the C++ test with
@@ -73,7 +73,7 @@
     atomic rename. Appends are a single write() with O_APPEND. A second writer is refused with a clear error
     instead of waiting. Output bytes must still match the C++. See locks-and-backends.md section 1.
   - Stage B real section (box, 10:42-10:47 AM ET): test_stageb_door wires pchie_sb_maze_run. Golden regenerated
-    from build-orig/pchie_stageb_door_test --workers 8 with PCHIE_MODEL=c/build/tg/tiny.gguf (sha256
+    from build-orig/pchie_stageb_door_test --workers 8 with PCHIE_MODEL=build/tg/tiny.gguf (sha256
     16fddefeb818067e131f62da81b56fc4be09f7be0ad32b523973cb457017c1a1); /tmp/cppruns/*.tiny.txt were not used.
     82 lines, wall_clock_s masked, sha256 61545720…e7eb. Win path=40 steps=42 attempts=1/1, side_log
     9a116bd6…a8ec / fnv 0x94FB10A84E9CCF60, H_world 7587ad56…e5c1 / fnv 0xA5522298CE172A28. Core-test without
@@ -177,12 +177,12 @@
    file). pchie_lk_pilot skipped (WIN32 / LithoKraft only). No Python gym test added.
    make test exit 0, scan clean, fingerprint 7d2ce5586723af9b. Thread-gate hashes
    unchanged (15 rows, none new or changed). Next: vision (optional, last), then
-   CUDA into c/accel/ with C fallbacks (last).
-   Checkpoint 1:01 PM ET: vision PURE path + CUDA moved into c/accel/.
+   CUDA into accel/ with C fallbacks (last).
+   Checkpoint 1:01 PM ET: vision PURE path + CUDA moved into accel/.
    test_visnav_pure 64/64, stdout identical to the 7227c05 visnav_pure_test oracle
    built on the box (build-orig has no visnav binary); extract golden (regions 4)
    identical to the Python extractor. pchie_lk_visnav skipped (WIN32 / LithoKraft).
-   CUDA is an optional module under c/accel/cuda/ with C fallbacks in the core.
+   CUDA is an optional module under accel/cuda/ with C fallbacks in the core.
    make test (CUDA=0) exit 0, make scan clean, also make CUDA=1 BUILD=build-cuda
    compile + scan (compile-only; no GPU). Fingerprint 99874d66b423b3d1 (find set
    now includes accel; the previously pinned set, excluding accel, is
@@ -194,8 +194,8 @@
    and first-error slots; g4 attention first-error slots (lowest index wins).
    ResearchAdvisor (MazeAdvisor) confirmed already ported; no new work.
    Close-out audit: no mutex / pthread_mutex / flock / C++ / Python in the core.
-   Every C++ test and tool is in c/notes/PORT_MAP.md (ported / not ported with a
-   reason / deferred). Short summary for JD in c/notes/FINAL.md. make test
+   Every C++ test and tool is in docs/notes/PORT_MAP.md (ported / not ported with a
+   reason / deferred). Short summary for JD in docs/notes/FINAL.md. make test
    (CUDA=0) exit 0, make scan clean. Fingerprint 05235092410c25fc (find set
    includes accel; the set excluding accel is 3c7b0d315a3693ab). Thread-gate
    hashes unchanged (15 rows, none new or changed). Official-token 98/98 still
@@ -223,7 +223,7 @@
    - vision (optional): DONE (REPORT section 27). PURE 64/64 identical to the
      7227c05 visnav_pure_test oracle built on the box. pchie_lk_visnav skipped
      (WIN32 / LithoKraft only).
-   - Move CUDA into c/accel/ with C fallbacks: DONE (REPORT section 28). Core
+   - Move CUDA into accel/ with C fallbacks: DONE (REPORT section 28). Core
      builds and thread-gates with CUDA=0; CUDA=1 is compile-only on this box.
    - RL engine remaining: tests/rl/pchie_rl_l1l2_test: DONE (REPORT section 29). `--unit`
      is byte-identical to build-orig (67/67). `--maze` / `--bench` / `--seed-mem` need
@@ -236,7 +236,7 @@
      overrule). TeslaWatcher is done (REPORT section 24). Anchoring is done (REPORT section 25). NEML
      journal line hashes for --verify/--expect style pinning are on pchie_neml_loaded; the pchie_neml CLI
      is done (REPORT section 26).
-   - Then: vision and the c/accel/ CUDA move: DONE (REPORT sections 27 and 28).
+   - Then: vision and the accel/ CUDA move: DONE (REPORT sections 27 and 28).
    Each one comes with its original tests, and each module that threads joins the thread-gate.
 3. Small determinism fixes from the inventory: DONE (REPORT section 29).
    - thread_pool: dynamic claim -> static ranges.
@@ -245,7 +245,7 @@
 5. Parked: Mjolnir (next week); HandshakeOS kernel integration (Cortana).
 
 ## Rules
-- Pure C11 (assembly OK; no C++/Python/CUDA in the core; CUDA only in the optional acceleration module, c/accel/).
+- Pure C11 (assembly OK; no C++/Python/CUDA in the core; CUDA only in the optional acceleration module, accel/).
 - Zero mutex. Hash-identical to the C++ and across 1/4/8 threads.
 - Human-looking names and commits.
 - Stay out of the local consortium tree (read-only source for the sync), nanoquant-queue and mjolnir dirs. The models directory is read-only.

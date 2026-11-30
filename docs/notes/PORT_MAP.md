@@ -8,7 +8,7 @@ Every CMake `add_executable` test/tool in the 7227c05 tree, plus the Python gym 
 - **Not ported** — with a reason (WIN32/LithoKraft, Python gym pending JD, GPU-only, etc.).
 - **Deferred** — still open; not claimed done.
 
-The pure-C core is `c/include`, `c/src`, `c/tests`, `c/tools`, `c/fuzz`. CUDA lives in optional `c/accel/` and is not in the core.
+The pure-C core is `include`, `src`, `tests`, `tools`, `fuzz`. CUDA lives in optional `accel/` and is not in the core.
 
 ## Tests
 

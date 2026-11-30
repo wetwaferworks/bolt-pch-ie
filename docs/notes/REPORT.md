@@ -305,7 +305,7 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
   - CUDA lives in src/cuda (1,843 .cu lines). Its host side, g4_cuda_backend.c (552 lines), still sits in src/runtime.
   - There are about 29 `#ifdef` touchpoints in core files.
   - Plan: one backend table, so dropping the module is `rm -r src/cuda`.
-- **MiniJson ported** (c/src/core/minijson.c):
+- **MiniJson ported** (src/core/minijson.c):
   - test_minijson_limits: 45/45 PASS. Its log is identical to the C++ test's (bar the timing line).
   - Differential fuzz against the original header: 200,000 inputs, 63,390 parsed, 0 diffs. It compares trees by
     number bits, error text, and the exact memory-ceiling edge.
@@ -324,16 +324,16 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
 
 ## 13. 2026-11-29 TheWorkstation sync (~7:56-8:05 AM ET)
 - **Layout:** upstream 7227c05 sits at the repo root unchanged (523 files). The port is entirely under `c/`, with code,
-  `c/notes`, `c/parity`, and later `c/accel`. The collision check found 0. Details: c/notes/workstation-sync.md.
+  `c/notes`, `parity`, and later `accel`. The collision check found 0. Details: docs/notes/workstation-sync.md.
 - **Delta copied:** tar sha256 b5c7b187…27e2. All 216 port files on the workstation match the box SHA-256 list
-  (sync-expected.sha256, 7bcd56a2…ec25). The Nov 21 copy differed only in c/Makefile, three new MiniJson files and
+  (sync-expected.sha256, 7bcd56a2…ec25). The Nov 21 copy differed only in Makefile, three new MiniJson files and
   the notes. Nothing unexpected.
 - **Git:**
   - `git init -b main`, then `git fetch --no-tags` from the consortium repo into refs/remotes/consortium/main
     = 7227c059cb62c204b72475ff73316a136efc2161 (no remote added).
   - main = 7227c05; c-port = main plus one commit, "Start pure C port of the harness" = 8aef16829bd30de12f2521ac18750672601d6060 (8:00:30 AM ET, Jaydee Wetwork).
   - No push, no remote, no defaults changed.
-- **CUDA ruling (JD, 7:58 AM):** optional acceleration in c/accel/ with C fallbacks. The core must build and stay
+- **CUDA ruling (JD, 7:58 AM):** optional acceleration in accel/ with C fallbacks. The core must build and stay
   hash-identical with no Nvidia card or CUDA toolkit. The refactor is last.
 - **Workstation make test + thread gate:** NOT RUN. The WSL command was interrupted by the user after ~4 s and I
   didn't retry it. Box results stand (section 12).
@@ -416,7 +416,7 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
     (constraint_solver, maze_wiring, own_graph, plan_wiring) wait with them.
   - BudgetHarness. It needs HeadlessMaze (1,048 lines), DeterminismGauntlet, InjectionChainAudit and NemotronModel.
   - The ScaledPitMaze unit-driver and real-weight sections. They need HeadlessMaze and MirrorSim.
-- **Parity evidence (oracle: 7227c05 binaries/libraries in build-orig; parity tools in c/parity, not built):**
+- **Parity evidence (oracle: 7227c05 binaries/libraries in build-orig; parity tools in parity, not built):**
   - **Research:** test_research 75/75. Every line it prints equals the deduplicated pchie_research_test lines of
     the same sections (golden tests/golden/research_lines.txt, sha256 f1104467…53ee):
     - go-explore seed 1 digest a47a589426bd22b6;
@@ -654,7 +654,7 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
 ## 19. Stage B real section (`pchie_sb_maze_run`) and the Tesla/NEML lock ruling (box, 10:42–10:47 AM ET)
 
 - **Ported:**
-  - Tesla/NEML OS file-lock ruling written into `c/notes/locks-and-backends.md` section 1 as a reversible
+  - Tesla/NEML OS file-lock ruling written into `docs/notes/locks-and-backends.md` section 1 as a reversible
     deviation (JD can overrule): no file lock. Each ledger file has one writer — the process that opens it for
     writing. Writes go to a temp file, fsync, then an atomic rename. Appends are a single `write()` with
     `O_APPEND`. A second writer is refused with a clear error instead of waiting. Output bytes must still match
@@ -749,7 +749,7 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
 ## 22. NEML ledger I/O and write_receipt (box, 10:56–11:17 AM ET)
 
 - **Ported:**
-  - `c/src/neml/neml_io.c` plus the I/O API in `include/pchie_c/neml.h`: process/env/CLI config and paths,
+  - `src/neml/neml_io.c` plus the I/O API in `include/pchie_c/neml.h`: process/env/CLI config and paths,
     exclusive writer claim (`O_CREAT|O_EXCL` on `<dir>/<name>`, no flock, no wait; unlink on release),
     `write_file_atomic` (temp + fsync + rename), journal check/append (`O_APPEND` + one `write()` of the
     whole line), `load_checked` / `save_checked`, `journal_repair_tail` (exclusive backup, truncate to
@@ -794,7 +794,7 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
 ## 23. ConstraintSolver, MazeAdvisor and OwnMapPlans (box, 11:19–11:37 AM ET)
 
 - **Ported:**
-  - `c/src/research/constraint.c` and `include/pchie_c/constraint.h` (~905 lines): Stage B logic-gate door
+  - `src/research/constraint.c` and `include/pchie_c/constraint.h` (~905 lines): Stage B logic-gate door
     solver and SMT-LIB2 (`pchie_gate_door_solve` / `pchie_gate_door_smt2`); gated-graph BFS over
     `(node, keys held, doors open)` with a fixed action order (pickup keys, open doors, moves by neighbour
     id); plan describe and SMT-LIB2; optional pinned Z3 (`smt.random_seed=0`, `sat.random_seed=0`, step
@@ -804,7 +804,7 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
     door), `pchie_first_plan_act`, and `pchie_own_map_tree` (ToT over move plans on his own map; thought
     text is concatenated `"N"+"E"="NE"` with no spaces). The peer only reports; it never moves Nemo.
     Coordinator thread only: no mutex. Positions are relative to where he first stood.
-  - `c/src/research/maze_advisor.c` and `include/pchie_c/maze_advisor.h` (~556 lines): the six research
+  - `src/research/maze_advisor.c` and `include/pchie_c/maze_advisor.h` (~556 lines): the six research
     layers (Go-Explore, look-ahead on frozen dynamics, step scorer record/enforce, Reflexion, Tree of
     Thoughts, constraint peer) as one `pchie_research_advisor` for the grid-maze decide loop. Optional
     pinned Z3 checks plan length (sat at L, unsat at L-1) or unsat at H=min(nodes*3+2, 64). Side-log
@@ -834,13 +834,13 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
 ## 24. NCM leftovers confirmed done; TeslaWatcher (box, 11:38–11:52 AM ET)
 
 - **NCM leftovers:** no new NCM code. All five C++ NCM headers were already in the tree:
-  NcmConcept, NcmCandidateGenerator, NcmMethodBinder and NcmSpanTrie in `c/src/core/ncm.c` +
+  NcmConcept, NcmCandidateGenerator, NcmMethodBinder and NcmSpanTrie in `src/core/ncm.c` +
   `include/pchie_c/ncm.h`; NcmSpanProposer as `pchie_ncm_span_propose` in `pch_stack`.
   `test_ncm_candidate` and `test_ncm_join` (including "real: NcmSpanProposer gives 4 spans,
   deterministic") were already in MODEL_TESTS. The 11:37 "next" row was stale; locks-and-backends
   row 6 is marked DONE in this checkpoint.
 - **Ported (TeslaWatcher):**
-  - `c/include/pchie_c/tesla_watcher.h` and `c/src/auth/tesla_watcher.c` (~490 lines): port of
+  - `include/pchie_c/tesla_watcher.h` and `src/auth/tesla_watcher.c` (~490 lines): port of
     TeslaWatcher.h. Arrival order of `accept_*` is the clock, never a wall clock. A step is safe
     only if it arrived before its interval key was disclosed. Late cannot be proven honest. A bad
     MAC fails that step and nothing later is released. Gaps are never smoothed. A wrong-key
@@ -852,11 +852,11 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
   - TeslaStream parse/writer in `stream_auth.h` / `stream_auth.c`: `pchie_tesla_unhex`,
     `pchie_tesla_parse_step_line` / `parse_disclose_line` (rebuild the canonical line and require
     an exact match), `pchie_tesla_writer` (header, steps, disclosures, end-steps).
-  - `c/tools/pchie_tesla_watcher.c`: port of pchie_tesla_watcher.cpp. Exit 0 only if
+  - `tools/pchie_tesla_watcher.c`: port of pchie_tesla_watcher.cpp. Exit 0 only if
     authentic && all_verified; 1 if the stream does not verify; 2 if unreadable or malformed
     (overlong line > 4096, file > 64 MiB, bad header, parse error). Header
     `pchie.tesla.v1.stream` + commitment/I/d; lines `step|...`, `disclose|...`, `end-steps`.
-  - `c/tests/test_tesla_stream.c` (+ `test_tesla_stream_tail.c`): port of
+  - `tests/test_tesla_stream.c` (+ `test_tesla_stream_tail.c`): port of
     pchie_tesla_stream_test.cpp, including `--watcher PATH` (wired in `core-test` as
     `$(BUILD)/test_tesla_stream --watcher $(BUILD)/pchie_tesla_watcher`). 71 checks: neutrality
     goldens, honest 40/36, workers digest, byte-flip / injection / drop / late / early disclosure
@@ -887,8 +887,8 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
 ## 25. Anchoring (box, 11:53 AM–12:24 PM ET)
 
 - **Ported:**
-  - `c/include/pchie_c/anchor.h`, `c/src/anchor/anchor_fs.c`, `anchor.c`, `anchor_cli.c`,
-    `c/tools/pchie_anchor.c`. Side tool only: reads finished-run artifacts, never feeds a run,
+  - `include/pchie_c/anchor.h`, `src/anchor/anchor_fs.c`, `anchor.c`, `anchor_cli.c`,
+    `tools/pchie_anchor.c`. Side tool only: reads finished-run artifacts, never feeds a run,
     never upgrades a label, no network. In-house Sha256/HmacSha256. Merkle log in the manner of
     RFC 9162 (inclusion and consistency proofs, signed tree heads). Witness cosignatures after
     the Sigsum design. Safety-number fingerprint (60 digits in 12 groups of 5; 5200-round
@@ -903,16 +903,16 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
     persists next_q+1 under the claim, then signs with the pre-increment key (a crash after
     reservation wastes one leaf, never reuses one). `sign_persist` rebuilds the 1024-leaf tree
     from the seed (correct, slower than the C++ vector copy of T).
-  - `c/tests/test_anchor_unit.c`: 89 CHECKs (SHA-256, HMAC, HKDF, Merkle inclusion/consistency
+  - `tests/test_anchor_unit.c`: 89 CHECKs (SHA-256, HMAC, HKDF, Merkle inclusion/consistency
     including RFC 9162 example sizes and out-of-range refusals, HBS sign/verify/rebuild,
     fingerprint, v1 record round-trip). Prints only FAIL lines, `keygen_s=`, and
     `UNIT PASS 89 passed, 0 failed`.
-  - `c/tests/test_anchor_verifier.c`: port of anchor_verifier_test.cpp, 37 checks. Invokes
+  - `tests/test_anchor_verifier.c`: port of anchor_verifier_test.cpp, 37 checks. Invokes
     `pchie_anchor_main` in-process (stdout/stderr captured via a temp file). Concurrent sign
     and emit retry on `PCHIE_ANCHOR_BUSY` in the test only, so all 32 signatures and 24+1
     emits still land and the check text matches C++. `core-test` runs
     `test_anchor_verifier $(BUILD)/anchor-verifier-tmp tests/golden/anchor_policy $(BUILD)/pchie_anchor`.
-  - Policy goldens: `c/tests/golden/anchor_policy/{bench.txt,three-way.txt}`.
+  - Policy goldens: `tests/golden/anchor_policy/{bench.txt,three-way.txt}`.
 - **Parity evidence:** `test_anchor_unit` 89 passed, 0 failed; stdout identical to
   `build-orig/pchie_anchor_unit_test` after masking `keygen_s=` (sig_bytes=2500,
   fp_sample=`49859 30451 87249 37880 23294 91296 26185 15054 06891 45008 82945 96519`).
@@ -944,14 +944,14 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
   against `build-orig`. Vision last and optional. Box only; no commits or pushes;
   TheWorkstation not touched.
 - **What landed:**
-  - `c/tools/pchie_ternary_measure.c` (1,245 lines): port of `tools/pchie_ternary_measure.cpp`
+  - `tools/pchie_ternary_measure.c` (1,245 lines): port of `tools/pchie_ternary_measure.cpp`
     (709 lines at 7227c05). CLI is the same: `pchie_ternary_measure <scales|accum|pack|softmax|norm|all>
     [threads, default 4, clamped 1..8]`. mt19937_64 seed/extract and the Gaussian / Laplacian /
     Student-t(4) transforms are compiler-identical to libstdc++. M1–M4 tables (scales, accum,
     packing density / bits-match / zero-skip percentages, softmax, RMSNorm including worst-case
     `ok, y[0] = 0.992279` / `1023.9980`) are byte-identical to `build-orig/pchie_ternary_measure all 4`.
-    Timings are masked in the golden (`c/tests/mask_ternary_measure.awk`,
-    `c/tests/golden/ternary_measure_all_masked.txt`): converter-cost ns; M3.2 throughput cols;
+    Timings are masked in the golden (`tests/mask_ternary_measure.awk`,
+    `tests/golden/ternary_measure_all_masked.txt`): converter-cost ns; M3.2 throughput cols;
     M3.3 median ms / weights per ns / packed GB/s and activation-prep times, keeping
     “Bits match reference”; M3.4 ms / speed-up, keeping any “ (BITS DIFFER)”; scalar-speed ns;
     section run time. AtomicPool (dynamic `std::atomic<int> next`) is replaced by static ranges:
@@ -960,16 +960,16 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
     `yes` for bits-match; no `BITS DIFFER`. The tool is not a new thread-gate row (timings only;
     official runners never call it; bits-match is intra-run).
   - Leftovers, all compared to `build-orig`:
-    - `c/tools/pchie_neml.c`: `--status`, `--block [--cap N]`, `--priors`, `--verify [--expect SEQ:SHA]`,
+    - `tools/pchie_neml.c`: `--status`, `--block [--cap N]`, `--priors`, `--verify [--expect SEQ:SHA]`,
       `--repair-tail`, `--neml DIR`. Same exclusive-writer ruling as the library (`PCHIE_NEML_BUSY`,
       no flock). Usage, empty-dir `--status` / `--priors` / `--verify` / `--repair-tail` identical
       (ledger path masked in the test). `--block` still needs Little Nemo’s tokenizer
       (`PCHIE_MODEL` or the default model).
-    - `c/tools/pchie_plug_server.c`: JSON stdin/stdout gym adapter server. `list` / `make` /
+    - `tools/pchie_plug_server.c`: JSON stdin/stdout gym adapter server. `list` / `make` /
       `reset` / `step` / `grade` / `close` session on `lithokraft.maze.b1` (and the other three
       plugs, checked off to the side) identical to the C++ tool. No Python gym test added
       (parked pending JD’s go).
-    - `c/tools/pchie_research_tool.c`: `verify LOG` and `freeze OUT LOG [LOG ...]`. Usage,
+    - `tools/pchie_research_tool.c`: `verify LOG` and `freeze OUT LOG [LOG ...]`. Usage,
       verify, freeze stdout, and the frozen model file are identical to the C++ tool on
       `tests/fixtures/research_side.jsonl`.
     - `pchie_lk_pilot` is not ported: CMake `if(WIN32)` only, LithoKraft game launcher with MCP.
@@ -984,14 +984,14 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
 - **Build:** same as section 19.
 - **Tree:** fingerprint 7d2ce5586723af9b (the pinned method, run in c/ before this report edit). 64,911 C lines.
 - **Box is ahead of the workstation c-port commit 8aef168.** Syncing needs JD's go.
-- **Next:** vision (optional, last), then move CUDA into c/accel/ with C fallbacks (last).
+- **Next:** vision (optional, last), then move CUDA into accel/ with C fallbacks (last).
   Standing later: pchie_rl_l1l2_test; thread_pool static-range / first-error slot fixes;
   official-token 98/98 deferred.
 
 ## 27. Vision PURE path (box, 12:44–1:01 PM ET)
 
 - **Pickup:** 12:44 PM ET remaining-tools checkpoint (`7d2ce5586723af9b`). Vision next,
-  byte-identical against build-orig where the box can run it; then CUDA into `c/accel/`.
+  byte-identical against build-orig where the box can run it; then CUDA into `accel/`.
   Box only; no commits or pushes; TheWorkstation not touched.
 - **What landed:**
   - Box-runnable surface is the PURE encoder/gate path (`VISNAV_PURE_BEGIN/END` regions of
@@ -1001,15 +1001,15 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
     LithoKraft.exe; `--offline` is PNG encode-only and has no in-tree fixtures.
   - Oracle: 7227c05 `visnav_pure_test.cpp` compiled on the box
     (`g++ -std=c++17 -O2 -ffp-contract=off -fno-fast-math`), because `build-orig` has no
-    visnav binary. Golden: `c/tests/golden/visnav_pure.txt` (131 lines, `== 64 passed, 0 failed ==`).
+    visnav binary. Golden: `tests/golden/visnav_pure.txt` (131 lines, `== 64 passed, 0 failed ==`).
   - Extract: `pchie_visnav_extract` (already ported) vs `scripts/extract.py` on
-    `pchie_lk_visnav.cpp`: 4 regions, `c/tests/golden/visnav_pure.inc` (276 lines), byte-identical.
-  - `c/include/pchie_c/visnav.h`, `c/src/vision/visnav.c` (403 lines): png (stored-deflate
+    `pchie_lk_visnav.cpp`: 4 regions, `tests/golden/visnav_pure.inc` (276 lines), byte-identical.
+  - `include/pchie_c/visnav.h`, `src/vision/visnav.c` (403 lines): png (stored-deflate
     only), encoder (`EncCfg` defaults/load, `px_class`, `encode_dir`, `dir_phrase`), acts,
     gate (`build_obs`, `occluder_world`, `key_bands_clean`, shut promotion of “floor, door”
     only after a blocked walk), reach fields. `ShutMemory` is a fixed cap-256 array, not
     `std::set`. `pchie_visnav_in_init` mirrors C++ default member initialization.
-  - `c/tests/test_visnav_pure.c`: T1–T12 and R1–R13 plus `--encode`. Stdout is
+  - `tests/test_visnav_pure.c`: T1–T12 and R1–R13 plus `--encode`. Stdout is
     byte-identical to the C++ oracle (64/64). Makefile `SRC` includes `src/vision/*.c`;
     `core-test` runs extract (`regions 4` + cmp to the inc golden) and the pure test cmp.
   - `CudaNemotronModel.h` is not ported (C++ Scratch IModel adapter; see section 28).
@@ -1021,18 +1021,18 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
 - **Tree:** see section 28 (same checkpoint; fingerprint includes the CUDA move).
 - **Box is ahead of the workstation c-port commit 8aef168.** Syncing needs JD's go.
 
-## 28. CUDA optional module in `c/accel/` (box, 12:44–1:01 PM ET)
+## 28. CUDA optional module in `accel/` (box, 12:44–1:01 PM ET)
 
-- **Pickup:** same 12:44 PM ET checkpoint. Move the CUDA code into `c/accel/` as an
+- **Pickup:** same 12:44 PM ET checkpoint. Move the CUDA code into `accel/` as an
   optional module with C fallbacks. Core must build and pass the thread gate with no
   CUDA at all. CUDA builds are compile-only on the box (no GPU). Plain C ABI at the
   boundary. No mutexes in host code. Note any CUDA results that cannot match
   bit-for-bit; do not hide them.
 - **What landed:**
-  - Layout: `c/accel/cuda/` holds `pchie_g4_cuda.cu`, `g4_cuda_backend.c`,
+  - Layout: `accel/cuda/` holds `pchie_g4_cuda.cu`, `g4_cuda_backend.c`,
     `pchie_ternary_convert_cuda.cu`, `pchie_ternary_cuda_busy.c`,
-    `pchie_nanoquant_cuda.cu`, `pchie_nanoquant_cuda_install.c`. `c/accel/README.md`
-    documents the boundary and the deviations below. `rm -r c/accel` leaves the
+    `pchie_nanoquant_cuda.cu`, `pchie_nanoquant_cuda_install.c`. `accel/README.md`
+    documents the boundary and the deviations below. `rm -r accel` leaves the
     CUDA=0 core build unchanged (the Makefile's default path never lists an accel file).
   - Core C fallbacks: `src/runtime/g4_cuda_stub.c` (device ops plus `pchie_g4_cuda_open`),
     `src/ternary/pchie_ternary_convert_nocuda.c`,
@@ -1091,7 +1091,7 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
   byte-identical against build-orig; thread_pool static-range and first-error slot
   fixes; ResearchAdvisor if still open), then a final close-out audit of the whole
   tree. Box only. No commits or pushes. TheWorkstation and any GPU were not touched.
-- **L1/L2:** `c/tests/test_rl_l1l2.c` is a faithful port of
+- **L1/L2:** `tests/test_rl_l1l2.c` is a faithful port of
   `tests/rl/pchie_rl_l1l2_test.cpp`. `--unit` (also the default with no mode flag)
   runs `unit_tests()` + `closeout_tests()` against `--root /tmp/pchie-rl-l1l2`.
   Stdout is 67 lines, byte-identical to `build-orig/pchie_rl_l1l2_test --unit`
@@ -1108,7 +1108,7 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
   still prints the three C++ `[POOL]` PASS lines, 0 failures.
 - **g4 attention first-error:** `att_job.err` CAS is gone. Per-item `err_at[bh]`
   slots; after a failed parallel_for, the lowest index's message wins.
-- **ResearchAdvisor:** already done. MazeAdvisor (`c/src/research/maze_advisor.c`)
+- **ResearchAdvisor:** already done. MazeAdvisor (`src/research/maze_advisor.c`)
   is the IResearchAdvisor implementation; the vtable hook is on
   `pchie_maze_rl.research`. LEDGER already marked it DONE (REPORT section 23).
   Confirmed still complete; no new files.
@@ -1118,12 +1118,12 @@ Disk: 4.3 GB free; `c/` 192 MB incl. build dirs; Wine and `/tmp/pc2` kept.
     `std::lock_guard`. Mentions of flock in comments are the NEML/Anchoring
     "no flock" ruling, not a call. No `.py`, `.cpp`, `.cc`, `.cxx`, `.hpp`,
     `.cu`, or `.cuh` under those trees.
-  - `c/accel/` has `.cu` (allowed) and no Python or C++. Host code has no mutexes
+  - `accel/` has `.cu` (allowed) and no Python or C++. Host code has no mutexes
     (`make scan` also greps the accel tree).
   - `make scan` (CUDA=0) exit 0.
-  - Every C++ test and tool is in `c/notes/PORT_MAP.md` as ported, not ported
+  - Every C++ test and tool is in `docs/notes/PORT_MAP.md` as ported, not ported
     with a reason, or deferred. Official-token 98/98 remains deferred.
-  - Short summary for JD: `c/notes/FINAL.md`.
+  - Short summary for JD: `docs/notes/FINAL.md`.
 - **Parity evidence:** `make test` (CUDA=0) exit 0, including
   `rl l1l2: --unit stdout identical to build-orig/pchie_rl_l1l2_test --unit`.
   `make scan` clean. CUDA=1 was not re-linked this pickup (accel sources did not

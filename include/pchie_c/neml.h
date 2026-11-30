@@ -2,7 +2,7 @@
  * in-run recorder and grid tracker (NemlTrack.h), the ring parse / append, the earned priors, the ledger snapshot
  * from bytes, the read-only queries and the memory prior (NemlQuery.h). Pure functions of their inputs.
  * Also the save files, the hash-chained journal, write_receipt, Snapshot::take and chat notes (NemlJournal.h /
- * NemlStore.h). No OS file lock (see notes/locks-and-backends.md): one writer per ledger file, temp+fsync+rename,
+ * NemlStore.h). No OS file lock (see docs/notes/locks-and-backends.md): one writer per ledger file, temp+fsync+rename,
  * O_APPEND appends, a second writer is refused instead of waiting. */
 #ifndef PCHIE_C_NEML_H
 #define PCHIE_C_NEML_H

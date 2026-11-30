@@ -1,8 +1,16 @@
-# Bolt PCHIE, C11 port (`pchie_c`)
+# Bolt PCHIE
 
-A C11 port of Bolt PCHIE (github.com/wetwaferworks/bolt-pch-ie, public main `7227c05`).
-The core has no C++, CUDA, or Python, and the build is a plain Makefile. Optional CUDA
-acceleration lives in `accel/`, with C fallbacks for machines that have no Nvidia card.
+**Bolt Personal Control Harness Inference Engine** (pronounced "bolt peachy"), in pure C11.
+
+PCHIE runs a small language model inside a deterministic control harness and asks it to act in a
+simulated world (LithoKraft mazes). Every decision is sealed into a hash chain, so a run can be
+replayed and checked. Same weights, same inputs and the same seed give the same decisions and the
+same hashes at any thread count.
+
+This is the C11 port of the original C++ tree (public main `7227c05`, kept in this repository's
+history). The core has no C++, CUDA, or Python, takes no mutexes, and builds with a plain Makefile.
+Optional CUDA acceleration lives in `accel/`, with C fallbacks for machines that have no Nvidia card.
+Model weights are not in the repository.
 
 NanoQuant removed; Nano Tensor will deliver weights directly to PCHIE. CUDA acceleration (G4, ternary) stays with C fallbacks.
 
@@ -16,8 +24,10 @@ NanoQuant removed; Nano Tensor will deliver weights directly to PCHIE. CUDA acce
     make scan         # no pthread mutex/cond/semaphore symbols in our objects; no forbidden source types
     make thread-gate  # same hashes at 1, 4, and 8 threads
 
-`make test` needs Mjolnir's `mj_hemi`. The default is `../build-mjolnir/mj_hemi`, and you
-can set `MJ_HEMI=` to use another one. `MJ_HEMI=none` skips the e2e gate.
+`make test` needs Mjolnir's `mj_hemi`. The default is `build-mjolnir/mj_hemi`, and you
+can set `MJ_HEMI=` to use another one. `MJ_HEMI=none` skips the e2e gate. The visnav
+extract check reads the 7227c05 `vision/pchie_lk_visnav.cpp`; point `ORIG_SRC=` at a
+checkout of that commit (default `src-orig`).
 
 ## Programs
 
@@ -41,6 +51,11 @@ can set `MJ_HEMI=` to use another one. `MJ_HEMI=none` skips the e2e gate.
     tests/             C tests, parity dump harnesses, goldens
     fuzz/              C fuzz drivers (same MT19937-64 streams as the C++ drivers)
     accel/             optional CUDA (G4, ternary) plus C fallbacks; not part of the core
+    peachy/            Peachy, the MCP host (C11, its own tests)
+    parity/            C++ parity helpers (not built; need the 7227c05 tree)
+    win/               Windows resources (UTF-8 manifest) for `make windows`
+    docs/notes/        port notes: [report](docs/notes/REPORT.md), [port map](docs/notes/PORT_MAP.md),
+                       [locks and backends](docs/notes/locks-and-backends.md), [ledger](docs/notes/LEDGER.md)
 
 ## Credits
 

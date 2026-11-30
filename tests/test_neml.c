@@ -3,7 +3,7 @@
  * (otherwise a stricter stand-in, and it says so). Every ledger here lives in a throwaway folder under
  * the system temp folder; the user's ledger is never touched.
  *
- * Lock-section deviation (see notes/locks-and-backends.md): the C port refuses a second writer immediately
+ * Lock-section deviation (see docs/notes/locks-and-backends.md): the C port refuses a second writer immediately
  * instead of waiting on an OS file lock. Those six check lines differ; every other line must match the
  * C++ no-model oracle. */
 #if !defined(_WIN32) && !defined(_DEFAULT_SOURCE)

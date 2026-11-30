@@ -16,7 +16,7 @@ Sunday, November 29, 2026, 1:17 PM ET (America/New_York).
 
 This is the end of the box-only C port of Bolt PCHIE, under `c/`. Nothing was committed or pushed. TheWorkstation was not touched. No GPU was used.
 
-The core is Pure C11. There is no C++ and no Python in it. There are no mutexes, no `pthread_mutex`, and no file locks (`flock`). Work is split into fixed ranges per thread, and threads are joined in index order so the answer does not depend on who finished first. CUDA, when you want it, lives in the optional `c/accel/` folder, with C fallbacks for machines that have no Nvidia card. This box has no GPU, so that path is compile-only.
+The core is Pure C11. There is no C++ and no Python in it. There are no mutexes, no `pthread_mutex`, and no file locks (`flock`). Work is split into fixed ranges per thread, and threads are joined in index order so the answer does not depend on who finished first. CUDA, when you want it, lives in the optional `accel/` folder, with C fallbacks for machines that have no Nvidia card. This box has no GPU, so that path is compile-only.
 
 ## What this last pickup finished
 
@@ -30,7 +30,7 @@ The core is Pure C11. There is no C++ and no Python in it. There are no mutexes,
 - `make scan` passed.
 - The thread gate passed: 15 checks, same hashes at 1, 4, and 8 threads as before (none new, none changed).
 - No mutexes, `pthread_mutex`, `flock`, or C++ in the core. No Python in the core.
-- Every C++ test and tool is listed in `c/notes/PORT_MAP.md` as ported, not ported (with a reason), or deferred.
+- Every C++ test and tool is listed in `docs/notes/PORT_MAP.md` as ported, not ported (with a reason), or deferred.
 
 ## Fingerprint and size
 

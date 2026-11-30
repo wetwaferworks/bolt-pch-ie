@@ -11,11 +11,11 @@ Every command ran in the foreground of the machine's own PowerShell (not wrapped
   only for read-tree, checkout-index and the commit; global config untouched).
 - The whole port lives under `c/`:
   - code
-  - `c/notes/` (ledger, report, plans)
-  - `c/parity/` (the repo file list and the MiniJson C++ parity check, which is not built)
-  - `c/accel/` later (CUDA)
+  - `docs/notes/` (ledger, report, plans)
+  - `parity/` (the repo file list and the MiniJson C++ parity check, which is not built)
+  - `accel/` later (CUDA)
 - Upstream has no `c/`. A collision check (every upstream path vs the disk) ran before checkout and found 0.
-- Build outputs (`c/build*/`) are already ignored by upstream's .gitignore (`build/`, `build-*/`).
+- Build outputs (`build*/`) are already ignored by upstream's .gitignore (`build/`, `build-*/`).
 - The Nov 21 root files (stale LEDGER/REPORT/PORT_PLAN/WORKSTATION_RUNS/CHANGELOG-pcmath, parity\repo-files.txt,
   probe\, wsl/baseline logs) were moved, not deleted, into `nov21-leftovers\`. That folder is excluded locally in
   `.git\info\exclude`, not in a committed file.

@@ -460,7 +460,7 @@ static bool run_real_one(pchie_nemo_model *model, const pchie_sb_grid *g, pchie_
 
 /* Real-model section. Skipped (no FAIL) when PCHIE_MODEL / PCHIE_MODELS does not resolve, so core-test stays
  * green without a model. C++ fails in that case. The golden was regenerated from build-orig with
- * c/build/tg/tiny.gguf (sha256 16fddefeb818067e131f62da81b56fc4be09f7be0ad32b523973cb457017c1a1). */
+ * build/tg/tiny.gguf (sha256 16fddefeb818067e131f62da81b56fc4be09f7be0ad32b523973cb457017c1a1). */
 static void test_real_little_nemo(void) {
     static char path[4096];
     pchie_err perr = {{0}};

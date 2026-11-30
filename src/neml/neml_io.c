@@ -3,7 +3,7 @@
 #endif
 /* Bolt PCHIE (C port) - NEML journal, store, write_receipt, Snapshot::take, chat notes, digest and inject
  * gates (NemlJournal.h, NemlStore.h, digest in NemlLedger.h, NemlInject.h, 7227c05).
- * No OS file lock: see notes/locks-and-backends.md. Coordinator thread for a given ledger file.
+ * No OS file lock: see docs/notes/locks-and-backends.md. Coordinator thread for a given ledger file.
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #include "pchie_c/neml.h"
 #include "pchie_c/sha256.h"

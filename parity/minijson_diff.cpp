@@ -1,4 +1,4 @@
-// Parity check, not part of the C build (g++ -std=c++17 -I<ref>/include -Ic/include c/parity/minijson_diff.cpp c/build/src/core/minijson.o): the C MiniJson against the original header on random and mutated
+// Parity check, not part of the C build (g++ -std=c++17 -I<ref>/include -Iinclude parity/minijson_diff.cpp build/src/core/minijson.o): the C MiniJson against the original header on random and mutated
 // inputs. Compares accept/refuse, the error text, the decoded tree (numbers by bits), and the exact memory edge.
 #include "pchie/MiniJson.h"
 extern "C" {

@@ -1,7 +1,9 @@
 CC = gcc
 AR = ar
 BUILD ?= build
-MJ_HEMI ?= $(abspath ../build-mjolnir/mj_hemi)
+MJ_HEMI ?= $(abspath build-mjolnir/mj_hemi)
+# The 7227c05 C++ tree (only the visnav extract check reads it).
+ORIG_SRC ?= src-orig
 CPPFLAGS = -Iinclude -Isrc/ternary $(EXTRA_CPPFLAGS)
 OPENMP ?= 1
 CFLAGS = -std=c11 -Wall -Wextra -Werror -O2 -ffp-contract=off -fno-fast-math
@@ -104,7 +106,7 @@ core-test: $(addprefix $(BUILD)/,$(CORE_TESTS)) $(BUILD)/test_tesla_stream $(BUI
 	@$(BUILD)/pchie_neml$(EXE) --neml $(BUILD)/neml-empty --repair-tail > $(BUILD)/neml_empty_repair.raw.txt
 	@sed 's|$(abspath $(BUILD))/neml-empty|DIR|g; s|$(BUILD)/neml-empty|DIR|g' $(BUILD)/neml_empty_repair.raw.txt > $(BUILD)/neml_empty_repair.txt
 	@cmp -s $(BUILD)/neml_empty_repair.txt tests/golden/neml_empty_repair.txt && echo "neml CLI: empty --repair-tail identical to the C++ tool (path masked)" || { diff tests/golden/neml_empty_repair.txt $(BUILD)/neml_empty_repair.txt; exit 1; }
-	@$(BUILD)/pchie_visnav_extract$(EXE) ../src-orig/vision/pchie_lk_visnav.cpp $(BUILD)/visnav_pure.inc | grep -x 'regions 4'
+	@$(BUILD)/pchie_visnav_extract$(EXE) $(ORIG_SRC)/vision/pchie_lk_visnav.cpp $(BUILD)/visnav_pure.inc | grep -x 'regions 4'
 	@cmp -s $(BUILD)/visnav_pure.inc tests/golden/visnav_pure.inc && echo "visnav extract: pure.inc identical to the Python extractor on 7227c05 pchie_lk_visnav.cpp" || { diff tests/golden/visnav_pure.inc $(BUILD)/visnav_pure.inc; exit 1; }
 	@$(BUILD)/test_visnav_pure > $(BUILD)/test_visnav_pure.log
 	@cmp -s $(BUILD)/test_visnav_pure.log tests/golden/visnav_pure.txt && echo "visnav pure: stdout identical to the 7227c05 visnav_pure_test oracle (64/64)" || { diff tests/golden/visnav_pure.txt $(BUILD)/test_visnav_pure.log; exit 1; }

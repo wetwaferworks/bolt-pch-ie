@@ -2,7 +2,7 @@
 #if !defined(_WIN32) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
 #endif
-/* pchie_c port: GCC flags these bounded snprintf calls under -Werror; behavior unchanged (see REPORT.md). */
+/* pchie_c port: GCC flags these bounded snprintf calls under -Werror; behavior unchanged (see docs/notes/REPORT.md). */
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wformat-truncation"
 #endif

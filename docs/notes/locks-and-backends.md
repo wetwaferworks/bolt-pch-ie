@@ -23,7 +23,7 @@ a lock.** What the scan does turn up is below. None of these is mutual exclusion
 ### Busy waits that act as a join barrier (not mutual exclusion)
 | C++ | C port | Note | Proposal |
 |---|---|---|---|
-| src/pchie_gemma4.cpp:75-150: `gen` fork counter, `remaining` join counter, pause -> yield -> 50 us sleep idle loop | c/src/runtime/thread_pool.c:73-85 (worker idle), 168-175 (join spin) | A fork/join barrier. Nobody holds anything across a wait. | Keep. It is a single-producer generation counter plus a countdown, the lock-free form we want. |
+| src/pchie_gemma4.cpp:75-150: `gen` fork counter, `remaining` join counter, pause -> yield -> 50 us sleep idle loop | src/runtime/thread_pool.c:73-85 (worker idle), 168-175 (join spin) | A fork/join barrier. Nobody holds anything across a wait. | Keep. It is a single-producer generation counter plus a countdown, the lock-free form we want. |
 
 ### Atomics, one by one
 | C++ | C port | Use | Can order change results? | Proposal |
@@ -57,27 +57,27 @@ Thread-count proof: the new `make thread-gate` (part of `make test`) runs g4_dum
 ## 2. CUDA and C++ in the core
 
 ### C port today
-- **C++: none.** Every source under c/src and c/tools is C11. The only C++ dependency is `-lstdc++` on the CUDA=1
+- **C++: none.** Every source under src and tools is C11. The only C++ dependency is `-lstdc++` on the CUDA=1
   link line, for nvcc's host stubs. It is gone with CUDA=0, which is the default.
 - **Python: none** in the build or the tests. The two original Python scripts are now C tools.
 - **CUDA (optional module, CUDA=0 by default):**
-  - c/src/cuda/pchie_g4_cuda.cu 366, pchie_nanoquant_cuda.cu 1239, pchie_ternary_convert_cuda.cu 238 (C-style .cu)
+  - src/cuda/pchie_g4_cuda.cu 366, pchie_nanoquant_cuda.cu 1239, pchie_ternary_convert_cuda.cu 238 (C-style .cu)
   - pchie_ternary_cuda_busy.c 18, g4_cuda_stub.c 85 (the CUDA=0 stub)
   - The host side lives outside src/cuda: src/runtime/g4_cuda_backend.c 552 lines.
   - `#ifdef` touchpoints in core files: g4_backend.c (6), g4_hemi_backend.c (2), nanoquant.c (11), nanoquant_recon.c (3), ternary_convert.c (1), ternary_convert_nocuda.c (6).
 - **JD's ruling (2026-11-29 7:58 AM ET, relayed by Cortana):** "We do CUDA acceleration where possible, but we also have
   fallback methods in C for those without Nvidia cards." So CUDA becomes an optional acceleration module in its own
-  top-level folder, `c/accel/`, outside the core.
+  top-level folder, `accel/`, outside the core.
   - The pure-C core must build and run on a machine with no Nvidia card and no CUDA toolkit.
   - On its own, the core must stay hash-identical to the reference.
   - Every CUDA path keeps a C fallback.
   - The refactor stays last.
 - **Refactor (done 2026-11-29 1:01 PM ET, REPORT section 28):**
-  - Moved the `.cu` sources, `g4_cuda_backend.c`, and the ternary busy flag into `c/accel/cuda/`. The C stubs stay in the core (`src/runtime/g4_cuda_stub.c`, `pchie_ternary_convert_nocuda.c`, `pchie_nanoquant_cuda_stub.c`). Shape limits stay in `src/runtime/cuda_limits.c`.
+  - Moved the `.cu` sources, `g4_cuda_backend.c`, and the ternary busy flag into `accel/cuda/`. The C stubs stay in the core (`src/runtime/g4_cuda_stub.c`, `pchie_ternary_convert_nocuda.c`, `pchie_nanoquant_cuda_stub.c`). Shape limits stay in `src/runtime/cuda_limits.c`.
   - The core talks to CUDA through `pchie_g4_backend_ops` (`"c"` or `"cuda"`) and the plain C `pchie_cu_*` ABI. The stub fills the table in a C-only build; the accel module fills it when `CUDA=1`.
   - NanoQuant `#ifdef PCHIE_NANOQUANT_CUDA` is replaced by `pchie_nq_cuda_factorize_hook` (NULL in the core).
-  - The core never includes an accel header. The C fallback is the default, and dropping acceleration is `rm -r c/accel` with no core edits.
-  - The fallback gate: the CPU-only build's goldens and the 1/4/8 thread gate pass on this machine with no CUDA. CUDA=1 is compile-only here (no GPU). Bit-identity deviations are in REPORT section 28 and `c/accel/README.md`.
+  - The core never includes an accel header. The C fallback is the default, and dropping acceleration is `rm -r accel` with no core edits.
+  - The fallback gate: the CPU-only build's goldens and the 1/4/8 thread gate pass on this machine with no CUDA. CUDA=1 is compile-only here (no GPU). Bit-identity deviations are in REPORT section 28 and `accel/README.md`.
 
 ### C++ reference (what is left to port)
 | Area | Lines (h+cpp) | Core or optional |
@@ -102,5 +102,5 @@ each module's own tests.
 | 8 | Anchoring (src 830 + tests 377) | 1,207 | **DONE 2026-11-29 12:24 PM ET** (box, REPORT section 25). pchie_anchor + anchor_fs; test_anchor_unit 89/89; test_anchor_verifier 37/37, [ANCHOR] lines identical to build-orig. Same no-flock ruling as NEML (`PCHIE_ANCHOR_BUSY`). |
 | 9 | Vision (optional) | 1,282 + 64 cu | **DONE 2026-11-29 1:01 PM ET** (box, REPORT section 27). PURE path 64/64 identical to the 7227c05 visnav_pure_test oracle built on the box (`build-orig` has no visnav binary). `pchie_lk_visnav` skipped (WIN32 / LithoKraft). `CudaNemotronModel.h` not ported (C++ Scratch adapter; section 28). |
 | 10 | ternary_measure + remaining tools | tools ported; lk_pilot skipped (WIN32) | **DONE 2026-11-29 12:44 PM ET** (box, REPORT section 26). AtomicPool -> static ranges. Measure tables identical to build-orig after timing mask. pchie_neml, pchie_plug_server, pchie_research_tool identical to build-orig on the compared sessions. |
-| 11 | Move CUDA into c/accel/ (section 2), last | ~2,400 moved | **DONE 2026-11-29 1:01 PM ET** (box, REPORT section 28). Optional module in `c/accel/cuda/` with C fallbacks. Core + thread-gate pass with CUDA=0. CUDA=1 is compile-only on this box. Plain C ABI; no host mutexes. Bit-identity deviations are listed in section 28, not hidden. |
+| 11 | Move CUDA into accel/ (section 2), last | ~2,400 moved | **DONE 2026-11-29 1:01 PM ET** (box, REPORT section 28). Optional module in `accel/cuda/` with C fallbacks. Core + thread-gate pass with CUDA=0. CUDA=1 is compile-only on this box. Plain C ABI; no host mutexes. Bit-identity deviations are listed in section 28, not hidden. |
 | gate | thread-count hash gate 1/4/8 | - | **in make test now.** Covers g4, generate, nq, mcts, rollouts, harness, research, maze, gauntlet, injection, budget, trace L1, hemi probe. Extend it to RL and ternary convert. |
