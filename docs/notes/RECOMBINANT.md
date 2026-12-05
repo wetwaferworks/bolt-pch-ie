@@ -144,6 +144,36 @@ the NanoTensor side. It has not been run for a full child: the bench
 partial breed carries only 3 tensors, and the full breed is a
 workstation scale run.
 
+## Birthmarks
+
+A bred child carries a birthmark: an identifying record that names its
+two parents and binds them to the child with hashes. The mark holds
+the parent model names, three SHA-256 digests (parent A's whole file,
+parent B's whole file, the child's whole file), both parent generation
+ids, the blend parameter t, and the recipe. A fourth hash, the lineage
+hash, binds the trio:
+
+    lineage_hash = SHA-256("NQ2-BIRTHMARK-1\n" ||
+                           parent_a_sha256 "\n" ||
+                           parent_b_sha256 "\n" ||
+                           t (as %.17g) "\n" ||
+                           child_generation "\n")
+
+The mark lives in a sidecar, `<child.nq2>.birthmark.txt`, issued and
+checked by the NanoTensor side's `nq2_birthmark` tool from the breed
+tool's lineage sidecar. Verify recomputes every field from the actual
+files: a swapped parent or a tampered child fails by name. The `.nq2`
+format itself is unchanged; like the lineage, the birthmark travels
+beside the pack, not inside it.
+
+On this side, once a child takes the recombinant seat, its lineage
+hash can be sealed into the harness journal with
+`pchie_rec_system_seal_birthmark()` (event code
+`PCHIE_REC_EV_BIRTHMARK`). The child's parentage then becomes part of
+the harness's own sealed history, replayable like every other event.
+A malformed hash (not exactly 64 hex characters) is refused and
+nothing is journaled.
+
 ## The four pillars
 
 `include/pchie_c/pillars.h`, `src/harness/pillars.c`

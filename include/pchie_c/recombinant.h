@@ -98,7 +98,8 @@ enum {
     PCHIE_REC_EV_READING = 6,     /* u8 side | reading digest[32] */
     PCHIE_REC_EV_ANSWER = 7,      /* lp(answer) */
     PCHIE_REC_EV_FEED_TEXT = 8,   /* u8 side | stream digest[32] | u64be byte count */
-    PCHIE_REC_EV_PILLAR_SAMPLE = 9 /* u8 side | u8 pillar kind | u64be swap count | sample digest[32] | reading digest[32] */
+    PCHIE_REC_EV_PILLAR_SAMPLE = 9, /* u8 side | u8 pillar kind | u64be swap count | sample digest[32] | reading digest[32] */
+    PCHIE_REC_EV_BIRTHMARK = 10     /* lp(lineage hash hex, 64 chars): the seated child's birthmark */
 };
 
 /* ---- the feed port: one hemisphere's only window on the world ----
@@ -223,6 +224,14 @@ bool pchie_rec_system_load_recombinant_pack(pchie_rec_system *s, const char *pac
 /* The pack identity currently recorded on the recombinant slot (loaded == false until
  * a child pack has been loaded). */
 const pchie_rec_pack_identity *pchie_rec_system_recombinant_pack(const pchie_rec_system *s);
+/* Seal the seated child's BIRTHMARK into the journal: lineage_hash_hex is the 64-char
+ * hex lineage hash from the child's .birthmark.txt (JD's birthmarking scheme: the two
+ * parents' whole-file SHA-256 digests, the child's SHA-256, and the hash binding the
+ * trio; see docs/notes/RECOMBINANT.md, "Birthmarks"). The hash is journaled as a
+ * PCHIE_REC_EV_BIRTHMARK record, so the child's parentage becomes part of the harness's
+ * own sealed history, replayable like every other event. A malformed hash (not exactly
+ * 64 hex characters) is refused and NOTHING is journaled. */
+bool pchie_rec_system_seal_birthmark(pchie_rec_system *sys, const char *lineage_hash_hex);
 /* Feed TEXT under the interleaving law: left_text (side PCHIE_IV_LEFT) is bound to the
  * left hemisphere's port only, right_text to the right's only; crossed streams refused.
  * Every call is journaled. */

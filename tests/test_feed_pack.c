@@ -229,6 +229,21 @@ int main(void) {
               pchie_rec_system_journal_length(&sys) == j0 + 2,
           "refusal: slot identity and journal untouched by the refused load");
 
+    /* The birthmark (Dec 5, 2026): the seated child's lineage hash is sealed into the
+     * journal as its own event; a malformed hash is refused and leaves no trace. The
+     * hash below is a real one, issued by nq2_birthmark for the bench partial breed. */
+    {
+        const char *lh = "1e103c848eaa0e8f694cf952b9eafb0ad38a0d394e4654ba3aa10fd3e3a46b3c";
+        const size_t jb = pchie_rec_system_journal_length(&sys);
+        check(pchie_rec_system_seal_birthmark(&sys, lh), "birthmark: a 64-hex lineage hash seals");
+        check(pchie_rec_system_journal_length(&sys) == jb + 1, "birthmark: the seal adds exactly one journal entry");
+        check(!pchie_rec_system_seal_birthmark(&sys, "not-a-hash"), "birthmark: a short non-hex mark is refused");
+        check(!pchie_rec_system_seal_birthmark(&sys, "1e103c848eaa0e8f694cf952b9eafb0ad38a0d394e4654ba3aa10fd3e3a46b3"),
+              "birthmark: a 63-char mark is refused");
+        check(!pchie_rec_system_seal_birthmark(&sys, NULL), "birthmark: a NULL mark is refused");
+        check(pchie_rec_system_journal_length(&sys) == jb + 1, "birthmark: refused marks leave the journal unchanged");
+    }
+
     /* Review regression (Dec 5, 2026): a directory that points a tensor's bytes back
      * into the header is refused at open by range validation, even though the pack is
      * otherwise self-consistent. */

@@ -206,6 +206,16 @@ static bool seal_answer(pchie_rec_system *s, const pchie_buf *answer, pchie_err 
     return ok;
 }
 
+static bool seal_birthmark(pchie_rec_system *s, const char *lineage_hash_hex, pchie_err *err) {
+    pchie_bytebuf b;
+    pchie_bytes_init(&b);
+    pchie_bytes_put_u8(&b, PCHIE_REC_EV_BIRTHMARK);
+    put_lp_bytes(&b, lineage_hash_hex, strlen(lineage_hash_hex));
+    const bool ok = seal(s, &b, err);
+    pchie_bytes_free(&b);
+    return ok;
+}
+
 /* ---- the system ---- */
 bool pchie_rec_system_init(pchie_rec_system *s, pchie_rec_interpreter left, pchie_rec_interpreter right,
                            pchie_rec_recombinant recomb, pchie_err *err) {
@@ -390,6 +400,19 @@ bool pchie_rec_system_load_recombinant_pack(pchie_rec_system *s, const char *pac
 }
 
 const pchie_rec_pack_identity *pchie_rec_system_recombinant_pack(const pchie_rec_system *s) { return &s->recomb_pack; }
+
+bool pchie_rec_system_seal_birthmark(pchie_rec_system *sys, const char *lineage_hash_hex) {
+    if (!sys || !lineage_hash_hex) return false;
+    /* The mark is a SHA-256 digest in hex: exactly 64 hex characters. Anything else is
+     * refused before the journal is touched, so a malformed mark leaves no trace. */
+    if (strlen(lineage_hash_hex) != 64) return false;
+    for (int i = 0; i < 64; ++i) {
+        const char c = lineage_hash_hex[i];
+        const bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        if (!hex) return false;
+    }
+    return seal_birthmark(sys, lineage_hash_hex, NULL);
+}
 
 void pchie_rec_system_attach_pillars(pchie_rec_system *s, pchie_pillars *pp) {
     s->pillars = pp;
