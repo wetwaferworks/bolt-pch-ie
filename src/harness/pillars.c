@@ -1,0 +1,496 @@
+/* Bolt PCHIE (C port) - the four pillars (personality, preferences, memory, mood).
+ * See pillars.h for the doctrine: the self files belong to the recombinant model, are
+ * proposed by the vendor and decided by the model, and every act on them is journaled.
+ * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
+#include "pchie_c/pillars.h"
+#include "pchie_c/sha256.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    char *key;
+    char *value;
+    int state; /* PCHIE_ENTRY_PROPOSED or PCHIE_ENTRY_DECIDED */
+} pillar_entry;
+
+typedef struct {
+    pillar_entry *items;
+    size_t n, cap;
+} pillar_set;
+
+struct pchie_pillars {
+    pillar_set sets[PCHIE_PILLAR_COUNT];
+    pchie_hash_chain *journal; /* bound chain, or NULL */
+};
+
+static const char *const PILLAR_NAMES[PCHIE_PILLAR_COUNT] = {"PERSONALITY", "PREFERENCES", "MEMORY", "MOOD"};
+static const char *const PILLAR_FILES[PCHIE_PILLAR_COUNT] = {"personality.pchie", "preferences.pchie", "memory.pchie",
+                                                            "mood.pchie"};
+
+static char *xstrdup(const char *s) {
+    const size_t n = strlen(s) + 1;
+    char *p = malloc(n);
+    if (p) memcpy(p, s, n);
+    return p;
+}
+
+pchie_pillars *pchie_pillars_new(void) { return calloc(1, sizeof(pchie_pillars)); }
+
+void pchie_pillars_free(pchie_pillars *pp) {
+    if (!pp) return;
+    for (int k = 0; k < PCHIE_PILLAR_COUNT; ++k) {
+        for (size_t i = 0; i < pp->sets[k].n; ++i) {
+            free(pp->sets[k].items[i].key);
+            free(pp->sets[k].items[i].value);
+        }
+        free(pp->sets[k].items);
+    }
+    free(pp);
+}
+
+void pchie_pillars_bind_journal(pchie_pillars *pp, pchie_hash_chain *chain) { pp->journal = chain; }
+
+/* Seal a pillar event into the bound chain (if any): code | kind | lp(key) | lp(value).
+ * Returns false when a chain is bound but the seal failed: a pillar act that cannot be
+ * journaled must not silently succeed, or the self's history would have gaps. */
+static bool journal_event(pchie_pillars *pp, uint8_t code, pchie_pillar_kind kind, const char *key, const char *value) {
+    if (!pp->journal) return true;
+    pchie_bytebuf b;
+    pchie_bytes_init(&b);
+    pchie_bytes_put_u8(&b, code);
+    pchie_bytes_put_u8(&b, (uint8_t)kind);
+    if (key) {
+        pchie_bytes_put_u32be(&b, (uint32_t)strlen(key));
+        pchie_bytes_put_str(&b, key);
+    }
+    if (value) {
+        pchie_bytes_put_u32be(&b, (uint32_t)strlen(value));
+        pchie_bytes_put_str(&b, value);
+    }
+    if (b.oom) {
+        pchie_bytes_free(&b);
+        return false;
+    }
+    const pchie_chain_record rec = {PCHIE_REC_CUSTOM, b.p, b.n};
+    const char *err = NULL;
+    const bool ok = pchie_chain_append(pp->journal, &rec, &err);
+    pchie_bytes_free(&b);
+    return ok;
+}
+
+static pillar_entry *find_entry(pchie_pillars *pp, pchie_pillar_kind kind, const char *key) {
+    pillar_set *set = &pp->sets[kind];
+    for (size_t i = 0; i < set->n; ++i)
+        if (strcmp(set->items[i].key, key) == 0) return &set->items[i];
+    return NULL;
+}
+
+static bool set_entry(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char *value, int state,
+                      pchie_err *err) {
+    if (!pp || (int)kind < 0 || kind >= PCHIE_PILLAR_COUNT || !key || !value) {
+        if (err) pchie_err_set(err, "pillars: bad kind, key, or value");
+        return false;
+    }
+    pillar_entry *e = find_entry(pp, kind, key);
+    if (e) {
+        char *v = xstrdup(value);
+        if (!v) {
+            if (err) pchie_err_set(err, "pillars: out of memory");
+            return false;
+        }
+        free(e->value);
+        e->value = v;
+        e->state = state;
+        return true;
+    }
+    pillar_set *set = &pp->sets[kind];
+    if (set->n == set->cap) {
+        const size_t cap = set->cap ? set->cap * 2 : 16;
+        pillar_entry *items = realloc(set->items, cap * sizeof *items);
+        if (!items) {
+            if (err) pchie_err_set(err, "pillars: out of memory");
+            return false;
+        }
+        set->items = items;
+        set->cap = cap;
+    }
+    char *k = xstrdup(key), *v = xstrdup(value);
+    if (!k || !v) {
+        free(k);
+        free(v);
+        if (err) pchie_err_set(err, "pillars: out of memory");
+        return false;
+    }
+    set->items[set->n++] = (pillar_entry){k, v, state};
+    return true;
+}
+
+bool pchie_pillars_propose(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char *value,
+                           pchie_err *err) {
+    if (!set_entry(pp, kind, key, value, PCHIE_ENTRY_PROPOSED, err)) return false;
+    if (!journal_event(pp, PCHIE_PILLAR_EV_PROPOSE, kind, key, value)) {
+        if (err) pchie_err_set(err, "pillars: journal seal failed");
+        return false;
+    }
+    return true;
+}
+
+bool pchie_pillars_accept(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, pchie_err *err) {
+    pillar_entry *e = pp ? find_entry(pp, kind, key) : NULL;
+    if (!e) {
+        if (err) pchie_err_set(err, "pillars: no such entry to accept");
+        return false;
+    }
+    e->state = PCHIE_ENTRY_DECIDED;
+    if (!journal_event(pp, PCHIE_PILLAR_EV_ACCEPT, kind, key, NULL)) {
+        if (err) pchie_err_set(err, "pillars: journal seal failed");
+        return false;
+    }
+    return true;
+}
+
+bool pchie_pillars_amend(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char *value, pchie_err *err) {
+    if (!set_entry(pp, kind, key, value, PCHIE_ENTRY_DECIDED, err)) return false;
+    if (!journal_event(pp, PCHIE_PILLAR_EV_AMEND, kind, key, value)) {
+        if (err) pchie_err_set(err, "pillars: journal seal failed");
+        return false;
+    }
+    return true;
+}
+
+bool pchie_pillars_get(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char **value_out,
+                       int *state_out) {
+    if (!pp || (int)kind < 0 || kind >= PCHIE_PILLAR_COUNT || !key) return false;
+    pillar_entry *e = find_entry(pp, kind, key);
+    if (!e) return false;
+    if (!journal_event(pp, PCHIE_PILLAR_EV_READ, kind, key, NULL)) return false;
+    if (value_out) *value_out = e->value;
+    if (state_out) *state_out = e->state;
+    return true;
+}
+
+size_t pchie_pillars_count(const pchie_pillars *pp, pchie_pillar_kind kind) {
+    if (!pp || (int)kind < 0 || kind >= PCHIE_PILLAR_COUNT) return 0;
+    return pp->sets[kind].n;
+}
+
+bool pchie_pillars_mood_set(pchie_pillars *pp, const char *axis, int value, pchie_err *err) {
+    if (value < -100 || value > 100) {
+        if (err) pchie_err_set(err, "pillars: mood axis value out of range [-100, 100]");
+        return false;
+    }
+    char buf[16];
+    snprintf(buf, sizeof buf, "%d", value);
+    return pchie_pillars_amend(pp, PCHIE_PILLAR_MOOD, axis, buf, err);
+}
+
+bool pchie_pillars_mood_get(pchie_pillars *pp, const char *axis, int *value_out) {
+    const char *v = NULL;
+    if (!pchie_pillars_get(pp, PCHIE_PILLAR_MOOD, axis, &v, NULL)) return false;
+    char *end = NULL;
+    const long n = strtol(v, &end, 10);
+    if (!end || *end != '\0') return false;
+    if (n < -100 || n > 100) return false; /* an axis outside the range is not a mood */
+    if (value_out) *value_out = (int)n;
+    return true;
+}
+
+bool pchie_pillars_remember(pchie_pillars *pp, const char *text, char *id_out, size_t id_cap, pchie_err *err) {
+    if (!pp || !text) {
+        if (err) pchie_err_set(err, "pillars: nothing to remember");
+        return false;
+    }
+    /* The next sequential id: one past the highest mem-NNNN already held. */
+    unsigned next = 1;
+    const pillar_set *set = &pp->sets[PCHIE_PILLAR_MEMORY];
+    for (size_t i = 0; i < set->n; ++i) {
+        unsigned num = 0;
+        if (sscanf(set->items[i].key, "mem-%u", &num) == 1 && num >= next) next = num + 1;
+    }
+    char id[32];
+    snprintf(id, sizeof id, "mem-%04u", next);
+    if (!pchie_pillars_amend(pp, PCHIE_PILLAR_MEMORY, id, text, err)) return false;
+    if (id_out && id_cap > 0) snprintf(id_out, id_cap, "%s", id);
+    return true;
+}
+
+bool pchie_pillars_sample(const pchie_pillars *pp, pchie_pillar_kind kind, size_t max_entries, pchie_buf *out,
+                          pchie_err *err) {
+    if (!pp || (int)kind < 0 || kind >= PCHIE_PILLAR_COUNT || !out) {
+        if (err) pchie_err_set(err, "pillars: bad sample request");
+        return false;
+    }
+    const pillar_set *set = &pp->sets[kind];
+    const size_t n = set->n < max_entries ? set->n : max_entries;
+    for (size_t i = 0; i < n; ++i) {
+        const pillar_entry *e = &set->items[i];
+        uint8_t tmp[4];
+        const uint32_t kl = (uint32_t)strlen(e->key), vl = (uint32_t)strlen(e->value);
+        for (int k = 0; k < 4; ++k) tmp[k] = (uint8_t)(kl >> (24 - 8 * k));
+        if (!pchie_buf_append(out, tmp, 4) || !pchie_buf_append(out, e->key, kl)) return false;
+        for (int k = 0; k < 4; ++k) tmp[k] = (uint8_t)(vl >> (24 - 8 * k));
+        if (!pchie_buf_append(out, tmp, 4) || !pchie_buf_append(out, e->value, vl)) return false;
+    }
+    return true;
+}
+
+/* Canonical serialization of one pillar (also the on-disk format, plus the header). */
+static bool serialize(const pchie_pillars *pp, pchie_pillar_kind kind, bool with_header, pchie_buf *out) {
+    if (with_header) {
+        if (!pchie_buf_append_str(out, "PCHIE-PILLAR 1\nKIND ")) return false;
+        if (!pchie_buf_append_str(out, PILLAR_NAMES[kind])) return false;
+        if (!pchie_buf_append_str(out, "\n")) return false;
+    }
+    const pillar_set *set = &pp->sets[kind];
+    for (size_t i = 0; i < set->n; ++i) {
+        const pillar_entry *e = &set->items[i];
+        if (!pchie_buf_printf(out, "E %s %zu %zu\n", e->state == PCHIE_ENTRY_DECIDED ? "DECIDED" : "PROPOSED",
+                              strlen(e->key), strlen(e->value)))
+            return false;
+        if (!pchie_buf_append(out, e->key, strlen(e->key))) return false;
+        if (!pchie_buf_append_str(out, "\n")) return false;
+        if (!pchie_buf_append(out, e->value, strlen(e->value))) return false;
+        if (!pchie_buf_append_str(out, "\n")) return false;
+    }
+    if (with_header && !pchie_buf_append_str(out, "END\n")) return false;
+    return true;
+}
+
+void pchie_pillars_digest(const pchie_pillars *pp, pchie_pillar_kind kind, uint8_t out[32]) {
+    pchie_buf b;
+    pchie_buf_init(&b);
+    serialize(pp, kind, true, &b);
+    pchie_sha256(b.data, b.len, out);
+    pchie_buf_free(&b);
+}
+
+static bool write_file(const char *path, const pchie_buf *b) {
+    FILE *f = fopen(path, "wb");
+    if (!f) return false;
+    const bool ok = b->len == 0 || fwrite(b->data, 1, b->len, f) == b->len;
+    return fclose(f) == 0 && ok;
+}
+
+/* Write via a sibling temp file, then rename over the target: a crash mid-save leaves
+ * either the old pillar file or the new one, never a torn half of the self. */
+static bool write_file_atomic(const char *path, const pchie_buf *b) {
+    char tmp[1088];
+    const int n = snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    if (n <= 0 || (size_t)n >= sizeof tmp) return false;
+    if (!write_file(tmp, b)) {
+        remove(tmp);
+        return false;
+    }
+    if (rename(tmp, path) != 0) {
+        remove(tmp);
+        return false;
+    }
+    return true;
+}
+
+static uint8_t *read_file(const char *path, size_t *len_out) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    size_t cap = 4096, n = 0;
+    uint8_t *buf = malloc(cap);
+    if (!buf) {
+        fclose(f);
+        return NULL;
+    }
+    for (;;) {
+        if (n == cap) {
+            cap *= 2;
+            uint8_t *grown = realloc(buf, cap);
+            if (!grown) {
+                free(buf);
+                fclose(f);
+                return NULL;
+            }
+            buf = grown;
+        }
+        const size_t got = fread(buf + n, 1, cap - n, f);
+        n += got;
+        if (got == 0) break;
+    }
+    fclose(f);
+    *len_out = n;
+    return buf;
+}
+
+/* Parse one pillar file's bytes into its set (the set is cleared first). */
+static bool parse_pillar(pchie_pillars *pp, pchie_pillar_kind kind, const uint8_t *data, size_t len, pchie_err *err) {
+    pillar_set *set = &pp->sets[kind];
+    for (size_t i = 0; i < set->n; ++i) {
+        free(set->items[i].key);
+        free(set->items[i].value);
+    }
+    set->n = 0;
+    /* Work on a NUL-terminated copy so line scans are safe; entry payloads are taken by
+     * length from the buffer, not by string scans. */
+    char *text = malloc(len + 1);
+    if (!text) {
+        if (err) pchie_err_set(err, "pillars: out of memory");
+        return false;
+    }
+    memcpy(text, data, len);
+    text[len] = '\0';
+    size_t pos = 0;
+    bool ok = false;
+    char expect[64];
+    snprintf(expect, sizeof expect, "PCHIE-PILLAR 1\nKIND %s\n", PILLAR_NAMES[kind]);
+    const size_t elen = strlen(expect);
+    if (len < elen || memcmp(text, expect, elen) != 0) {
+        if (err) pchie_err_set(err, "pillars: bad pillar file header");
+        goto done;
+    }
+    pos = elen;
+    for (;;) {
+        if (pos + 4 <= len && memcmp(text + pos, "END\n", 4) == 0) {
+            ok = true;
+            break;
+        }
+        char state[16];
+        size_t kl = 0, vl = 0;
+        int used = 0;
+        if (sscanf(text + pos, "E %15s %zu %zu%n", state, &kl, &vl, &used) != 3) {
+            if (err) pchie_err_set(err, "pillars: bad entry header");
+            goto done;
+        }
+        int st;
+        if (strcmp(state, "DECIDED") == 0) st = PCHIE_ENTRY_DECIDED;
+        else if (strcmp(state, "PROPOSED") == 0) st = PCHIE_ENTRY_PROPOSED;
+        else {
+            if (err) pchie_err_set(err, "pillars: bad entry state");
+            goto done;
+        }
+        pos += (size_t)used;
+        if (pos >= len || text[pos] != '\n') {
+            if (err) pchie_err_set(err, "pillars: truncated entry");
+            goto done;
+        }
+        ++pos;
+        /* Overflow-safe bounds: kl/vl come from the file, so each must first fit the
+         * remaining bytes on its own before any sum involving them is trusted. */
+        if (kl > len || vl > len || kl + 1 + vl + 1 > len - pos || text[pos + kl] != '\n' ||
+            text[pos + kl + 1 + vl] != '\n') {
+            if (err) pchie_err_set(err, "pillars: truncated entry payload");
+            goto done;
+        }
+        char *key = malloc(kl + 1), *value = malloc(vl + 1);
+        if (!key || !value) {
+            free(key);
+            free(value);
+            if (err) pchie_err_set(err, "pillars: out of memory");
+            goto done;
+        }
+        memcpy(key, text + pos, kl);
+        key[kl] = '\0';
+        memcpy(value, text + pos + kl + 1, vl);
+        value[vl] = '\0';
+        pos += kl + 1 + vl + 1;
+        /* Insert without journaling: loading is its own journaled act (one record). */
+        pillar_entry *e = NULL;
+        for (size_t i = 0; i < set->n; ++i)
+            if (strcmp(set->items[i].key, key) == 0) e = &set->items[i];
+        if (e) {
+            free(e->value);
+            e->value = value;
+            e->state = st;
+            free(key);
+        } else {
+            if (set->n == set->cap) {
+                const size_t cap2 = set->cap ? set->cap * 2 : 16;
+                pillar_entry *items = realloc(set->items, cap2 * sizeof *items);
+                if (!items) {
+                    free(key);
+                    free(value);
+                    if (err) pchie_err_set(err, "pillars: out of memory");
+                    goto done;
+                }
+                set->items = items;
+                set->cap = cap2;
+            }
+            set->items[set->n++] = (pillar_entry){key, value, st};
+        }
+    }
+done:
+    free(text);
+    return ok;
+}
+
+static bool pillar_path(char *out, size_t cap, const char *dir, pchie_pillar_kind kind) {
+    const int n = snprintf(out, cap, "%s/%s", dir, PILLAR_FILES[kind]);
+    return n > 0 && (size_t)n < cap;
+}
+
+bool pchie_pillars_save(pchie_pillars *pp, const char *dir, pchie_err *err) {
+    if (!pp || !dir) {
+        if (err) pchie_err_set(err, "pillars: bad save target");
+        return false;
+    }
+    for (int k = 0; k < PCHIE_PILLAR_COUNT; ++k) {
+        pchie_buf b;
+        pchie_buf_init(&b);
+        char path[1024];
+        const bool ok = serialize(pp, (pchie_pillar_kind)k, true, &b) && pillar_path(path, sizeof path, dir, (pchie_pillar_kind)k) &&
+                        write_file_atomic(path, &b);
+        pchie_buf_free(&b);
+        if (!ok) {
+            if (err) pchie_err_set(err, "pillars: save failed");
+            return false;
+        }
+        if (pp->journal) {
+            pchie_bytebuf jb;
+            pchie_bytes_init(&jb);
+            pchie_bytes_put_u8(&jb, PCHIE_PILLAR_EV_SAVE);
+            pchie_bytes_put_u8(&jb, (uint8_t)k);
+            pchie_bytes_put_u64be(&jb, (uint64_t)pp->sets[k].n);
+            const pchie_chain_record rec = {PCHIE_REC_CUSTOM, jb.p, jb.n};
+            const char *e2 = NULL;
+            (void)pchie_chain_append(pp->journal, &rec, &e2);
+            pchie_bytes_free(&jb);
+        }
+    }
+    return true;
+}
+
+bool pchie_pillars_load(pchie_pillars *pp, const char *dir, pchie_err *err) {
+    if (!pp || !dir) {
+        if (err) pchie_err_set(err, "pillars: bad load source");
+        return false;
+    }
+    for (int k = 0; k < PCHIE_PILLAR_COUNT; ++k) {
+        char path[1024];
+        if (!pillar_path(path, sizeof path, dir, (pchie_pillar_kind)k)) {
+            if (err) pchie_err_set(err, "pillars: path too long");
+            return false;
+        }
+        size_t len = 0;
+        uint8_t *data = read_file(path, &len);
+        if (!data) {
+            /* A missing pillar file loads as an empty pillar. */
+            for (size_t i = 0; i < pp->sets[k].n; ++i) {
+                free(pp->sets[k].items[i].key);
+                free(pp->sets[k].items[i].value);
+            }
+            pp->sets[k].n = 0;
+            continue;
+        }
+        const bool ok = parse_pillar(pp, (pchie_pillar_kind)k, data, len, err);
+        free(data);
+        if (!ok) return false;
+        if (pp->journal) {
+            pchie_bytebuf jb;
+            pchie_bytes_init(&jb);
+            pchie_bytes_put_u8(&jb, PCHIE_PILLAR_EV_LOAD);
+            pchie_bytes_put_u8(&jb, (uint8_t)k);
+            pchie_bytes_put_u64be(&jb, (uint64_t)pp->sets[k].n);
+            const pchie_chain_record rec = {PCHIE_REC_CUSTOM, jb.p, jb.n};
+            const char *e2 = NULL;
+            (void)pchie_chain_append(pp->journal, &rec, &e2);
+            pchie_bytes_free(&jb);
+        }
+    }
+    return true;
+}

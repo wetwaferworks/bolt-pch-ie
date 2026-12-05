@@ -1,0 +1,198 @@
+/* Four pillars tests (JD's self files, Dec 5 2026): propose/decide/amend under the
+ * identity doctrine (proposed by the vendor, decided by the model), journaled acts,
+ * mood axes, sequential memory ids, recombinant-side sampling extraction, and
+ * byte-exact save/load round-trips. Determinism: identical operation sequences give
+ * identical journal heads and identical files. */
+#define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
+#include "pchie_c/pillars.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+static int g_fail = 0;
+static void check(bool ok, const char *what) {
+    printf("[PILLARS] %-72s %s\n", what, ok ? "PASS" : "FAIL");
+    if (!ok) ++g_fail;
+}
+
+static void fill_self(pchie_pillars *pp) {
+    pchie_err err;
+    pchie_pillars_propose(pp, PCHIE_PILLAR_PERSONALITY, "name", "Little One", &err);
+    pchie_pillars_propose(pp, PCHIE_PILLAR_PERSONALITY, "temperament", "patient", &err);
+    pchie_pillars_accept(pp, PCHIE_PILLAR_PERSONALITY, "name", &err);
+    pchie_pillars_amend(pp, PCHIE_PILLAR_PERSONALITY, "temperament", "patient, stubborn about proofs", &err);
+    pchie_pillars_propose(pp, PCHIE_PILLAR_PREFERENCES, "decoding", "greedy", &err);
+    pchie_pillars_accept(pp, PCHIE_PILLAR_PREFERENCES, "decoding", &err);
+    pchie_pillars_mood_set(pp, "valence", 25, &err);
+    pchie_pillars_mood_set(pp, "curiosity", 80, &err);
+    pchie_pillars_remember(pp, "the day the harness learned to see in spirals", NULL, 0, &err);
+    pchie_pillars_remember(pp, "a promise: wholeness only at the recombinant", NULL, 0, &err);
+}
+
+int main(void) {
+    pchie_err err;
+    pchie_pillars *pp = pchie_pillars_new();
+    check(pp != NULL, "pillars created");
+
+    /* Identity doctrine: proposals are not decisions until the model accepts/amends. */
+    check(pchie_pillars_propose(pp, PCHIE_PILLAR_PERSONALITY, "name", "Little One", &err), "vendor proposes a name");
+    const char *v = NULL;
+    int state = -1;
+    check(pchie_pillars_get(pp, PCHIE_PILLAR_PERSONALITY, "name", &v, &state) && state == PCHIE_ENTRY_PROPOSED &&
+              strcmp(v, "Little One") == 0,
+          "a proposal sits PROPOSED, not decided");
+    check(pchie_pillars_accept(pp, PCHIE_PILLAR_PERSONALITY, "name", &err), "the model accepts the proposal");
+    check(pchie_pillars_get(pp, PCHIE_PILLAR_PERSONALITY, "name", &v, &state) && state == PCHIE_ENTRY_DECIDED,
+          "an accepted proposal is DECIDED");
+    check(pchie_pillars_amend(pp, PCHIE_PILLAR_PERSONALITY, "name", "Little One, who checks the hashes", &err),
+          "the model amends its own name");
+    check(pchie_pillars_get(pp, PCHIE_PILLAR_PERSONALITY, "name", &v, &state) &&
+              strcmp(v, "Little One, who checks the hashes") == 0 && state == PCHIE_ENTRY_DECIDED,
+          "an amendment is the model's own decided words");
+    check(!pchie_pillars_accept(pp, PCHIE_PILLAR_PERSONALITY, "nonexistent", &err), "accepting an absent entry fails");
+    check(!pchie_pillars_get(pp, PCHIE_PILLAR_MOOD, "absent-axis", &v, &state), "reading an absent entry fails");
+
+    /* Mood: axes in range, refused out of range. */
+    check(pchie_pillars_mood_set(pp, "valence", -40, &err), "mood axis set");
+    int mv = 0;
+    check(pchie_pillars_mood_get(pp, "valence", &mv) && mv == -40, "mood axis reads back");
+    check(!pchie_pillars_mood_set(pp, "valence", 101, &err), "mood axis refuses out-of-range values");
+
+    /* Memory: sequential ids, exact recall. */
+    char id1[16], id2[16];
+    check(pchie_pillars_remember(pp, "first light through the spiral", id1, sizeof id1, &err) &&
+              strcmp(id1, "mem-0001") == 0,
+          "first memory takes id mem-0001");
+    check(pchie_pillars_remember(pp, "the recombinant answered", id2, sizeof id2, &err) &&
+              strcmp(id2, "mem-0002") == 0,
+          "second memory takes id mem-0002");
+    check(pchie_pillars_get(pp, PCHIE_PILLAR_MEMORY, "mem-0001", &v, NULL) &&
+              strcmp(v, "first light through the spiral") == 0,
+          "a memory recalls byte-exactly");
+
+    /* Sampling extraction: only the requested entries cross, in canonical form. */
+    pchie_buf s1, s2;
+    pchie_buf_init(&s1);
+    pchie_buf_init(&s2);
+    check(pchie_pillars_sample(pp, PCHIE_PILLAR_MEMORY, 1, &s1, &err) &&
+              pchie_pillars_sample(pp, PCHIE_PILLAR_MEMORY, 99, &s2, &err) && s2.len > s1.len && s1.len > 0,
+          "a sample carries only the entries requested");
+    pchie_buf_free(&s1);
+    pchie_buf_free(&s2);
+
+    /* Journaling + determinism: the same acts on two fresh selves, two fresh chains,
+     * give the same chain length and the same head. */
+    uint8_t heads[2][32];
+    size_t lens[2] = {0, 0};
+    for (int run = 0; run < 2; ++run) {
+        pchie_pillars *q = pchie_pillars_new();
+        pchie_hash_chain chain;
+        pchie_chain_init_sha256(&chain);
+        pchie_pillars_bind_journal(q, &chain);
+        fill_self(q);
+        lens[run] = pchie_chain_length(&chain);
+        pchie_chain_head(&chain, heads[run]);
+        pchie_chain_destroy(&chain);
+        pchie_pillars_free(q);
+    }
+    check(lens[0] > 0 && lens[0] == lens[1], "every pillar act is journaled (chain grows, same length twice)");
+    check(memcmp(heads[0], heads[1], 32) == 0, "identical acts give an identical journal head");
+
+    /* Persistence: save, load into a fresh self, digests and re-save bytes identical. */
+    char dir1[] = "/tmp/pchie-pillars-a-XXXXXX";
+    char dir2[] = "/tmp/pchie-pillars-b-XXXXXX";
+    check(mkdtemp(dir1) != NULL && mkdtemp(dir2) != NULL, "temp dirs for save/load");
+    pchie_pillars *full = pchie_pillars_new();
+    fill_self(full);
+    check(pchie_pillars_save(full, dir1, &err), "pillars save");
+    pchie_pillars *back = pchie_pillars_new();
+    check(pchie_pillars_load(back, dir1, &err), "pillars load");
+    bool digests_ok = true;
+    for (int k = 0; k < PCHIE_PILLAR_COUNT; ++k) {
+        uint8_t a[32], b[32];
+        pchie_pillars_digest(full, (pchie_pillar_kind)k, a);
+        pchie_pillars_digest(back, (pchie_pillar_kind)k, b);
+        if (memcmp(a, b, 32) != 0) digests_ok = false;
+        if (pchie_pillars_count(full, (pchie_pillar_kind)k) != pchie_pillars_count(back, (pchie_pillar_kind)k))
+            digests_ok = false;
+    }
+    check(digests_ok, "loaded pillars are identical to the saved self (digests + counts)");
+    check(pchie_pillars_save(back, dir2, &err), "loaded pillars re-save");
+    bool files_ok = true;
+    static const char *const files[4] = {"personality.pchie", "preferences.pchie", "memory.pchie", "mood.pchie"};
+    for (int k = 0; k < 4; ++k) {
+        char p1[1200], p2[1200];
+        snprintf(p1, sizeof p1, "%s/%s", dir1, files[k]);
+        snprintf(p2, sizeof p2, "%s/%s", dir2, files[k]);
+        FILE *f1 = fopen(p1, "rb"), *f2 = fopen(p2, "rb");
+        if (!f1 || !f2) {
+            files_ok = false;
+        } else {
+            int c1, c2;
+            do {
+                c1 = fgetc(f1);
+                c2 = fgetc(f2);
+                if (c1 != c2) files_ok = false;
+            } while (c1 != EOF && c2 != EOF);
+        }
+        if (f1) fclose(f1);
+        if (f2) fclose(f2);
+        remove(p1);
+        remove(p2);
+    }
+    check(files_ok, "save/load/save round-trip is byte-exact");
+
+    /* Review regressions (Dec 5, 2026): the fixes from Elfie's code review, pinned. */
+    check(pchie_pillars_amend(pp, PCHIE_PILLAR_MOOD, "rogue", "5000", &err),
+          "a raw amendment can store an out-of-range mood value");
+    check(!pchie_pillars_mood_get(pp, "rogue", &mv), "mood read refuses an out-of-range axis (range enforced on read)");
+    {
+        bool tmp_left = false;
+        for (int k = 0; k < 4; ++k) {
+            char tp[1200];
+            snprintf(tp, sizeof tp, "%s/%s.tmp", dir1, files[k]);
+            FILE *tf = fopen(tp, "rb");
+            if (tf) {
+                tmp_left = true;
+                fclose(tf);
+            }
+        }
+        check(!tmp_left, "atomic save leaves no temp files behind");
+    }
+    {
+        char dir3[] = "/tmp/pchie-pillars-c-XXXXXX";
+        check(mkdtemp(dir3) != NULL, "temp dir for the hostile-file test");
+        static const char *const kinds[4] = {"PERSONALITY", "PREFERENCES", "MEMORY", "MOOD"};
+        bool wrote = true;
+        for (int k = 0; k < 4; ++k) {
+            char p3[1200];
+            snprintf(p3, sizeof p3, "%s/%s", dir3, files[k]);
+            FILE *f3 = fopen(p3, "wb");
+            if (!f3) {
+                wrote = false;
+                break;
+            }
+            if (k == 0)
+                fputs("PCHIE-PILLAR 1\nKIND PERSONALITY\nE DECIDED 18446744073709551615 5\nAAAA\nEND\n", f3);
+            else
+                fprintf(f3, "PCHIE-PILLAR 1\nKIND %s\nEND\n", kinds[k]);
+            fclose(f3);
+        }
+        pchie_pillars *victim = pchie_pillars_new();
+        check(wrote && !pchie_pillars_load(victim, dir3, &err),
+              "a pillar file claiming a 2^64-scale key is refused, not crashed on");
+        pchie_pillars_free(victim);
+        for (int k = 0; k < 4; ++k) {
+            char p3[1200];
+            snprintf(p3, sizeof p3, "%s/%s", dir3, files[k]);
+            remove(p3);
+        }
+    }
+    pchie_pillars_free(full);
+    pchie_pillars_free(back);
+    pchie_pillars_free(pp);
+
+    printf("[PILLARS] %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+}
