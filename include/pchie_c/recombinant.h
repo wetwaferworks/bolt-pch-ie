@@ -24,6 +24,12 @@
  * the FULL PICTURE CAN ONLY BE RECONSTRUCTED AT THE RECOMBINANT, which is the first and
  * only place the two readings meet.
  *
+ * BOUNDARY OF THE INVARIANT (stated plainly, Dec 5, 2026 review): the port's opacity
+ * enforces an API contract for honest code inside the harness. It is NOT a security
+ * isolation boundary. An interpreter runs in the harness's own address space, and
+ * adversarial code there could reach memory the API never hands it. The invariant binds
+ * adapters that play by the API; it does not sandbox adapters that do not.
+ *
  * Every step of the flow (query received, feed events, consultations, swap events,
  * readings, the answer emitted) is journaled into the harness hash chain
  * (pchie_c/chain.h, SHA-256 v1: h_n = SHA256(h_{n-1} || canonical record bytes)) as
@@ -50,7 +56,14 @@
  * Glimmer as the two hemisphere interpreters. An adapter for a packed-model engine
  * (NTSE .nq2) implements:
  *   - swap: the precision swap: rebind the interpreter to its other packed precision
- *     (e.g. the U4 pack <-> the U8 pack of the same model), keeping the same slot;
+ *     (e.g. the U4 pack <-> the U8 pack of the same model), keeping the same slot.
+ *     DUTY (P5, Dec 5, 2026 review): a swap must also reset the interpreter's context,
+ *     including any KV cache or equivalent conversational state, so no context from one
+ *     consultation leaks into the next, and none crosses between hemispheres if both
+ *     slots are ever backed by one shared engine. interpret always starts from the
+ *     context the swap left behind: a clean one. The harness cannot reach inside an
+ *     adapter to enforce this; the duty is contractual, and tests/test_recombinant.c
+ *     pins the expectation with instrumented stubs over a shared context;
  *   - interpret: run the model over EXACTLY the stream its feed port is bound to (the
  *     canonical serialization of the sample descriptors, or the port's character
  *     stream for text feeds) and report a reading: interpretation text plus the sample
@@ -117,7 +130,9 @@ bool pchie_rec_reading_from_feed(pchie_rec_reading *r, const pchie_rec_feed *fee
 
 /* ---- hemisphere interpreter interface ---- */
 typedef struct pchie_rec_interp_ops {
-    /* The hemisphere swap step. Invoked exactly once per consultation, before interpret. */
+    /* The hemisphere swap step. Invoked exactly once per consultation, before interpret.
+     * Contract duty (P5): the swap resets the interpreter's context, KV cache included,
+     * so interpret starts clean; see the adapter contract in the header comment. */
     bool (*swap)(void *self, pchie_err *err);
     /* Interpret the stream bound to this hemisphere's own feed port, and nothing else. */
     bool (*interpret)(void *self, const pchie_rec_feed *feed, pchie_rec_reading *out, pchie_err *err);

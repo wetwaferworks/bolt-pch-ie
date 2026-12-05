@@ -528,8 +528,124 @@ static void test_reconstruction_signature(void) {
     pchie_iv_stream_free(&right);
 }
 
+/* ---- P5 swap isolation: the contract expectation, pinned ----
+ * The adapter contract (recombinant.h) now carries an explicit duty: swap() resets the
+ * interpreter's context, KV cache included, so no context leaks between hemispheres or
+ * across consultations. The harness cannot reach inside a real adapter to enforce that;
+ * what it can do is state the duty and prove the flow exercises it. These stubs model
+ * the hard case: BOTH hemisphere slots backed by ONE shared engine context cell, so if
+ * a swap ever failed to reset, the left consultation's residue would be sitting in the
+ * cell when the right hemisphere interprets. interpret records the residue it found,
+ * then leaves its own side's residue behind, the way a real KV cache would. */
+typedef struct {
+    char marker[64]; /* the shared engine's live context; empty means clean */
+} ctx_cell;
+
+typedef struct {
+    ctx_cell *cell;
+    char label[16];
+    int swaps, interprets;
+    int found_dirty;     /* interprets that began over someone else's residue */
+    char last_found[64]; /* the residue the most recent interpret found */
+} ctx_interp;
+
+static bool ctx_swap_reset(void *self, pchie_err *err) {
+    ctx_interp *ci = self;
+    (void)err;
+    ++ci->swaps;
+    ci->cell->marker[0] = '\0'; /* the duty: reset the context, KV cache included */
+    return true;
+}
+static bool ctx_swap_leaky(void *self, pchie_err *err) {
+    ctx_interp *ci = self;
+    (void)err;
+    ++ci->swaps;
+    return true; /* control stub: swaps the precision but never resets the context */
+}
+static bool ctx_interpret(void *self, const pchie_rec_feed *feed, pchie_rec_reading *out, pchie_err *err) {
+    ctx_interp *ci = self;
+    (void)err;
+    ++ci->interprets;
+    snprintf(ci->last_found, sizeof ci->last_found, "%s", ci->cell->marker);
+    if (ci->cell->marker[0] != '\0') ++ci->found_dirty;
+    char text[96];
+    snprintf(text, sizeof text, "ctx-reading-%s", ci->label);
+    if (!pchie_rec_reading_from_feed(out, feed, text)) return false;
+    snprintf(ci->cell->marker, sizeof ci->cell->marker, "%s-context", ci->label);
+    return true;
+}
+static const char *ctx_name(const void *self) { return ((const ctx_interp *)self)->label; }
+static void ctx_destroy(void *self) { free(self); /* the shared cell is the test's, not the stub's */ }
+static const pchie_rec_interp_ops ctx_ops_reset = {ctx_swap_reset, ctx_interpret, NULL, ctx_name, ctx_destroy};
+static const pchie_rec_interp_ops ctx_ops_leaky = {ctx_swap_leaky, ctx_interpret, NULL, ctx_name, ctx_destroy};
+
+static void test_swap_isolation(void) {
+    pchie_err err;
+    pchie_iv_params p;
+    pchie_iv_params_defaults(&p, IMG_W, IMG_H);
+    pchie_iv_stream left, right;
+    pchie_iv_stream_init(&left, PCHIE_IV_LEFT);
+    pchie_iv_stream_init(&right, PCHIE_IV_RIGHT);
+    check(pchie_iv_generate(&p, &left, &right, &err), "swap isolation: streams generated");
+
+    /* Contract-honoring adapters over one shared context: no residue may cross. */
+    ctx_cell cell = {{0}};
+    ctx_interp *cl = calloc(1, sizeof *cl), *cr = calloc(1, sizeof *cr);
+    cl->cell = &cell;
+    cr->cell = &cell;
+    snprintf(cl->label, sizeof cl->label, "left");
+    snprintf(cr->label, sizeof cr->label, "right");
+    pchie_rec_interpreter li = {&ctx_ops_reset, cl}, ri = {&ctx_ops_reset, cr};
+    stub_recomb *sr = calloc(1, sizeof *sr);
+    pchie_iv_params_defaults(&sr->geom, IMG_W, IMG_H);
+    pchie_rec_recombinant rec = {&stub_recomb_ops, sr};
+    pchie_rec_system sys;
+    check(pchie_rec_system_init(&sys, li, ri, rec, &err), "swap isolation: system builds over a shared context");
+    check(pchie_rec_system_feed_vision(&sys, &left, &right, &err), "swap isolation: vision fed");
+    pchie_buf a1, a2;
+    pchie_buf_init(&a1);
+    pchie_buf_init(&a2);
+    check(pchie_rec_system_answer(&sys, "first?", &a1, &err), "swap isolation: first query answered");
+    check(cl->interprets == 1 && cr->interprets == 1 && cl->found_dirty == 0 && cr->found_dirty == 0,
+          "swap isolation: each hemisphere interpreted over a clean context (shared cell)");
+    check(strcmp(cell.marker, "right-context") == 0,
+          "swap isolation: residue really is left behind (the right side's), so a missing reset would show");
+    check(pchie_rec_system_answer(&sys, "second?", &a2, &err), "swap isolation: second query answered");
+    check(cl->swaps == 2 && cr->swaps == 2 && cl->found_dirty == 0 && cr->found_dirty == 0,
+          "swap isolation: no stale context survives into the next consultation either");
+    pchie_buf_free(&a1);
+    pchie_buf_free(&a2);
+    pchie_rec_system_destroy(&sys);
+
+    /* Control: the same flow with a swap that does NOT reset provably leaks, which is
+     * what makes the checks above a test rather than a hope. */
+    ctx_cell cell2 = {{0}};
+    ctx_interp *bl = calloc(1, sizeof *bl), *br = calloc(1, sizeof *br);
+    bl->cell = &cell2;
+    br->cell = &cell2;
+    snprintf(bl->label, sizeof bl->label, "left");
+    snprintf(br->label, sizeof br->label, "right");
+    pchie_rec_interpreter bli = {&ctx_ops_leaky, bl}, bri = {&ctx_ops_leaky, br};
+    stub_recomb *sr2 = calloc(1, sizeof *sr2);
+    pchie_iv_params_defaults(&sr2->geom, IMG_W, IMG_H);
+    pchie_rec_recombinant rec2 = {&stub_recomb_ops, sr2};
+    pchie_rec_system sys2;
+    check(pchie_rec_system_init(&sys2, bli, bri, rec2, &err), "swap isolation: control system builds");
+    check(pchie_rec_system_feed_vision(&sys2, &left, &right, &err), "swap isolation: control vision fed");
+    pchie_buf a3;
+    pchie_buf_init(&a3);
+    check(pchie_rec_system_answer(&sys2, "first?", &a3, &err), "swap isolation: control query answered");
+    check(br->found_dirty == 1 && strcmp(br->last_found, "left-context") == 0,
+          "swap isolation: control proves the leak is real when swap skips the reset");
+    pchie_buf_free(&a3);
+    pchie_rec_system_destroy(&sys2);
+    pchie_iv_stream_free(&left);
+    pchie_iv_stream_free(&right);
+}
+
 int main(void) {
     test_query_loop();
+    test_swap_isolation();
     test_determinism();
     test_text_feed();
     test_pillar_sampling();

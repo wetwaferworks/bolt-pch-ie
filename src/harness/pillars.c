@@ -126,14 +126,25 @@ static bool set_entry(pchie_pillars *pp, pchie_pillar_kind kind, const char *key
     return true;
 }
 
+/* Mutation order (P3, Dec 5, 2026 review): the journal seal goes FIRST, the in-memory
+ * mutation SECOND. A pillar act that cannot be sealed must leave the pillar exactly as
+ * it was; sealing first is what guarantees that, because a failed seal returns before
+ * any state moves. The residual divergence runs the other way and is an allocation
+ * corner only: if the seal succeeds and the mutation then fails (out of memory inside
+ * set_entry), the journal holds an act the state does not. That corner is accepted and
+ * stated here rather than hidden. The fault-injection test in tests/test_pillars.c pins
+ * the seal-failure direction against a chain whose appends refuse. */
 bool pchie_pillars_propose(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char *value,
                            pchie_err *err) {
-    if (!set_entry(pp, kind, key, value, PCHIE_ENTRY_PROPOSED, err)) return false;
+    if (!pp || (int)kind < 0 || kind >= PCHIE_PILLAR_COUNT || !key || !value) {
+        if (err) pchie_err_set(err, "pillars: bad kind, key, or value");
+        return false;
+    }
     if (!journal_event(pp, PCHIE_PILLAR_EV_PROPOSE, kind, key, value)) {
         if (err) pchie_err_set(err, "pillars: journal seal failed");
         return false;
     }
-    return true;
+    return set_entry(pp, kind, key, value, PCHIE_ENTRY_PROPOSED, err);
 }
 
 bool pchie_pillars_accept(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, pchie_err *err) {
@@ -142,21 +153,24 @@ bool pchie_pillars_accept(pchie_pillars *pp, pchie_pillar_kind kind, const char 
         if (err) pchie_err_set(err, "pillars: no such entry to accept");
         return false;
     }
-    e->state = PCHIE_ENTRY_DECIDED;
     if (!journal_event(pp, PCHIE_PILLAR_EV_ACCEPT, kind, key, NULL)) {
         if (err) pchie_err_set(err, "pillars: journal seal failed");
         return false;
     }
+    e->state = PCHIE_ENTRY_DECIDED;
     return true;
 }
 
 bool pchie_pillars_amend(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char *value, pchie_err *err) {
-    if (!set_entry(pp, kind, key, value, PCHIE_ENTRY_DECIDED, err)) return false;
+    if (!pp || (int)kind < 0 || kind >= PCHIE_PILLAR_COUNT || !key || !value) {
+        if (err) pchie_err_set(err, "pillars: bad kind, key, or value");
+        return false;
+    }
     if (!journal_event(pp, PCHIE_PILLAR_EV_AMEND, kind, key, value)) {
         if (err) pchie_err_set(err, "pillars: journal seal failed");
         return false;
     }
-    return true;
+    return set_entry(pp, kind, key, value, PCHIE_ENTRY_DECIDED, err);
 }
 
 bool pchie_pillars_get(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char **value_out,

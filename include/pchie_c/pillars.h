@@ -13,6 +13,14 @@
  * (pchie_rec_system_sample_pillar in pchie_c/recombinant.h), and a hemisphere never
  * touches these files itself.
  *
+ * LAYERING (P6, Dec 5, 2026 review): the pillars are STATE, not authority. The harness
+ * constraints (hash chain integrity, decision gating, the access law above) sit outside
+ * and above the pillar state: every pillar act is journaled because the chain demands
+ * it, not because a pillar asks. Pillar contents are state the recombinant reads; no
+ * pillar value, no personality line, preference, memory, or mood, can override a harness
+ * constraint, loosen a gate, or excuse an unjournaled act. A pillar can describe who the
+ * model is; it cannot rewrite the rules the model runs under.
+ *
  * Identity doctrine (JD, Nov 29, 2026): identity and preferences are PROPOSED by the
  * vendor/harness but DECIDED by the model inside. Every entry therefore carries a state:
  * PROPOSED (offered from outside) or DECIDED (the model's own). The model accepts a

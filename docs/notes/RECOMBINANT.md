@@ -79,6 +79,13 @@ feeding invariant is enforced by the shape of the API:
 - Vision ports borrow their streams: the caller keeps a bound stream
   alive and unmodified for the life of the port. Text feeds copy.
 
+Boundary of the invariant, stated plainly: the port's opacity enforces
+an API contract for honest code inside the harness. It is not a
+security isolation boundary. An interpreter runs in the harness's own
+address space, and adversarial code there could reach memory the API
+never hands it. The invariant binds adapters that play by the API; it
+does not sandbox adapters that do not.
+
 The query loop:
 
 1. The recombinant receives the query.
@@ -127,6 +134,16 @@ into the recombinant slot and recorded generation `516f44017e246c94`,
 3 tensors, U4. Breeding and training are outside this repository's
 scope; the verified feed and the seating are what landed here.
 
+Capability, as opposed to identity: loading and seating a blended pack
+proves the child's identity and integrity, not its function. A seated
+child has not yet been shown to think. The functional rung is defined
+and waiting: first token agreement of the child against both parents
+on the fixed prompt battery used to validate the Glimmer packs, plus a
+short greedy generation check, run with the Glimmer forward engine on
+the NanoTensor side. It has not been run for a full child: the bench
+partial breed carries only 3 tensors, and the full breed is a
+workstation scale run.
+
 ## The four pillars
 
 `include/pchie_c/pillars.h`, `src/harness/pillars.c`
@@ -147,6 +164,17 @@ published here with the code).
 - Every act (propose, accept, amend, sample, and the rest) is journaled
   into the hash chain, event codes 0x70 to 0x75. A mutation whose
   journal seal fails now fails with it, rather than succeeding silently.
+  Mutations seal first and change state second, so a failed seal leaves
+  the pillar exactly as it was; the fault injection test described
+  below pins that.
+
+Layering: the pillars are state, not authority. The harness constraints
+(chain integrity, decision gating, the access law) sit outside and
+above pillar state: every pillar act is journaled because the chain
+demands it, not because a pillar asks. No pillar value, no personality
+line, preference, memory, or mood, can override a harness constraint,
+loosen a gate, or excuse an unjournaled act. A pillar can describe who
+the model is; it cannot rewrite the rules the model runs under.
 
 Access law: only the recombinant reads the pillars. A hemisphere
 receives a pillar value only as a recombinant issued sample, through
@@ -163,7 +191,9 @@ issues were fixed before publication:
    key/value lengths. Lengths are now validated against the remaining
    input first. Proven with an adversarial file claiming a 2^64-1 byte
    key: refused cleanly.
-2. Pillar mutations swallowed journal seal failures. They now fail.
+2. Pillar mutations swallowed journal seal failures. They now fail,
+   and (after the review round below) they seal before they mutate, so
+   a failed seal provably leaves the state unchanged.
 3. Pillar saves were not atomic. They are now (temporary file + rename).
 4. `mood_get` trusted stored values. It now range checks on read.
 5. `pchie_rec_reading_from_feed` could be handed a port with no vision
@@ -173,9 +203,13 @@ issues were fixed before publication:
 7. The nq2 reader trusted directory byte ranges. Ranges are now
    validated at open, wrap safe.
 
-Fix 2 is structural rather than regression tested: pinning it would need
-fault injection into the chain append itself. It is verified by reading.
-The other six carry regression tests, listed below.
+At publication, fix 2 was structural rather than regression tested:
+pinning it seemed to need fault injection into the chain append itself,
+so it stood verified by reading. The review round that followed closed
+that gap without touching the chain: the pillars suite now binds a
+detached ratchet chain (a genuine chain state whose appends refuse) as
+the journal and proves the point end to end. All seven fixes now carry
+regression tests, listed below.
 
 ## Testing methodology
 
@@ -186,15 +220,21 @@ Suites (check counts at publication):
   dimension caps, and the foveation signature measured rather than
   asserted.
 - `test_interleave_text`: byte parity split and byte exact round trips.
-- `test_recombinant`: 57 checks. Port binding, crossed feed refusal,
-  the query loop, the journal contents, and the missing stream refusal.
+- `test_recombinant`: 68 checks. Port binding, crossed feed refusal,
+  the query loop, the journal contents, the missing stream refusal,
+  and swap isolation: two interpreter slots over one shared context
+  cell, where a resetting swap provably keeps every consultation clean
+  and a non resetting control swap provably leaks.
 - `test_nq2_stream`: 9 checks, run against the real 14 GB Glimmer U4
   pack, not a fixture: identity, hashes, generation chain, byte counts.
 - `test_feed_pack`: 18 checks. The breed entry point, including a
   fixture whose directory points into the header: refused at open even
   though the fixture is otherwise self consistent.
-- `test_pillars`: 28 checks. Propose/decide flow, mood range on read,
-  atomic save hygiene, and the hostile length file.
+- `test_pillars`: 40 checks. Propose/decide flow, mood range on read,
+  atomic save hygiene, the hostile length file, and fault injection:
+  with a detached ratchet chain bound as the journal, every mutation
+  path (propose, accept, amend, mood, remember) fails, and all four
+  pillars stay byte identical to before the calls.
 
 Principles the suites follow:
 
@@ -223,6 +263,60 @@ a regression, and is recorded here rather than smoothed over.
 - Hemisphere training of the recombinant, and weight breeding, are
   NanoTensor and workstation scale work. This repository carries the
   harness, the feeds, the verified seating, and the pillars.
+
+## Review targets (December 5, 2026)
+
+An external review of this landing raised six targets. They were
+framed, correctly, as review targets rather than confirmed defects.
+Each is listed with its disposition after the follow up work.
+
+1. **Feed ports: API contract, not a security boundary.** The opaque
+   ports enforce the feeding invariant for honest code; they cannot
+   isolate adversarial code sharing the address space. Disposition:
+   the limit is now stated explicitly in `recombinant.h` and in the
+   feeding system section above. Nothing in the code changed, because
+   nothing in the code claimed otherwise; the claim is now on paper
+   where a reader will meet it.
+2. **P3: fault injection for failed journal writes.** A failed seal
+   returning an error is not proof that the in memory state stayed
+   put, and the mutation paths did in fact mutate first and seal
+   second. Disposition: `pillars.c` now seals first and mutates
+   second on the propose, accept, and amend paths (mood and remember
+   ride through amend), and `test_pillars` injects the fault through a
+   detached ratchet chain bound as the journal. Failed mutations leave
+   all four pillars byte identical (digests and counts), and the same
+   mutations succeed against a healthy chain. Closed. One residual is
+   stated in the code: if a seal succeeds and the mutation then fails
+   on allocation, the journal holds an act the state does not; that
+   corner is out of memory only, and it is documented rather than
+   hidden.
+3. **P4: capability testing for blended children.** Loading and
+   seating a blended pack proves identity and integrity, not
+   function. Disposition: documentation only. The functional rung is
+   defined in the weight feed section above (first token agreement
+   against both parents on the fixed prompt battery, plus a short
+   greedy generation check, on the Glimmer forward engine). Still
+   open: it needs a full child and the engine side, and the bench
+   partial breed cannot carry it.
+4. **P5: swap isolation.** Swapping hemispheres must not leak context
+   or KV cache state between them. Disposition: the reset duty is now
+   an explicit clause of the adapter contract in `recombinant.h`, and
+   `test_recombinant` pins the expectation with instrumented stubs:
+   two slots over one shared context cell stay clean across
+   consultations when swap resets, and a control stub whose swap does
+   not reset provably leaks the left residue into the right
+   consultation. The harness cannot reach inside a real adapter; the
+   duty is contractual, and the test proves the flow exercises it.
+5. **P6: pillar subordination.** Persistent personality and mood must
+   remain subordinate to constraints they cannot rewrite.
+   Disposition: the layering is now stated in `pillars.h` and in the
+   pillars section above: harness constraints sit outside and above
+   pillar state, and no pillar value can override them.
+6. **The journal item.** A pillar act that cannot be sealed must not
+   silently succeed (hardening fix 2). Disposition: the behavior was
+   implemented in the hardening review; it is now regression pinned by
+   the P3 fault injection test, which is the same test wearing the
+   behavior's name. Closed.
 
 ## Credits
 

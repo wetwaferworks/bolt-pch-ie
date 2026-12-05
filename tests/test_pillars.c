@@ -189,6 +189,75 @@ int main(void) {
             remove(p3);
         }
     }
+    /* P3 fault injection (Dec 5, 2026 review): when the journal seal fails, a pillar
+     * mutation must fail AND leave the pillar state byte-identical to before the call.
+     * The fault is injected with a real chain state, not a mock: a ratchet chain whose
+     * head was restored is detached, and pchie_chain_append refuses every append until
+     * it is re-rooted (see chain.c). Binding that chain as the journal makes every
+     * seal fail through the genuine append path. */
+    {
+        pchie_pillars *fi = pchie_pillars_new();
+        fill_self(fi);
+        /* One entry left PROPOSED, so the failed accept below has a state to preserve. */
+        pchie_pillars_propose(fi, PCHIE_PILLAR_PREFERENCES, "pending", "still the vendor's words", &err);
+        uint8_t before[PCHIE_PILLAR_COUNT][32];
+        size_t counts_before[PCHIE_PILLAR_COUNT];
+        for (int k = 0; k < PCHIE_PILLAR_COUNT; ++k) {
+            pchie_pillars_digest(fi, (pchie_pillar_kind)k, before[k]);
+            counts_before[k] = pchie_pillars_count(fi, (pchie_pillar_kind)k);
+        }
+        pchie_ratchet_genesis g;
+        pchie_ratchet_genesis_init(&g);
+        uint8_t wh[32];
+        pchie_sha256((const uint8_t *)"pillars-fault-injection", 23, wh);
+        memcpy(g.weights_sha256, wh, 32);
+        g.weights_len = 32;
+        g.run_id = "pillars-fault-injection";
+        g.harness_version = "bolt-pchie test harness";
+        pchie_hash_chain dead;
+        const char *cerr = NULL;
+        check(pchie_chain_init_ratchet(&dead, &g, &cerr), "fault injection: ratchet chain for the dead journal builds");
+        uint8_t fake_head[32];
+        memset(fake_head, 0xA5, sizeof fake_head);
+        pchie_chain_restore_head(&dead, fake_head, 32, 7); /* detaches the chain */
+        const pchie_chain_record probe = {PCHIE_REC_CUSTOM, (const uint8_t *)"x", 1};
+        check(!pchie_chain_append(&dead, &probe, &cerr),
+              "fault injection: appends to the detached chain genuinely refuse");
+        pchie_pillars_bind_journal(fi, &dead);
+        check(!pchie_pillars_propose(fi, PCHIE_PILLAR_PERSONALITY, "intruder", "must not land", &err),
+              "fault injection: propose fails when the seal fails");
+        check(!pchie_pillars_propose(fi, PCHIE_PILLAR_PERSONALITY, "name", "overwritten", &err),
+              "fault injection: propose over an existing entry fails when the seal fails");
+        check(!pchie_pillars_accept(fi, PCHIE_PILLAR_PREFERENCES, "pending", &err),
+              "fault injection: accept fails when the seal fails");
+        check(!pchie_pillars_amend(fi, PCHIE_PILLAR_PERSONALITY, "temperament", "changed in the dark", &err),
+              "fault injection: amend of an existing entry fails when the seal fails");
+        check(!pchie_pillars_amend(fi, PCHIE_PILLAR_MEMORY, "mem-9999", "a false memory", &err),
+              "fault injection: amend creating an entry fails when the seal fails");
+        check(!pchie_pillars_mood_set(fi, "valence", -99, &err),
+              "fault injection: mood set fails when the seal fails");
+        check(!pchie_pillars_remember(fi, "this never happened", NULL, 0, &err),
+              "fault injection: remember fails when the seal fails");
+        bool identical = pchie_chain_length(&dead) == 7;
+        for (int k = 0; k < PCHIE_PILLAR_COUNT; ++k) {
+            uint8_t now[32];
+            pchie_pillars_digest(fi, (pchie_pillar_kind)k, now);
+            if (memcmp(now, before[k], 32) != 0) identical = false;
+            if (pchie_pillars_count(fi, (pchie_pillar_kind)k) != counts_before[k]) identical = false;
+        }
+        check(identical, "fault injection: failed seals leave every pillar byte-identical (digests + counts)");
+        pchie_chain_destroy(&dead);
+        /* The same acts succeed against a healthy journal: the refusals above were the
+         * seal's doing, not damage to the store. */
+        pchie_hash_chain healthy;
+        pchie_chain_init_sha256(&healthy);
+        pchie_pillars_bind_journal(fi, &healthy);
+        check(pchie_pillars_amend(fi, PCHIE_PILLAR_PERSONALITY, "temperament", "patient, stubborn about proofs", &err) &&
+                  pchie_chain_length(&healthy) == 1,
+              "fault injection: with a healthy journal the same mutation lands and seals");
+        pchie_chain_destroy(&healthy);
+        pchie_pillars_free(fi);
+    }
     pchie_pillars_free(full);
     pchie_pillars_free(back);
     pchie_pillars_free(pp);
