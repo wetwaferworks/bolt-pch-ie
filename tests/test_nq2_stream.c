@@ -38,7 +38,6 @@ int main(int argc, char **argv) {
     const char *env = getenv("PCHIE_NQ2_TEST_PACK");
     if (env) candidates[ncand++] = env;
     candidates[ncand++] = "../../nanotensor/glimmer-packs/glimmer30b-u4.nq2";
-    candidates[ncand++] = "/home/hatch/workspace/nanotensor/glimmer-packs/glimmer30b-u4.nq2";
 
     pchie_nq2_pack *pack = NULL;
     pchie_err err;

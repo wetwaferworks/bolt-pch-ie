@@ -41,6 +41,19 @@ checkout of that commit (default `src-orig`).
 | `pchie_neml`, `pchie_anchor`, `pchie_tesla_watcher`, `pchie_research_tool`, `pchie_plug_server`, `pchie_ternary_measure` | same names | ported side tools |
 | `make_synthetic`, `make_g4_fixture` | (new) | write deterministic test fixtures |
 
+## The recombinant system (December 2026)
+
+Two hemisphere models, each fed only its own stream, and a third
+recombinant model that alone holds the whole picture and acts as the
+self. Landed pieces: interleaved foveated vision and a text sampler
+that split a scene or a text into the two streams; the recombinant
+feeding system with its API enforced feeding invariant; a verified
+pure C reader that streams NanoTensor `.nq2` packs (U4/U6/U8) into
+the recombinant slot; and the four pillars (personality, preferences,
+memory, mood) at the recombinant level, which only the recombinant
+may read. Full documentation, testing methodology, and current
+limits: [docs/notes/RECOMBINANT.md](docs/notes/RECOMBINANT.md).
+
 ## Layout
 
     include/pchie_c/   C headers (hemispheres, runtime, NEML, anchoring, ...)
@@ -55,7 +68,8 @@ checkout of that commit (default `src-orig`).
     parity/            C++ parity helpers (not built; need the 7227c05 tree)
     win/               Windows resources (UTF-8 manifest) for `make windows`
     docs/notes/        port notes: [report](docs/notes/REPORT.md), [port map](docs/notes/PORT_MAP.md),
-                       [locks and backends](docs/notes/locks-and-backends.md), [ledger](docs/notes/LEDGER.md)
+                       [locks and backends](docs/notes/locks-and-backends.md), [ledger](docs/notes/LEDGER.md),
+                       [the recombinant system](docs/notes/RECOMBINANT.md)
 
 ## Credits
 
