@@ -1,7 +1,7 @@
 /* Bolt PCHIE (C port) - the NanoTensor (.nq2) model feed: streaming weight delivery into
  * the harness (JD's scope extension, Dec 5, 2026).
  *
- * The recombinant model is constantly fed via NanoTensor; this module is the reader that
+ * The metacognate model is constantly fed via NanoTensor; this module is the reader that
  * does the feeding. It opens a real NTSE .nq2 pack (the uniform container, format
  * version 3: magic "NQ2\0", block 128, uniform flag 8, U4/U6/U8), parses its tensor
  * directory from the container header, and streams every tensor's codes then scales, in
@@ -15,7 +15,7 @@
  *
  * Deterministic: the same pack streams the same bytes and the same hashes on every run.
  * Pure C, no clocks, no randomness. The harness-side entry point that journals the feed
- * is pchie_rec_system_feed_pack (pchie_c/recombinant.h).
+ * is pchie_metacognate_system_feed_pack (pchie_c/metacognate.h).
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_NQ2_STREAM_H
 #define PCHIE_C_NQ2_STREAM_H

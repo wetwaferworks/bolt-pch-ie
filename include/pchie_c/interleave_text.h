@@ -6,9 +6,9 @@
  * characters at positions 1, 3, 5, ... (1-based), the RIGHT hemisphere receives positions
  * 2, 4, 6, .... Neither hemisphere ever sees the full text; neither stream alone is the
  * text. The full text exists only where the two streams are recombined, at the
- * RECOMBINANT model (see pchie_c/recombinant.h). Vision and text are two modalities of
+ * METACOGNATE model (see pchie_c/metacognate.h). Vision and text are two modalities of
  * ONE interleaved-feed mechanism under the same invariants: independent hemisphere
- * feeds, reconstruction only at the recombinant.
+ * feeds, reconstruction only at the metacognate.
  *
  * Bytes, not glyphs: the split is over raw bytes, so any encoding (ASCII, UTF-8, binary)
  * round-trips byte-exactly. Deterministic: identical input gives identical streams.
@@ -40,7 +40,7 @@ void pchie_it_stream_free(pchie_it_stream *s);
  * False (and *err set, when err is not NULL) only on OOM. */
 bool pchie_it_split(const uint8_t *text, size_t len, pchie_it_stream *left, pchie_it_stream *right, pchie_err *err);
 
-/* Recombine the two streams into the original text: the recombinant's operation, and
+/* Recombine the two streams into the original text: the metacognate's operation, and
  * the only place the full text is reassembled. Requires left->len == right->len or
  * left->len == right->len + 1 (the interleave's only two shapes). out must have room
  * for left->len + right->len bytes; *out_len receives the total. */

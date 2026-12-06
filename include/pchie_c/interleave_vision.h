@@ -33,12 +33,12 @@
  * hotspots; JD's design does not); (2) the two streams are not a compression format but
  * INDEPENDENT HEMISPHERE FEEDS inside a deterministic, hash-chained harness (PCHIE): the
  * left hemisphere is fed only the left stream, the right only the right; (3) the full
- * picture is reconstructible ONLY at the recombinant model that receives both
- * hemispheres' interpretations (see pchie_c/recombinant.h).
+ * picture is reconstructible ONLY at the metacognate model that receives both
+ * hemispheres' interpretations (see pchie_c/metacognate.h).
  *
  * Hard invariant (JD, Dec 5, 2026): the streams are independently feedable and neither one
  * reconstructs the picture. The full field exists only where the two streams are combined
- * (see pchie_c/recombinant.h, where each hemisphere is fed exactly one stream).
+ * (see pchie_c/metacognate.h, where each hemisphere is fed exactly one stream).
  *
  * Deterministic: identical params give byte-identical streams. No clocks, no randomness,
  * integer math only. MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works.
@@ -104,7 +104,7 @@ int pchie_iv_group_for_band(const pchie_iv_params *p, int band);
 int pchie_iv_band_of(const pchie_iv_params *p, int x, int y);
 /* A sample's footprint: the half-open rectangle [x0, x1) x [y0, y1) the group covers.
  * Depends only on the image size and the sample itself, so any holder of a sample (the
- * generator, a test, the recombinant) reconstructs the same footprint. */
+ * generator, a test, the metacognate) reconstructs the same footprint. */
 void pchie_iv_group_extent(const pchie_iv_params *p, const pchie_iv_sample *s, int *x0, int *y0, int *x1, int *y1);
 
 /* SHA-256 over the stream's canonical bytes (side, then per sample x/y/group/band as

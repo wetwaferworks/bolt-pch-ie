@@ -1,0 +1,77 @@
+digraph PCHIE {
+  graph [rankdir=TB, splines=polyline, nodesep=0.55, ranksep=0.75,
+         bgcolor="white", fontname="Helvetica",
+         label="PCHIE — Metacognate Architecture (as built, Dec 6 2026)\nPure C · hash-chained journal · independent-feed invariant · the self lives at the metacognate",
+         labelloc=t, fontsize=26];
+  node [shape=record, fontname="Helvetica", fontsize=13, style=filled, fillcolor="#f4f6fb", color="#33415c"];
+  edge [fontname="Helvetica", fontsize=11, color="#33415c"];
+
+  /* ---------- external world ---------- */
+  packs [shape=cylinder, fillcolor="#e8f5e9", color="#2e7d32",
+         label="NTSE .nq2 packs on disk\lGlimmer U4 / U6 / U8 (on the bench)\lNemotron packs (workstation; Omni converting later)\l"];
+  pillarfiles [shape=cylinder, fillcolor="#fff8e1", color="#8d6e00",
+         label=".pchie self files\lpersonality · preferences · memory · mood\l"];
+  emotionfile [shape=cylinder, fillcolor="#fce4ec", color="#ad1457",
+         label="emotion.pchie — the TOP-LEVEL emotion file\l34 categories (Cowen et al.), each a U8 intensity 0..255\lvalues ORIGINATE from the hemisphere-level models\lthe metacognate records them (seal-first, provenance ev 16)\land interprets them into MOOD\l"];
+  { rank=min; packs; pillarfiles; emotionfile; }
+  adapters [shape=box, fillcolor="#eeeeee", color="#616161",
+         label="Engine adapters (future)\lNTSE engine per model family\lToday: deterministic test stubs\l"];
+
+  /* ---------- inputs ---------- */
+  subgraph cluster_inputs {
+    label="INPUT LAYER — everything is split before it enters"; style=filled; color="#90a4ae"; fillcolor="#eceff1"; fontsize=15;
+    vision [label="{interleave_vision | dual-spiral foveated sampler\ncenter-out, serpentine variant | build(left stream, right stream)\ndigest(stream)}"];
+    text   [label="{interleave_text | character splitter\nalternating positions per side | split(text) → it_stream[LEFT], it_stream[RIGHT]\nrebuild only at the metacognate}"];
+    nq2    [label="{nq2_stream | NTSE .nq2 pack reader + verifier\nheader, directory, generation chain | stream_pack_verified(path)\nrefuses corrupt or out-of-range packs}"];
+  }
+
+  /* ---------- hemisphere level ---------- */
+  subgraph cluster_hemi {
+    label="HEMISPHERE LEVEL — each side sees ONLY its own stream (hard invariant, enforced by API shape)"; style=filled; color="#7e57c2"; fillcolor="#ede7f6"; fontsize=15;
+    portL -> portR [style=invis];
+    interpL -> interpR [style=invis];
+    portL [label="{pchie_rec_feed : LEFT port (opaque) | bound to LEFT vision stream\lbound to LEFT text stream\l | stream() returns its one stream, never the other}"];
+    portR [label="{pchie_rec_feed : RIGHT port (opaque) | bound to RIGHT vision stream\lbound to RIGHT text stream\l | stream() returns its one stream, never the other}"];
+    interpL [label="{pchie_rec_interpreter : LEFT hemisphere | ops table (callback interface) | swap()  — precision rebind + P5 context/KV reset duty\linterpret(feed) →  reading\linterpret_sample(pillar sample bytes) →  reading\lload_pack(path) — directed rebind, P5 duty (optional)\lname() / destroy()}"];
+    interpR [label="{pchie_rec_interpreter : RIGHT hemisphere | ops table (callback interface) | swap()  — precision rebind + P5 context/KV reset duty\linterpret(feed) →  reading\linterpret_sample(pillar sample bytes) →  reading\lload_pack(path) — directed rebind, P5 duty (optional)\lname() / destroy()}"];
+  }
+
+  /* ---------- recombinant level ---------- */
+  subgraph cluster_recomb {
+    label="METACOGNATE LEVEL — the self; the ONLY place the two readings ever meet"; style=filled; color="#1565c0"; fillcolor="#e3f2fd"; fontsize=15;
+    system [label="{pchie_metacognate_system — the harness core | interp[2] · metacognate · feed[2] ports\ljournal (hash chain) · consultations[2] · swaps[2]\lpillars* · state_table* · metacognate_pack identity\lhemi_pack[2] verified pack identities | init / destroy\lfeed_vision · feed_text · feed_tensor · feed_pack\lconsult: swap, then interpret, per side\lanswer(query): consult L, consult R, compose\lswitch_hemisphere_pack · replace_interpreter\lsample_pillar · update_emotion · state_propose · rebuild_text\lcontribute_emotion · hemisphere_emotion\lverify_emotion_mood · intervene}"];
+    recomb [label="{pchie_metacognate — the MAIN model (the metacognate seat) | formed from the two hemispheres;\nthey first train it, then all three work in harmony | compose(query, reading L, reading R) →  answer\lname() / destroy()}"];
+    pillars [label="{pchie_pillars — the pillars of the self at this level | PERSONALITY · PREFERENCES · MEMORY · MOOD\lentries: PROPOSED (vendor) vs DECIDED (model)\lmood axes in [-100, 100]\lMOOD is the metacognate's interpretation of what wells up | readable ONLY at this level\lhemispheres receive metacognate-issued samples only\lEMOTION lives top-level (see emotion.pchie), by exception\nevery act sealed in the journal (seal-first)}"];
+    statetab [label="{pchie_state_table — exact state (Gibson pattern, Dec 6) | compiled transition table: states x symbols →  state\lSENTINEL cells fail closed: refuse, no journal, no move\lcoverage report states what the table cannot answer | hemispheres only PROPOSE a symbol\lthe metacognate executes and seals the transition\lcurrent state is the single source of truth}"];
+    journal [label="{pchie_hash_chain — the journal | SHA-256 v1:  h_n = SHA256(h_(n-1) + record bytes)\lPCHIE_REC_CUSTOM records, META events 1..17:\l1 query · 2 feed vision · 3 feed tensor · 4 consult\l5 swap · 6 reading · 7 answer · 8 feed text\l9 pillar sample · 10 birthmark · 11 feed hemisphere\l12 load pack · 13 replace · 14 state table\l15 state transition · 16 emotion contribution\l17 intervention | append(record) · verify() →  first bad index\lSame inputs →  same head, same answer, bit for bit}"];
+  }
+
+  /* ---------- flows ---------- */
+  packs -> nq2 [label="stream + verify"];
+  nq2 -> system [label="feed_pack / load_*_pack\nidentity: generation, digest,\ntensors, bits (ev 3 / 11)"];
+  vision -> portL [label="LEFT stream only (ev 2)"];
+  vision -> portR [label="RIGHT stream only (ev 2)"];
+  text -> portL [label="odd positions (ev 8)"];
+  text -> portR [label="even positions (ev 8)"];
+  portL -> interpL [label="its one stream"];
+  portR -> interpR [label="its one stream"];
+  system -> interpL [label="consult: swap (ev 5), interpret (ev 4)\nreading returns (ev 6)", dir=both];
+  system -> interpR [label="consult: swap (ev 5), interpret (ev 4)\nreading returns (ev 6)", dir=both];
+  system -> recomb [label="compose(query, reading L, reading R)\nanswer (ev 7)", dir=both];
+  system -> pillars [label="attach + bind journal\nsample issued by metacognate (ev 9)", dir=both];
+  pillars -> pillarfiles [label="atomic save / load", dir=both];
+  interpL:s -> emotionfile:w [label="contributes its emotion vector (ev 16)"];
+  interpR:e -> emotionfile:e [label="contributes its emotion vector (ev 16)"];
+  emotionfile:w -> interpL:s [label="read-only view of the integrated vector", style=dashed];
+  emotionfile:e -> interpR:e [label="read-only view of the integrated vector", style=dashed];
+  system -> emotionfile [label="records contributions (seal-first)\nverifies: integrity + the emotion/mood pair", dir=both];
+  pillars -> emotionfile [label="the fifth pillar, held top-level by exception", style=dotted];
+  system -> interpL [label="directed intervention (ev 17)\nto ONE chosen hemisphere: intent only,\nchanges no emotion value", style=dashed, color="#ad1457"];
+  system -> statetab [label="attach; propose symbol (ev 15)\nexecute or fail closed", dir=both];
+  system -> journal [label="seals EVERY step, seal-first", color="#b71c1c", penwidth=2];
+  pillars -> journal [label="pillar acts sealed", style=dashed];
+  statetab -> journal [label="attach (ev 14), transitions (ev 15)", style=dashed];
+  interpL -> adapters [label="implemented by", style=dotted];
+  interpR -> adapters [label="implemented by", style=dotted];
+  recomb -> adapters [label="implemented by", style=dotted];
+}

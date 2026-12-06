@@ -1,6 +1,7 @@
-/* Bolt PCHIE (C port) - the four pillars (personality, preferences, memory, mood).
- * See pillars.h for the doctrine: the self files belong to the recombinant model, are
- * proposed by the vendor and decided by the model, and every act on them is journaled.
+/* Bolt PCHIE (C port) - the five pillars (personality, preferences, memory, mood,
+ * emotion). See pillars.h for the doctrine: the self files belong to the metacognate
+ * model, are proposed by the vendor and decided by the model, and every act on them
+ * is journaled.
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #include "pchie_c/pillars.h"
 #include "pchie_c/sha256.h"
@@ -24,9 +25,33 @@ struct pchie_pillars {
     pchie_hash_chain *journal; /* bound chain, or NULL */
 };
 
-static const char *const PILLAR_NAMES[PCHIE_PILLAR_COUNT] = {"PERSONALITY", "PREFERENCES", "MEMORY", "MOOD"};
+static const char *const PILLAR_NAMES[PCHIE_PILLAR_COUNT] = {"PERSONALITY", "PREFERENCES", "MEMORY", "MOOD", "EMOTION"};
 static const char *const PILLAR_FILES[PCHIE_PILLAR_COUNT] = {"personality.pchie", "preferences.pchie", "memory.pchie",
-                                                            "mood.pchie"};
+                                                            "mood.pchie", "emotion.pchie"};
+
+/* The EMOTION vocabulary: Cowen et al.'s 34 affective categories, alphabetical, as
+ * rated on the 2,180-video corpus and used by Du et al. (arXiv:2509.24298) and
+ * Lu et al. (Nature Machine Intelligence). Fixed: the pillar's keys are exactly
+ * these names, and the parser refuses any other key in an emotion file. */
+static const char *const EMOTION_NAMES[PCHIE_EMOTION_COUNT] = {
+    "Adoration",   "Admiration", "Aesthetic Appreciation", "Amusement", "Anger",    "Anxiety",  "Awe",
+    "Awkwardness", "Boredom",    "Calmness",               "Confusion", "Contempt", "Craving",  "Disappointment",
+    "Disgust",     "Empathic Pain", "Entrancement",        "Envy",      "Excitement", "Fear",   "Guilt",
+    "Horror",      "Interest",   "Joy",                    "Nostalgia", "Pride",    "Relief",   "Romance",
+    "Sadness",     "Satisfaction", "Sexual Desire",        "Surprise",  "Sympathy", "Triumph"};
+
+size_t pchie_pillars_emotion_count(void) { return PCHIE_EMOTION_COUNT; }
+
+const char *pchie_pillars_emotion_name(size_t index) {
+    return index < PCHIE_EMOTION_COUNT ? EMOTION_NAMES[index] : NULL;
+}
+
+int pchie_pillars_emotion_index(const char *name) {
+    if (!name) return -1;
+    for (int i = 0; i < PCHIE_EMOTION_COUNT; ++i)
+        if (strcmp(EMOTION_NAMES[i], name) == 0) return i;
+    return -1;
+}
 
 static char *xstrdup(const char *s) {
     const size_t n = strlen(s) + 1;
@@ -208,6 +233,41 @@ bool pchie_pillars_mood_get(pchie_pillars *pp, const char *axis, int *value_out)
     if (n < -100 || n > 100) return false; /* an axis outside the range is not a mood */
     if (value_out) *value_out = (int)n;
     return true;
+}
+
+/* Parse a stored EMOTION value: canonical decimal only (digits, no sign, no leading
+ * zero unless the value is exactly "0"), in [0, 255]. Anything else is refused: an
+ * emotion file that does not speak the canonical form is not an emotion file. */
+static bool parse_emotion_value(const char *v, uint8_t *out) {
+    if (!v || !*v) return false;
+    if (v[0] == '0' && v[1] != '\0') return false; /* leading zero: not canonical */
+    unsigned n = 0;
+    for (const char *p = v; *p; ++p) {
+        if (*p < '0' || *p > '9') return false;
+        n = n * 10 + (unsigned)(*p - '0');
+        if (n > 255) return false;
+    }
+    if (out) *out = (uint8_t)n;
+    return true;
+}
+
+bool pchie_pillars_emotion_set(pchie_pillars *pp, const char *category, uint8_t value, pchie_err *err) {
+    if (pchie_pillars_emotion_index(category) < 0) {
+        if (err) pchie_err_set(err, "pillars: '%s' is not an emotion category", category ? category : "(null)");
+        return false;
+    }
+    char buf[8];
+    snprintf(buf, sizeof buf, "%u", (unsigned)value);
+    /* A set is a proposal until decided: the propose verb, unchanged. The model
+     * decides an intensity with pchie_pillars_accept, as with any other entry. */
+    return pchie_pillars_propose(pp, PCHIE_PILLAR_EMOTION, category, buf, err);
+}
+
+bool pchie_pillars_emotion_get(pchie_pillars *pp, const char *category, uint8_t *value_out) {
+    if (pchie_pillars_emotion_index(category) < 0) return false;
+    const char *v = NULL;
+    if (!pchie_pillars_get(pp, PCHIE_PILLAR_EMOTION, category, &v, NULL)) return false;
+    return parse_emotion_value(v, value_out);
 }
 
 bool pchie_pillars_remember(pchie_pillars *pp, const char *text, char *id_out, size_t id_cap, pchie_err *err) {
@@ -403,6 +463,19 @@ static bool parse_pillar(pchie_pillars *pp, pchie_pillar_kind kind, const uint8_
         memcpy(value, text + pos + kl + 1, vl);
         value[vl] = '\0';
         pos += kl + 1 + vl + 1;
+        /* EMOTION is a closed vocabulary carrying U8 values: an entry naming any
+         * other key, or a value outside the canonical [0, 255] decimal form,
+         * refuses the whole load, fail closed (the mood range law, at the gate). */
+        if (kind == PCHIE_PILLAR_EMOTION &&
+            (pchie_pillars_emotion_index(key) < 0 || !parse_emotion_value(value, NULL))) {
+            if (err)
+                pchie_err_set(err, "pillars: emotion entry '%s' is not one of the 34 categories, or its value "
+                                   "is not a canonical U8",
+                              key);
+            free(key);
+            free(value);
+            goto done;
+        }
         /* Insert without journaling: loading is its own journaled act (one record). */
         pillar_entry *e = NULL;
         for (size_t i = 0; i < set->n; ++i)
@@ -505,6 +578,53 @@ bool pchie_pillars_load(pchie_pillars *pp, const char *dir, pchie_err *err) {
             (void)pchie_chain_append(pp->journal, &rec, &e2);
             pchie_bytes_free(&jb);
         }
+    }
+    return true;
+}
+
+bool pchie_pillars_emotion_file_verify(const pchie_pillars *pp, const char *dir, pchie_err *err) {
+    if (!pp || !dir) {
+        if (err) pchie_err_set(err, "pillars: bad emotion verify target");
+        return false;
+    }
+    char path[1024];
+    if (!pillar_path(path, sizeof path, dir, PCHIE_PILLAR_EMOTION)) {
+        if (err) pchie_err_set(err, "pillars: path too long");
+        return false;
+    }
+    size_t len = 0;
+    uint8_t *data = read_file(path, &len);
+    if (!data) {
+        /* A missing emotion file is the persisted record of an untouched emotion
+         * pillar: it verifies only against a live pillar that is likewise empty. */
+        if (pp->sets[PCHIE_PILLAR_EMOTION].n == 0) return true;
+        if (err) pchie_err_set(err, "pillars: emotion file is missing but the live emotion pillar is not empty");
+        return false;
+    }
+    /* Parse the file into a scratch pillar with no journal bound (verification is a
+     * read, not an act), fail-closed at the gate exactly as a load is, then compare
+     * canonical digests: the same identity the module states for journals and tests.
+     * A value-level tamper that keeps the format canonical parses cleanly and is
+     * caught here, by the digest, which is the point of verifying. */
+    pchie_pillars *scratch = pchie_pillars_new();
+    if (!scratch) {
+        free(data);
+        if (err) pchie_err_set(err, "pillars: out of memory");
+        return false;
+    }
+    const bool parsed = parse_pillar(scratch, PCHIE_PILLAR_EMOTION, data, len, err);
+    free(data);
+    if (!parsed) {
+        pchie_pillars_free(scratch);
+        return false;
+    }
+    uint8_t live[32], filed[32];
+    pchie_pillars_digest(pp, PCHIE_PILLAR_EMOTION, live);
+    pchie_pillars_digest(scratch, PCHIE_PILLAR_EMOTION, filed);
+    pchie_pillars_free(scratch);
+    if (memcmp(live, filed, 32) != 0) {
+        if (err) pchie_err_set(err, "pillars: emotion file does not match the live emotion pillar (digest mismatch)");
+        return false;
     }
     return true;
 }

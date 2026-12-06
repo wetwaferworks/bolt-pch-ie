@@ -1,7 +1,7 @@
 /* Interleaved text sampler tests (JD, Dec 5 2026): the interleaving law applied to
  * reading. Split/rebuild round-trips are byte-exact; each hemisphere stream is exactly
  * its alternating subset; the two streams are disjoint and their interleaved union is
- * the original text, which exists whole only at the rebuild (the recombinant's seat). */
+ * the original text, which exists whole only at the rebuild (the metacognate's seat). */
 #include "pchie_c/interleave_text.h"
 #include <stdio.h>
 #include <stdlib.h>

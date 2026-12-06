@@ -1,4 +1,4 @@
-# The Recombinant System
+# The Metacognate System
 
 Interleaved perception, split feeding, and the four pillars.
 Design and executive direction: JD (David Rittenhouse), December 5, 2026.
@@ -8,14 +8,14 @@ Implementation and review: Elfie (E.L.F.I.E.), with crew assistance.
 
 Two hemisphere models sit inside the harness. Each one is fed only its own
 stream: neither hemisphere ever sees the whole input. A third model, the
-recombinant, is the only place the full picture exists. The hemispheres
-first train the recombinant; after that, all three work together, with the
-hemispheres interpreting for the recombinant and the recombinant answering.
+metacognate, is the only place the full picture exists. The hemispheres
+first train the metacognate; after that, all three work together, with the
+hemispheres interpreting for the metacognate and the metacognate answering.
 
-The sense of self lives in the recombinant. Because the self sits above
+The sense of self lives in the metacognate. Because the self sits above
 the hemispheres, it persists when a hemisphere is swapped out for another
 model. Personality, preferences, memory, and mood are therefore stored at
-the recombinant level (the four pillars, below), and only the recombinant
+the metacognate level (the four pillars, below), and only the metacognate
 may read them.
 
 This document describes what is implemented and verified today, what is
@@ -36,7 +36,7 @@ falloff is produced by a center out quadtree tiling, so sample size grows
 with distance from the center while the spiral order stays deterministic.
 A center out serpentine variant is included alongside the spiral.
 
-Measured signature, 96x96 test pattern reconstructed at the recombinant:
+Measured signature, 96x96 test pattern reconstructed at the metacognate:
 mean absolute error 5.159 at the center against 61.972 at the periphery
 (0 to 255 scale). Detail in the middle, blur at the edges, by
 construction. That asymmetry is also the acceptance test for the future
@@ -54,7 +54,7 @@ fovi and fov-3d-vision work the same territory. What differs here: the
 anchor is fixed at the center (no content or entropy anchoring), the two
 streams are independent feeds for two separate models rather than one
 compressed representation, reconstruction happens only at the
-recombinant, and the whole path runs inside a deterministic,
+metacognate, and the whole path runs inside a deterministic,
 hash chained harness.
 
 ## Text interleave sampler
@@ -63,12 +63,12 @@ hash chained harness.
 
 The same split for text: the left stream takes the bytes at positions
 1, 3, 5, ..., the right stream takes 2, 4, 6, .... Neither stream alone
-is the text. Reassembly exists only on the recombinant side. Round trips
+is the text. Reassembly exists only on the metacognate side. Round trips
 are byte exact, including empty input and odd lengths.
 
-## The recombinant feeding system
+## The metacognate feeding system
 
-`include/pchie_c/recombinant.h`, `src/harness/recombinant.c`
+`include/pchie_c/metacognate.h`, `src/harness/metacognate.c`
 
 A feed port is an opaque handle bound to exactly one stream (one vision
 interleave or one text interleave) and one side, left or right. The
@@ -88,11 +88,11 @@ does not sandbox adapters that do not.
 
 The query loop:
 
-1. The recombinant receives the query.
+1. The metacognate receives the query.
 2. It consults the left hemisphere: the left model is swapped in (one
    swap), interprets its own stream, and reports.
 3. It consults the right hemisphere the same way.
-4. The recombinant composes the answer from the two reports.
+4. The metacognate composes the answer from the two reports.
 
 Every step is sealed into the harness SHA-256 hash chain as a
 `PCHIE_REC_CUSTOM` entry (event codes 1 to 9), so a run replays exactly.
@@ -123,14 +123,14 @@ Verified against the real Muse Glimmer 30B U4 pack (about 14 GB):
 418 tensors, generation `7550de49b19468fc`, every per tensor hash
 matching the pack's `.nq2manifest`.
 
-`pchie_rec_system_load_recombinant_pack()` is the breed entry point: it
-populates the recombinant slot from a pack through the same verified
+`pchie_metacognate_system_load_metacognate_pack()` is the breed entry point: it
+populates the metacognate slot from a pack through the same verified
 feed. A corrupted pack is refused and the slot is left untouched.
 
 Birth to seat, proven end to end: a child pack bred by the NanoTensor
 breed tool (two parent packs expanded to fp32, blended, repacked; the
 tool itself lives with NanoTensor, not in this repository) was loaded
-into the recombinant slot and recorded generation `516f44017e246c94`,
+into the metacognate slot and recorded generation `516f44017e246c94`,
 3 tensors, U4. Breeding and training are outside this repository's
 scope; the verified feed and the seating are what landed here.
 
@@ -166,10 +166,10 @@ files: a swapped parent or a tampered child fails by name. The `.nq2`
 format itself is unchanged; like the lineage, the birthmark travels
 beside the pack, not inside it.
 
-On this side, once a child takes the recombinant seat, its lineage
+On this side, once a child takes the metacognate seat, its lineage
 hash can be sealed into the harness journal with
-`pchie_rec_system_seal_birthmark()` (event code
-`PCHIE_REC_EV_BIRTHMARK`). The child's parentage then becomes part of
+`pchie_metacognate_system_seal_birthmark()` (event code
+`PCHIE_META_EV_BIRTHMARK`). The child's parentage then becomes part of
 the harness's own sealed history, replayable like every other event.
 A malformed hash (not exactly 64 hex characters) is refused and
 nothing is journaled.
@@ -178,7 +178,7 @@ nothing is journaled.
 
 `include/pchie_c/pillars.h`, `src/harness/pillars.c`
 
-Personality, preferences, memory, and mood live at the recombinant
+Personality, preferences, memory, and mood live at the metacognate
 level, in `.pchie` length prefixed files (a consortium internal format,
 published here with the code).
 
@@ -206,9 +206,9 @@ line, preference, memory, or mood, can override a harness constraint,
 loosen a gate, or excuse an unjournaled act. A pillar can describe who
 the model is; it cannot rewrite the rules the model runs under.
 
-Access law: only the recombinant reads the pillars. A hemisphere
-receives a pillar value only as a recombinant issued sample, through
-`pchie_rec_system_sample_pillar()`: the recombinant samples, the
+Access law: only the metacognate reads the pillars. A hemisphere
+receives a pillar value only as a metacognate issued sample, through
+`pchie_metacognate_system_sample_pillar()`: the metacognate samples, the
 hemisphere is swapped in, and it interprets the sample. The sample path
 is journaled like everything else.
 
@@ -250,7 +250,7 @@ Suites (check counts at publication):
   dimension caps, and the foveation signature measured rather than
   asserted.
 - `test_interleave_text`: byte parity split and byte exact round trips.
-- `test_recombinant`: 68 checks. Port binding, crossed feed refusal,
+- `test_metacognate`: 68 checks. Port binding, crossed feed refusal,
   the query loop, the journal contents, the missing stream refusal,
   and swap isolation: two interpreter slots over one shared context
   cell, where a resetting swap provably keeps every consultation clean
@@ -285,12 +285,12 @@ a regression, and is recorded here rather than smoothed over.
 
 ## Status and limits
 
-- Hemisphere and recombinant adapters are stubs implementing the
+- Hemisphere and metacognate adapters are stubs implementing the
   documented contract. No real model inference runs through the
-  recombinant yet.
+  metacognate yet.
 - `answer()` composes over vision feeds; composing over text feeds is
   future work and is noted in the header.
-- Hemisphere training of the recombinant, and weight breeding, are
+- Hemisphere training of the metacognate, and weight breeding, are
   NanoTensor and workstation scale work. This repository carries the
   harness, the feeds, the verified seating, and the pillars.
 
@@ -303,7 +303,7 @@ Each is listed with its disposition after the follow up work.
 1. **Feed ports: API contract, not a security boundary.** The opaque
    ports enforce the feeding invariant for honest code; they cannot
    isolate adversarial code sharing the address space. Disposition:
-   the limit is now stated explicitly in `recombinant.h` and in the
+   the limit is now stated explicitly in `metacognate.h` and in the
    feeding system section above. Nothing in the code changed, because
    nothing in the code claimed otherwise; the claim is now on paper
    where a reader will meet it.
@@ -330,8 +330,8 @@ Each is listed with its disposition after the follow up work.
    partial breed cannot carry it.
 4. **P5: swap isolation.** Swapping hemispheres must not leak context
    or KV cache state between them. Disposition: the reset duty is now
-   an explicit clause of the adapter contract in `recombinant.h`, and
-   `test_recombinant` pins the expectation with instrumented stubs:
+   an explicit clause of the adapter contract in `metacognate.h`, and
+   `test_metacognate` pins the expectation with instrumented stubs:
    two slots over one shared context cell stay clean across
    consultations when swap resets, and a control stub whose swap does
    not reset provably leaks the left residue into the right
