@@ -400,6 +400,19 @@ int main(int argc, char **argv) {
         if (!pchie_pillars_save(pp, self_dir, &err)) return fail("save pillars", &err);
     }
 
+    /* Read the state the seat file shows BEFORE taking the head: pillar reads are
+     * journaled acts, so they belong inside the sealed record. */
+    int val = 0, aro = 0, vstate = 0, astate = 0;
+    const char *sv = NULL;
+    const bool hv = pchie_pillars_get(pp, PCHIE_PILLAR_MOOD, "valence", &sv, &vstate);
+    if (hv) val = atoi(sv);
+    const bool ha = pchie_pillars_get(pp, PCHIE_PILLAR_MOOD, "arousal", &sv, &astate);
+    if (ha) aro = atoi(sv);
+    uint8_t emo_v[PCHIE_EMOTION_COUNT];
+    bool emo_has[PCHIE_EMOTION_COUNT];
+    for (size_t i = 0; i < PCHIE_EMOTION_COUNT; ++i)
+        emo_has[i] = pchie_pillars_emotion_get(pp, pchie_pillars_emotion_name(i), &emo_v[i]);
+
     uint8_t head[32];
     pchie_metacognate_system_journal_head(&sys, head);
     char hh[65];
@@ -472,22 +485,14 @@ int main(int argc, char **argv) {
             fprintf(f, ", \"source\": \"off the weights\", \"prompt_tokens\": %d, \"max_new\": %d, \"threads\": %d, "
                        "\"stop\": \"%s\", \"engine_seconds\": %.1f, \"prefill_seconds\": %.1f},\n",
                     left.last_prompt_tokens, gen, threads, left.last_stop, left.last_seconds, left.last_prefill);
-            int val = 0, aro = 0, st = 0;
-            const char *sv = NULL;
-            const bool hv = pchie_pillars_get(pp, PCHIE_PILLAR_MOOD, "valence", &sv, &st);
-            if (hv) val = atoi(sv);
-            const int vstate = st;
-            const bool ha = pchie_pillars_get(pp, PCHIE_PILLAR_MOOD, "arousal", &sv, &st);
-            if (ha) aro = atoi(sv);
             fprintf(f, "  \"mood\": {\"valence\": %d, \"arousal\": %d, \"valence_decided\": %s, \"arousal_decided\": %s},\n",
                     val, aro, hv && vstate == PCHIE_ENTRY_DECIDED ? "true" : "false",
-                    ha && st == PCHIE_ENTRY_DECIDED ? "true" : "false");
+                    ha && astate == PCHIE_ENTRY_DECIDED ? "true" : "false");
             fprintf(f, "  \"emotion\": {");
             int first = 1;
             for (size_t i = 0; i < PCHIE_EMOTION_COUNT; ++i) {
-                uint8_t ev = 0;
-                if (pchie_pillars_emotion_get(pp, pchie_pillars_emotion_name(i), &ev)) {
-                    fprintf(f, "%s\"%s\": %u", first ? "" : ", ", pchie_pillars_emotion_name(i), ev);
+                if (emo_has[i]) {
+                    fprintf(f, "%s\"%s\": %u", first ? "" : ", ", pchie_pillars_emotion_name(i), emo_v[i]);
                     first = 0;
                 }
             }
