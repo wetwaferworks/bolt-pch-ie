@@ -21,6 +21,7 @@
 #endif
 #include <windows.h>
 #endif
+#include "pchie_c/posix_compat.h"
 
 static const char *seterr(const char **err, const char *m) { if (err) *err = m; return m; }
 

@@ -12,6 +12,7 @@
 #include <sys/types.h>
 #include <stdlib.h>
 #include <string.h>
+#include "pchie_c/posix_compat.h"
 
 static int field(const char *line, const char *key, long long *out) {
     char k[64];

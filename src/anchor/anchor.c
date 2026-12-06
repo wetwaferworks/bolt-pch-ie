@@ -16,6 +16,7 @@
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
+#include "pchie_c/posix_compat.h"
 
 static void buf_reset(pchie_buf *b) { if (b) b->len = 0; }
 static const char *seterr(const char **err, const char *m) { if (err) *err = m; return m; }

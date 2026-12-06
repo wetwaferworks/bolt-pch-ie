@@ -12,6 +12,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include "pchie_c/posix_compat.h"
 
 static const unsigned long long kMaxStreamBytes = 64ull << 20;
 static const size_t kMaxLineBytes = 4096;

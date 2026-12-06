@@ -7,7 +7,7 @@
 #if defined(_WIN32)
 #include <windows.h>
 static int find_log(const char* dir, char* out, size_t cap) {
-  char pat[700];
+  char pat[1024];
   WIN32_FIND_DATAA fd;
   HANDLE h;
   snprintf(pat, sizeof(pat), "%s\\peachy-audit-*.log", dir);

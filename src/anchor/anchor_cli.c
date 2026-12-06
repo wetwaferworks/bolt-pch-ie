@@ -10,6 +10,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "pchie_c/posix_compat.h"
 
 static int die3(const char *m) { fprintf(stderr, "ERROR: %s\n", m); return 3; }
 static char *dupstr(const char *s) {
