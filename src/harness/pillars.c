@@ -8,6 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 
 typedef struct {
     char *key;
@@ -356,7 +359,12 @@ static bool write_file_atomic(const char *path, const pchie_buf *b) {
         remove(tmp);
         return false;
     }
+#if defined(_WIN32)
+    /* Windows rename() refuses to replace an existing file; MoveFileEx does it in one step. */
+    if (!MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+#else
     if (rename(tmp, path) != 0) {
+#endif
         remove(tmp);
         return false;
     }
