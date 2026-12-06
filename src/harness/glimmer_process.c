@@ -5,6 +5,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "pchie_c/glimmer_process.h"
+#include "pchie_c/nq2_stream.h"
 #include "pchie_c/pillars.h"
 #include "pchie_c/sha256.h"
 #include <stdio.h>
@@ -387,6 +388,20 @@ static bool gl_load_pack(void *self, const char *pack_path, pchie_err *err) {
         return false;
     }
     fclose(f);
+    /* The Tensor Pets rule (JD, Dec 6, 2026): this adapter runs on Glimmer U8 packs only.
+     * A U4 pack lets one pack dominate the weights from the first load. The header says
+     * the width, so the check costs nothing and happens before any pack is bound. */
+    pchie_nq2_pack *hdr = NULL;
+    if (!pchie_nq2_open(pack_path, &hdr, err)) return false;
+    const int bits = pchie_nq2_bits(hdr);
+    pchie_nq2_close(hdr);
+    if (bits != 8) {
+        if (err)
+            pchie_err_set(err, "glimmer: refusing %s: it is a U%d pack, and the Tensor Pets seat takes Glimmer U8 packs only "
+                               "(a U4 pack lets one pack dominate the weights from the first load)",
+                          pack_path, bits);
+        return false;
+    }
     snprintf(g->pack, sizeof g->pack, "%s", pack_path);
     ++g->resets; /* the P5 duty: a rebind starts with a clean context */
     return true;

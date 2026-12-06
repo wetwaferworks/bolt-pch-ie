@@ -19,6 +19,8 @@
  *     that the tokenizer produces from pillar text is refused, and the interpretation
  *     fails instead of running.
  *   - Greedy decoding only, so the same pack, prompt and thread count give the same reply.
+ *   - U8 packs only (JD, Dec 6, 2026): load_pack reads the pack header and refuses any
+ *     other width, so no U4 or U6 pack can be bound to a hemisphere or the seat.
  *
  * What it does not do (yet): interpret vision or text feeds (interpret refuses with a
  * plain message), and it derives no emotion from the reply (has_emotion stays false).
@@ -38,7 +40,7 @@ typedef struct {
     char ckpt[PCHIE_GLIMMER_PATH_CAP];   /* bf16 checkpoint folder (norms, tokenizer, config) */
     char pack[PCHIE_GLIMMER_PATH_CAP];   /* the bound .nq2 pack; empty until load_pack */
     char persona[512];                   /* the system line the pet speaks under */
-    char label[64];                      /* interpreter name, e.g. "glimmer-u4-left" */
+    char label[64];                      /* interpreter name, e.g. "glimmer-u8-left" */
     int threads;                         /* engine worker threads */
     int max_new;                         /* reply length cap in tokens */
     int history;                         /* how many trailing memory entries form the chat */

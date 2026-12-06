@@ -44,6 +44,10 @@ uint32_t pchie_nq2_count(const pchie_nq2_pack *p);        /* tensor count */
 uint64_t pchie_nq2_generation(const pchie_nq2_pack *p);   /* generation hash from the header */
 uint64_t pchie_nq2_total_weights(const pchie_nq2_pack *p);
 uint64_t pchie_nq2_body_offset(const pchie_nq2_pack *p);
+/* The size of the whole pack file in bytes. It is larger than the tensor bytes the stream
+ * delivers (codes + scales): the container header, the tensor directory and the 256-byte
+ * alignment padding between ranges are not streamed. */
+uint64_t pchie_nq2_file_bytes(const pchie_nq2_pack *p);
 const pchie_nq2_tensor *pchie_nq2_tensor_at(const pchie_nq2_pack *p, uint32_t i);
 
 /* Which part of a tensor a delivered chunk belongs to. */

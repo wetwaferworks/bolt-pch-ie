@@ -30,6 +30,7 @@ struct pchie_nq2_pack {
     int bits;
     uint32_t count;
     uint64_t generation, total_weights, total_groups, body;
+    uint64_t file_bytes; /* the whole file: header, directory, padding and tensor bytes */
     pchie_nq2_tensor *tensors;
 };
 
@@ -171,6 +172,7 @@ bool pchie_nq2_open(const char *path, pchie_nq2_pack **out, pchie_err *err) {
                 if (fseeko(f, 0, SEEK_END) != 0) ok = false;
                 const off_t fsz = ok ? ftello(f) : -1;
                 if (fsz < 0) ok = false;
+                if (ok) p->file_bytes = (uint64_t)fsz;
                 for (uint32_t i = 0; ok && i < n; ++i) {
                     const pchie_nq2_tensor *t = &p->tensors[i];
                     const uint64_t sz = (uint64_t)fsz;
@@ -204,6 +206,7 @@ uint32_t pchie_nq2_count(const pchie_nq2_pack *p) { return p->count; }
 uint64_t pchie_nq2_generation(const pchie_nq2_pack *p) { return p->generation; }
 uint64_t pchie_nq2_total_weights(const pchie_nq2_pack *p) { return p->total_weights; }
 uint64_t pchie_nq2_body_offset(const pchie_nq2_pack *p) { return p->body; }
+uint64_t pchie_nq2_file_bytes(const pchie_nq2_pack *p) { return p->file_bytes; }
 const pchie_nq2_tensor *pchie_nq2_tensor_at(const pchie_nq2_pack *p, uint32_t i) {
     return i < p->count ? &p->tensors[i] : NULL;
 }

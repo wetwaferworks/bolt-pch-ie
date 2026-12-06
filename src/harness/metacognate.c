@@ -209,7 +209,8 @@ static bool seal_answer(pchie_metacognate_system *s, const pchie_buf *answer, pc
 /* The hemisphere pack record: side-tagged, and carrying the verified identity (path,
  * stream digest, generation) so the sealed history states which pack sits where. */
 static bool seal_feed_hemi(pchie_metacognate_system *s, int side, const char *source, const uint8_t digest[32],
-                           uint64_t generation, uint64_t total_bytes, uint32_t tensors, int bits, pchie_err *err) {
+                           uint64_t generation, uint64_t total_bytes, uint32_t tensors, int bits, uint64_t file_bytes,
+                           pchie_err *err) {
     pchie_bytebuf b;
     pchie_bytes_init(&b);
     pchie_bytes_put_u8(&b, PCHIE_META_EV_FEED_HEMI);
@@ -220,6 +221,22 @@ static bool seal_feed_hemi(pchie_metacognate_system *s, int side, const char *so
     pchie_bytes_put_u64be(&b, total_bytes);
     pchie_bytes_put_u32be(&b, tensors);
     pchie_bytes_put_u32be(&b, (uint32_t)bits);
+    pchie_bytes_put_u64be(&b, file_bytes);
+    const bool ok = seal(s, &b, err);
+    pchie_bytes_free(&b);
+    return ok;
+}
+
+/* A pack was refused a seat by the seat policy: the refusal is part of the sealed history. */
+static bool seal_seat_refused(pchie_metacognate_system *s, int seat, int required, int found, const char *pack_path,
+                              pchie_err *err) {
+    pchie_bytebuf b;
+    pchie_bytes_init(&b);
+    pchie_bytes_put_u8(&b, PCHIE_META_EV_SEAT_REFUSED);
+    pchie_bytes_put_u8(&b, (uint8_t)seat);
+    pchie_bytes_put_u8(&b, (uint8_t)required);
+    pchie_bytes_put_u8(&b, (uint8_t)found);
+    pchie_bytes_put_lp(&b, pack_path ? pack_path : "");
     const bool ok = seal(s, &b, err);
     pchie_bytes_free(&b);
     return ok;
@@ -440,7 +457,7 @@ static bool pack_count_sink(void *ctx, uint32_t tensor, int part, uint64_t offse
  * of the stream. Shared by the plain pack feed and the metacognate slot loader: one
  * feed interface for every slot in the harness. */
 typedef struct {
-    uint64_t generation, total_bytes;
+    uint64_t generation, total_bytes, file_bytes;
     uint32_t tensors;
     int bits;
     uint8_t digest[32];
@@ -468,6 +485,7 @@ static bool stream_pack_verified(const char *pack_path, pack_feed_result *out, p
     out->total_bytes = receipt.total_bytes;
     out->tensors = pchie_nq2_count(pack);
     out->bits = pchie_nq2_bits(pack);
+    out->file_bytes = pchie_nq2_file_bytes(pack);
     /* The journaled identity of the verified stream: SHA-256 over the pack's generation
      * hash, its byte total, and its bit width. */
     pchie_buf b;
@@ -486,6 +504,41 @@ static bool stream_pack_verified(const char *pack_path, pack_feed_result *out, p
     return true;
 }
 
+/* The seat guard (see pchie_metacognate_system_check_seat_pack in metacognate.h): reads only
+ * the pack header, so it is cheap and runs before anything is streamed or bound. */
+int pchie_metacognate_system_check_seat_pack(pchie_metacognate_system *s, int seat, const char *pack_path, pchie_err *err) {
+    if (!s || !pack_path || seat < PCHIE_SEAT_LEFT || seat > PCHIE_SEAT_METACOGNATE) {
+        if (err) pchie_err_set(err, "metacognate: seat check needs a seat (left, right or metacognate) and a pack path");
+        return PCHIE_SEAT_ERR_BAD_SEAT;
+    }
+    if (s->required_pack_bits == 0) return PCHIE_SEAT_OK;
+    const char *seat_name = seat == PCHIE_SEAT_LEFT ? "left hemisphere" : seat == PCHIE_SEAT_RIGHT ? "right hemisphere" : "metacognate";
+    pchie_nq2_pack *pack = NULL;
+    pchie_err open_err;
+    pchie_err_clear(&open_err);
+    if (!pchie_nq2_open(pack_path, &pack, &open_err)) {
+        if (err) pchie_err_set(err, "metacognate: the %s seat could not read %s as a .nq2 pack, so it is refused", seat_name, pack_path);
+        seal_seat_refused(s, seat, s->required_pack_bits, 0, pack_path, NULL);
+        return PCHIE_SEAT_ERR_UNREADABLE;
+    }
+    const int bits = pchie_nq2_bits(pack);
+    pchie_nq2_close(pack);
+    if (bits == s->required_pack_bits) return PCHIE_SEAT_OK;
+    if (err)
+        pchie_err_set(err, "metacognate: the %s seat takes U%d packs only, and %s is a U%d pack", seat_name,
+                      s->required_pack_bits, pack_path, bits);
+    seal_seat_refused(s, seat, s->required_pack_bits, bits, pack_path, NULL);
+    return PCHIE_SEAT_ERR_WIDTH;
+}
+bool pchie_metacognate_system_require_pack_bits(pchie_metacognate_system *s, int bits, pchie_err *err) {
+    if (!s || (bits != 0 && bits != 4 && bits != 6 && bits != 8)) {
+        if (err) pchie_err_set(err, "metacognate: a required pack width is 4, 6, 8, or 0 for any");
+        return false;
+    }
+    s->required_pack_bits = bits;
+    return true;
+}
+
 bool pchie_metacognate_system_feed_pack(pchie_metacognate_system *s, const char *pack_path, pchie_err *err) {
     pack_feed_result r;
     if (!stream_pack_verified(pack_path, &r, err)) return false;
@@ -495,6 +548,7 @@ bool pchie_metacognate_system_feed_pack(pchie_metacognate_system *s, const char 
 }
 
 bool pchie_metacognate_system_load_metacognate_pack(pchie_metacognate_system *s, const char *pack_path, pchie_err *err) {
+    if (pchie_metacognate_system_check_seat_pack(s, PCHIE_SEAT_METACOGNATE, pack_path, err) != PCHIE_SEAT_OK) return false;
     pack_feed_result r;
     if (!stream_pack_verified(pack_path, &r, err)) return false;
     if (!seal_feed_tensor(s, pack_path, r.digest, (size_t)r.total_bytes, err)) return false;
@@ -502,6 +556,7 @@ bool pchie_metacognate_system_load_metacognate_pack(pchie_metacognate_system *s,
     /* The child takes its seat: the slot now carries the pack's verified identity. */
     s->metacognate_pack.generation = r.generation;
     s->metacognate_pack.total_bytes = r.total_bytes;
+    s->metacognate_pack.file_bytes = r.file_bytes;
     s->metacognate_pack.tensors = r.tensors;
     s->metacognate_pack.bits = r.bits;
     s->metacognate_pack.loaded = true;
@@ -521,14 +576,16 @@ bool pchie_metacognate_system_load_hemisphere_pack(pchie_metacognate_system *s, 
         if (err) pchie_err_set(err, "metacognate: hemisphere pack load needs a pack path");
         return false;
     }
+    if (pchie_metacognate_system_check_seat_pack(s, side, pack_path, err) != PCHIE_SEAT_OK) return false;
     pack_feed_result r;
     if (!stream_pack_verified(pack_path, &r, err)) return false;
-    if (!seal_feed_hemi(s, side, pack_path, r.digest, r.generation, r.total_bytes, r.tensors, r.bits, err))
+    if (!seal_feed_hemi(s, side, pack_path, r.digest, r.generation, r.total_bytes, r.tensors, r.bits, r.file_bytes, err))
         return false;
     ++s->feed_events;
     /* The seat is recorded only after the feed is sealed: this hemisphere, this pack. */
     s->hemi_pack[side].generation = r.generation;
     s->hemi_pack[side].total_bytes = r.total_bytes;
+    s->hemi_pack[side].file_bytes = r.file_bytes;
     s->hemi_pack[side].tensors = r.tensors;
     s->hemi_pack[side].bits = r.bits;
     s->hemi_pack[side].loaded = true;
@@ -554,6 +611,7 @@ bool pchie_metacognate_system_switch_hemisphere_pack(pchie_metacognate_system *s
         if (err) pchie_err_set(err, "metacognate: this interpreter does not take directed pack loads");
         return false;
     }
+    if (pchie_metacognate_system_check_seat_pack(s, side, pack_path, err) != PCHIE_SEAT_OK) return false;
     /* The direction is sealed before the adapter is invoked (the same order as a
      * consultation, which is sealed before interpret runs). */
     if (!seal_load_pack(s, side, pack_path, err)) return false;

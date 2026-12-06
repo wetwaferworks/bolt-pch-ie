@@ -142,12 +142,13 @@ enum {
     PCHIE_META_EV_FEED_TEXT = 8,   /* u8 side | stream digest[32] | u64be byte count */
     PCHIE_META_EV_PILLAR_SAMPLE = 9, /* u8 side | u8 pillar kind | u64be swap count | sample digest[32] | reading digest[32] */
     PCHIE_META_EV_BIRTHMARK = 10,    /* lp(lineage hash hex, 64 chars): the seated child's birthmark */
-    PCHIE_META_EV_FEED_HEMI = 11, /* u8 side | lp(source) | identity digest[32] | u64be generation | u64be total bytes | u32be tensors | u32be bits */
+    PCHIE_META_EV_FEED_HEMI = 11, /* u8 side | lp(source) | identity digest[32] | u64be generation | u64be total bytes (tensor payload) | u32be tensors | u32be bits | u64be file bytes (whole file) */
     PCHIE_META_EV_LOAD_PACK = 12, /* u8 side | lp(pack path): a directed pack load issued to this hemisphere */
     PCHIE_META_EV_REPLACE = 13,   /* u8 side | lp(old interpreter name) | lp(new interpreter name) */
     PCHIE_META_EV_STATE_TABLE = 14, /* lp(name) | u32be states | u32be symbols | u32be initial | u32be sentinel pairs | table digest[32] */
     PCHIE_META_EV_STATE_TRANSITION = 15, /* u8 side | u32be symbol | u32be from state | u32be to state | u64be step (1-based ordinal of this transition) */
     PCHIE_META_EV_EMOTION_CONTRIB = 16, /* u8 side | u8 values[34]: a hemisphere's emotion contribution, sealed by the metacognate before it is recorded into the emotion pillar (the pillar journaling carries no side, so provenance lives here) */
+    PCHIE_META_EV_SEAT_REFUSED = 18, /* u8 seat | u8 required bits | u8 found bits (0 = header unreadable) | lp(pack path): a pack was refused a seat by the seat policy */
     PCHIE_META_EV_INTERVENTION = 17 /* u8 side | lp(intent): a mood-directed intervention issued by the metacognate to ONE hemisphere; carries an intent descriptor and nothing else, and changes no emotion value */
 };
 
@@ -242,7 +243,8 @@ typedef struct {
 /* The identity of a pack that has been streamed and verified into a slot. */
 typedef struct {
     uint64_t generation;  /* the pack's generation hash, recomputed over the stream */
-    uint64_t total_bytes; /* codes + scales bytes streamed */
+    uint64_t total_bytes; /* codes + scales bytes streamed (the tensor payload only; this feeds the identity digest) */
+    uint64_t file_bytes;  /* the whole pack file on disk: payload plus header, directory and alignment padding */
     uint32_t tensors;     /* tensor count */
     int bits;             /* 4, 6, or 8 */
     bool loaded;
@@ -262,6 +264,7 @@ typedef struct {
     pchie_metacognate_pack_identity metacognate_pack; /* the child pack loaded into the metacognate slot */
     pchie_metacognate_pack_identity hemi_pack[2]; /* the verified pack recorded for each hemisphere slot */
     pchie_state_table *state_table;      /* the attached exact-state table (or NULL); caller-owned, like the pillars */
+    int required_pack_bits;              /* seat policy: 4, 6 or 8 = only packs of that width may take a seat; 0 = any (default) */
 } pchie_metacognate_system;
 
 /* Wire the three models into the harness and open the journal. The system takes ownership
@@ -325,6 +328,25 @@ const pchie_metacognate_pack_identity *pchie_metacognate_system_hemisphere_pack(
  * fails, the sealed direction stands in the journal (as a sealed consultation stands
  * when interpret fails): the chain records what was asked, in order. */
 bool pchie_metacognate_system_switch_hemisphere_pack(pchie_metacognate_system *s, int side, const char *pack_path, pchie_err *err);
+/* Seat policy: allow only packs of one width (4, 6 or 8; 0 lifts the rule) into the two
+ * hemisphere seats and the metacognate seat. With a width set, load_hemisphere_pack,
+ * load_metacognate_pack and switch_hemisphere_pack call pchie_metacognate_system_check_seat_pack
+ * first: it reads the pack header, and a pack of any other width is refused with a plain
+ * message and one sealed PCHIE_META_EV_SEAT_REFUSED record, before anything is streamed or bound.
+ * The Tensor Pets seat sets 8 (JD, Dec 6, 2026: a U4 pack lets one pack dominate the
+ * weights from the first load, so the pet runs on U8 only). False on any other value. */
+bool pchie_metacognate_system_require_pack_bits(pchie_metacognate_system *s, int bits, pchie_err *err);
+/* The seats, for the guard below. */
+enum { PCHIE_SEAT_LEFT = PCHIE_IV_LEFT, PCHIE_SEAT_RIGHT = PCHIE_IV_RIGHT, PCHIE_SEAT_METACOGNATE = 2 };
+/* Guard results: zero is allowed, anything else is a refusal. */
+enum { PCHIE_SEAT_OK = 0, PCHIE_SEAT_ERR_WIDTH = 1, PCHIE_SEAT_ERR_UNREADABLE = 2, PCHIE_SEAT_ERR_BAD_SEAT = 3 };
+/* The seat guard: may this pack take this seat? Returns PCHIE_SEAT_OK (0) when no width rule
+ * is set or the pack's width matches it. Otherwise returns a nonzero PCHIE_SEAT_ERR_* code
+ * (WIDTH: wrong width; UNREADABLE: the header cannot be read as a .nq2 pack; BAD_SEAT: seat
+ * is not one of the three), sets err to a plain message, and seals one
+ * PCHIE_META_EV_SEAT_REFUSED record naming the seat, the required and the found width and
+ * the pack path. Nothing is streamed, seated or bound on a refusal. */
+int pchie_metacognate_system_check_seat_pack(pchie_metacognate_system *s, int seat, const char *pack_path, pchie_err *err);
 /* REPLACE one hemisphere's interpreter with another, live: the exchange is journaled
  * first (PCHIE_META_EV_REPLACE: side, old name, new name), then the old interpreter is
  * destroyed and the new one takes the slot. Everything metacognate-side persists
