@@ -32,7 +32,7 @@ CUDA_HOME ?= $(abspath $(dir $(NVCC))..)
 LDLIBS += -L$(CUDA_HOME)/lib64 -L$(CUDA_HOME)/lib -lcudart_static -lstdc++ -ldl -lrt  # nvcc host stubs need the C++ runtime (guards, personality)
 endif
 OBJ = $(patsubst %.c,$(BUILD)/%.o,$(SRC)) $(CUDA_OBJ)
-TOOLS = pchie_generate_c pchie_cuda_gate_c pchie_hemispheres_synthetic make_g4_fixture pchie_hemispheres_c make_synthetic pchie_ternary_convert pchie_ternary_pack pchie_write_l6_stubs pchie_visnav_extract pc_math_proof pchie_tesla_watcher pchie_anchor pchie_ternary_measure pchie_neml pchie_plug_server pchie_research_tool pchie_pet
+TOOLS = pchie_generate_c pchie_cuda_gate_c pchie_hemispheres_synthetic make_g4_fixture pchie_hemispheres_c make_synthetic pchie_ternary_convert pchie_ternary_pack pchie_write_l6_stubs pchie_visnav_extract pc_math_proof pchie_tesla_watcher pchie_anchor pchie_ternary_measure pchie_neml pchie_plug_server pchie_research_tool pchie_pet pchie_playground
 .PHONY: all test clean windows scan fuzz-smoke mcp-test
 TESTS = cuda_lane_emu g4_dump hemi_set_fuzz ternary_manifest_fuzz test_hemispheres parity_hemi_dump test_e2e
 CORE_TESTS = test_ternary test_ternary_research test_det_math test_kernels test_crypto_util test_ratchet_chain test_hash_chain test_threadpool test_cuda_limits test_search_rules test_strict_standin_gate test_pch_gate test_join_order test_htn_domain test_htn_planner test_rl_flags test_minijson_limits test_spine test_harness_eval test_research test_trace_grader test_stageb_door test_rl_contract test_rl_run_compare test_neml test_visnav_pure test_rl_l1l2 test_interleave_vision test_metacognate test_interleave_text test_pillars test_nq2_stream test_feed_pack test_state_table test_u8_seat_guard test_glimmer_argv test_pet_verify_cache test_glimmer_kv_reused test_pet_session
