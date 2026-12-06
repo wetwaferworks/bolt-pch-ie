@@ -459,8 +459,13 @@ int main(int argc, char **argv) {
     char reply_id[32];
     if (!pchie_pillars_remember(pp, said, reply_id, sizeof reply_id, &err)) return fail("remember reply", &err);
     printf("pet says (%s, off the weights): %s\n", reply_id, reply);
-    printf("  prompt %d tokens, engine prefill %.1f s, engine run %.1f s, stop=%s\n", left.last_prompt_tokens,
-           left.last_prefill, left.last_seconds, left.last_stop);
+    /* Keep the exchange's own numbers: the thread check below runs the left engine again. */
+    const int ex_tokens = left.last_prompt_tokens;
+    const double ex_prefill = left.last_prefill, ex_seconds = left.last_seconds;
+    char ex_stop[sizeof left.last_stop];
+    snprintf(ex_stop, sizeof ex_stop, "%s", left.last_stop);
+    printf("  prompt %d tokens, engine prefill %.1f s, engine run %.1f s, stop=%s\n", ex_tokens, ex_prefill, ex_seconds,
+           ex_stop);
 
     /* 8. keep the self */
     if (self_dir) {
@@ -621,7 +626,7 @@ int main(int argc, char **argv) {
             json_str(f, reply, strlen(reply));
             fprintf(f, ", \"source\": \"off the weights\", \"prompt_tokens\": %d, \"max_new\": %d, \"threads\": %d, "
                        "\"stop\": \"%s\", \"engine_seconds\": %.1f, \"prefill_seconds\": %.1f},\n",
-                    left.last_prompt_tokens, gen, threads, left.last_stop, left.last_seconds, left.last_prefill);
+                    ex_tokens, gen, threads, ex_stop, ex_seconds, ex_prefill);
             fprintf(f, "  \"mood\": {\"valence\": %d, \"arousal\": %d, \"valence_decided\": %s, \"arousal_decided\": %s},\n",
                     val, aro, hv && vstate == PCHIE_ENTRY_DECIDED ? "true" : "false",
                     ha && astate == PCHIE_ENTRY_DECIDED ? "true" : "false");
