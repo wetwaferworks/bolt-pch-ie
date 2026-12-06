@@ -12,14 +12,21 @@
  *      the reading is the engine's reply, off the weights
  *   7. remember("pet: ...")   -> 0x72, the reply itself sealed as text
  *   8. save the pillars       -> 0x75 per pillar
- * The RIGHT hemisphere and the metacognate's compose are labelled stubs: no weights sit
- * there yet, and nothing here pretends otherwise.
+ * Both hemispheres and the metacognate seat are seated on the SAME U8 pack (JD, Dec 6, 2026:
+ * the pet runs on Glimmer U8 only, never U4). The harness is told to take U8 packs only, and
+ * the adapter refuses any other width on its own as well. The right hemisphere reads the same
+ * memory sample as the left, so both seats are shown live. The metacognate's compose is still
+ * a labelled passthrough stub: no child pack exists yet, and nothing here pretends otherwise.
  *
  * Every journal record is captured through the chain's observer and written out, and
  * the head is recomputed from those records alone as a check.
  *
  * usage: pchie_pet --engine EXE --ckpt DIR --pack FILE.nq2 --say "text"
  *                  [--threads N] [--gen N] [--self DIR] [--snapshot FILE.json] [--journal FILE.jsonl]
+ *                  [--no-right-read] [--thread-check N,M,...]
+ * --thread-check re-runs the same memory sample through the left engine at the listed
+ * thread counts after the journal head is sealed (nothing is journaled) and compares the
+ * reply digests with the sealed reply. --no-right-read skips the right hemisphere's read.
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #define _FILE_OFFSET_BITS 64
 #include "pchie_c/chain.h"
@@ -91,6 +98,7 @@ static const char *event_name(const rec_copy *e) {
     case 15: return "STATE_TRANSITION";
     case 16: return "EMOTION_CONTRIB";
     case 17: return "INTERVENTION";
+    case 18: return "SEAT_REFUSED";
     case 0x70: return "PILLAR_PROPOSE";
     case 0x71: return "PILLAR_ACCEPT";
     case 0x72: return "PILLAR_AMEND";
@@ -134,9 +142,13 @@ static void describe(const rec_copy *e, char *out, size_t cap) {
         for (int k = 0; k < 8; ++k) bytes = bytes << 8 | p[i++];
         for (int k = 0; k < 4; ++k) tensors = tensors << 8 | p[i++];
         for (int k = 0; k < 4; ++k) bits = bits << 8 | p[i++];
-        snprintf(out, cap, "side=%s source=%.*s identity=%s generation=%016llx bytes=%llu tensors=%u bits=%u",
-                 side ? "right" : "left", (int)l, src, h, (unsigned long long)gen, (unsigned long long)bytes, tensors,
-                 bits);
+        uint64_t file_bytes = 0;
+        if (i + 8 <= n)
+            for (int k = 0; k < 8; ++k) file_bytes = file_bytes << 8 | p[i++];
+        snprintf(out, cap,
+                 "side=%s source=%.*s identity=%s generation=%016llx payload_bytes=%llu file_bytes=%llu tensors=%u bits=%u",
+                 side ? "right" : "left", (int)l, src, h, (unsigned long long)gen, (unsigned long long)bytes,
+                 (unsigned long long)file_bytes, tensors, bits);
     } else if (tag == 3) {
         uint32_t l = 0;
         for (int k = 0; k < 4 && i < n; ++k) l = l << 8 | p[i++];
@@ -148,6 +160,14 @@ static void describe(const rec_copy *e, char *out, size_t cap) {
         uint64_t cnt = 0;
         for (int k = 0; k < 8; ++k) cnt = cnt << 8 | p[i++];
         snprintf(out, cap, "source=%.*s data_digest=%s count=%llu", (int)l, src, h, (unsigned long long)cnt);
+    } else if (tag == 18 && n >= 8) {
+        const int seat = p[1], req = p[2], found = p[3];
+        uint32_t l = 0;
+        i = 4;
+        for (int k = 0; k < 4; ++k) l = l << 8 | p[i++];
+        if (i + l > n) return;
+        snprintf(out, cap, "seat=%s required=U%d found=U%d pack=%.*s", seat == 0 ? "left" : seat == 1 ? "right" : "metacognate",
+                 req, found, (int)l, (const char *)p + i);
     } else if (tag == 12 && n >= 6) {
         const int side = p[i++];
         uint32_t l = 0;
@@ -201,25 +221,7 @@ static void json_str(FILE *f, const char *s, size_t n) {
     fputc('"', f);
 }
 
-/* ---- the stubs, labelled as such ---- */
-static bool stub_swap(void *self, pchie_err *err) {
-    (void)self;
-    (void)err;
-    return true;
-}
-static bool stub_interpret(void *self, const pchie_rec_feed *feed, pchie_rec_reading *out, pchie_err *err) {
-    (void)self;
-    (void)feed;
-    (void)out;
-    if (err) pchie_err_set(err, "right hemisphere: empty seat, no weights loaded");
-    return false;
-}
-static const char *stub_right_name(const void *self) {
-    (void)self;
-    return "right-empty-seat (stub, no weights)";
-}
-static const pchie_rec_interp_ops right_ops = {stub_swap, stub_interpret, NULL, stub_right_name, NULL, NULL};
-
+/* ---- the metacognate's compose: a labelled stub until a child pack exists ---- */
 static bool meta_compose(void *self, const char *query, const pchie_rec_reading *l, const pchie_rec_reading *r,
                          pchie_buf *answer, pchie_err *err) {
     (void)self;
@@ -272,7 +274,8 @@ static int fail(const char *what, const pchie_err *err) {
 int main(int argc, char **argv) {
     const char *engine = NULL, *ckpt = NULL, *pack = NULL, *say = NULL, *self_dir = NULL, *snap = NULL,
                *journal_out = NULL;
-    int threads = 12, gen = 16;
+    int threads = 12, gen = 16, right_read = 1;
+    const char *tcheck = NULL;
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
         const char *v = i + 1 < argc ? argv[i + 1] : NULL;
@@ -285,6 +288,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--journal") && v) journal_out = argv[++i];
         else if (!strcmp(a, "--threads") && v) threads = atoi(argv[++i]);
         else if (!strcmp(a, "--gen") && v) gen = atoi(argv[++i]);
+        else if (!strcmp(a, "--thread-check") && v) tcheck = argv[++i];
+        else if (!strcmp(a, "--no-right-read")) right_read = 0;
         else {
             fprintf(stderr, "pchie_pet: unexpected argument %s\n", a);
             return 2;
@@ -292,36 +297,63 @@ int main(int argc, char **argv) {
     }
     if (!engine || !ckpt || !pack || !say) {
         fprintf(stderr, "usage: pchie_pet --engine EXE --ckpt DIR --pack FILE.nq2 --say \"text\" [--threads N] [--gen N]"
-                        " [--self DIR] [--snapshot FILE.json] [--journal FILE.jsonl]\n");
+                        " [--self DIR] [--snapshot FILE.json] [--journal FILE.jsonl] [--no-right-read]"
+                        " [--thread-check N,M,...]\n");
         return 2;
     }
     pchie_err err;
     pchie_err_clear(&err);
-    static pchie_glimmer_process left;
+    static pchie_glimmer_process left, right;
     if (!pchie_glimmer_process_init(&left, engine, ckpt, PERSONA, "glimmer-left (NTSE nq2_glimmer_infer)", threads,
+                                    gen, 4, &err) ||
+        !pchie_glimmer_process_init(&right, engine, ckpt, PERSONA, "glimmer-right (NTSE nq2_glimmer_infer)", threads,
                                     gen, 4, &err))
         return fail("adapter", &err);
-    pchie_rec_interpreter right = {&right_ops, NULL};
     pchie_metacognate meta = {&meta_ops, NULL};
     static pchie_metacognate_system sys;
-    if (!pchie_metacognate_system_init(&sys, pchie_glimmer_process_interpreter(&left), right, meta, &err))
+    if (!pchie_metacognate_system_init(&sys, pchie_glimmer_process_interpreter(&left),
+                                       pchie_glimmer_process_interpreter(&right), meta, &err))
         return fail("harness init", &err);
+    /* The pet runs on U8 packs only: the seats refuse any other width before they stream it. */
+    if (!pchie_metacognate_system_require_pack_bits(&sys, 8, &err)) return fail("seat policy", &err);
     rec_log log = {0};
     sys.journal.observer = observe;
     sys.journal.observer_ctx = &log;
     const double t_start = now_s();
 
-    /* 1. the seating record: the harness streams and verifies the pack itself */
-    printf("seating %s in the left hemisphere (harness stream + verify)...\n", pack);
+    /* 1. the seating records: each seat reads the pack header first (U8 only), then the
+     * harness streams and verifies the pack itself. Both hemispheres and the metacognate
+     * seat take the same U8 pack. */
+    static const int sides[2] = {PCHIE_IV_LEFT, PCHIE_IV_RIGHT};
+    static const char *const side_names[2] = {"left hemisphere", "right hemisphere"};
+    const pchie_metacognate_pack_identity *seat_id[2] = {NULL, NULL};
+    double t, t_verify = 0;
+    for (int k = 0; k < 2; ++k) {
+        printf("seating %s in the %s (harness stream + verify)...\n", pack, side_names[k]);
+        fflush(stdout);
+        t = now_s();
+        if (!pchie_metacognate_system_load_hemisphere_pack(&sys, sides[k], pack, &err))
+            return fail("load_hemisphere_pack", &err);
+        const double dt = now_s() - t;
+        t_verify += dt;
+        seat_id[k] = pchie_metacognate_system_hemisphere_pack(&sys, sides[k]);
+        printf("  verified: generation %016llx, %llu tensor bytes + %llu header/directory/padding = %llu byte file, %u tensors, U%d (%.1f s)\n",
+               (unsigned long long)seat_id[k]->generation, (unsigned long long)seat_id[k]->total_bytes,
+               (unsigned long long)(seat_id[k]->file_bytes - seat_id[k]->total_bytes),
+               (unsigned long long)seat_id[k]->file_bytes, seat_id[k]->tensors, seat_id[k]->bits, dt);
+    }
+    printf("seating %s in the metacognate seat (harness stream + verify)...\n", pack);
     fflush(stdout);
-    double t = now_s();
-    if (!pchie_metacognate_system_load_hemisphere_pack(&sys, PCHIE_IV_LEFT, pack, &err))
-        return fail("load_hemisphere_pack", &err);
-    const double t_verify = now_s() - t;
-    const pchie_metacognate_pack_identity *id = pchie_metacognate_system_hemisphere_pack(&sys, PCHIE_IV_LEFT);
-    printf("  verified: generation %016llx, %llu bytes, %u tensors, U%d (%.1f s)\n",
-           (unsigned long long)id->generation, (unsigned long long)id->total_bytes, id->tensors, id->bits, t_verify);
-
+    t = now_s();
+    if (!pchie_metacognate_system_load_metacognate_pack(&sys, pack, &err)) return fail("load_metacognate_pack", &err);
+    const double dt_meta = now_s() - t;
+    t_verify += dt_meta;
+    const pchie_metacognate_pack_identity *meta_id = pchie_metacognate_system_metacognate_pack(&sys);
+    printf("  verified: generation %016llx, %llu tensor bytes + %llu header/directory/padding = %llu byte file, %u tensors, U%d (%.1f s)\n",
+           (unsigned long long)meta_id->generation, (unsigned long long)meta_id->total_bytes,
+           (unsigned long long)(meta_id->file_bytes - meta_id->total_bytes), (unsigned long long)meta_id->file_bytes,
+           meta_id->tensors, meta_id->bits, dt_meta);
+    const pchie_metacognate_pack_identity *id = seat_id[0];
     /* 2. the file's SHA-256, sealed through the existing tensor-feed seam */
     t = now_s();
     uint8_t fsha[32];
@@ -331,6 +363,11 @@ int main(int argc, char **argv) {
         return 1;
     }
     const double t_sha = now_s() - t;
+    if (fbytes != seat_id[0]->file_bytes || fbytes != seat_id[1]->file_bytes || fbytes != meta_id->file_bytes) {
+        fprintf(stderr, "pchie_pet: the file read here is %llu bytes but a seat recorded %llu; refusing to go on\n", fbytes,
+                (unsigned long long)seat_id[0]->file_bytes);
+        return 1;
+    }
     char fhex[65];
     hex(fsha, 32, fhex);
     char source[1400];
@@ -338,9 +375,10 @@ int main(int argc, char **argv) {
     if (!pchie_metacognate_system_feed_tensor(&sys, source, fsha, 32, &err)) return fail("feed_tensor", &err);
     printf("  file sha256 %s (%.1f s)\n", fhex, t_sha);
 
-    /* 3. direct the live interpreter to bind this pack */
-    if (!pchie_metacognate_system_switch_hemisphere_pack(&sys, PCHIE_IV_LEFT, pack, &err))
-        return fail("switch_hemisphere_pack", &err);
+    /* 3. direct each live interpreter to bind this pack */
+    for (int k = 0; k < 2; ++k)
+        if (!pchie_metacognate_system_switch_hemisphere_pack(&sys, sides[k], pack, &err))
+            return fail("switch_hemisphere_pack", &err);
 
     /* 4. the self comes home */
     pchie_pillars *pp = pchie_pillars_new();
@@ -372,6 +410,24 @@ int main(int argc, char **argv) {
     char mem_id[32];
     if (!pchie_pillars_remember(pp, told, mem_id, sizeof mem_id, &err)) return fail("remember", &err);
     printf("you said (%s): %s\n", mem_id, say);
+    /* The thread check re-reads exactly this memory later, outside the journal: build the
+     * same sample now, in a second pillars object that is not attached to the journal. */
+    pchie_buf tc_sample;
+    pchie_buf_init(&tc_sample);
+    if (tcheck) {
+        pchie_pillars *pp2 = pchie_pillars_new();
+        if (!pp2) return 1;
+        if (self_dir) {
+            pchie_err le;
+            pchie_err_clear(&le);
+            pchie_pillars_load(pp2, self_dir, &le);
+        }
+        char id2[32];
+        if (!pchie_pillars_remember(pp2, told, id2, sizeof id2, &err) ||
+            !pchie_pillars_sample(pp2, PCHIE_PILLAR_MEMORY, (size_t)-1, &tc_sample, &err))
+            return fail("thread-check sample", &err);
+        pchie_pillars_free(pp2);
+    }
     printf("the pet is thinking on real weights (slow on this CPU; expect minutes)...\n");
     fflush(stdout);
     pchie_rec_reading reading;
@@ -381,6 +437,22 @@ int main(int argc, char **argv) {
         return fail("sample_pillar", &err);
     const double t_reply = now_s() - t;
     const char *reply = pchie_buf_cstr(&reading.text);
+    /* The right hemisphere reads the very same memory (before the pet's own reply is added). */
+    pchie_rec_reading rreading;
+    pchie_rec_reading_init(&rreading);
+    double t_right = 0;
+    bool right_same = false;
+    if (right_read) {
+        printf("the right hemisphere reads the same memory on the same pack...\n");
+        fflush(stdout);
+        t = now_s();
+        if (!pchie_metacognate_system_sample_pillar(&sys, PCHIE_IV_RIGHT, PCHIE_PILLAR_MEMORY, (size_t)-1, &rreading, &err))
+            return fail("sample_pillar (right)", &err);
+        t_right = now_s() - t;
+        right_same = memcmp(rreading.digest, reading.digest, 32) == 0;
+        printf("right hemisphere says (off the weights): %s\n  same reply as the left: %s; engine run %.1f s, stop=%s\n",
+               pchie_buf_cstr(&rreading.text), right_same ? "YES (digests equal)" : "NO", right.last_seconds, right.last_stop);
+    }
     char *said = malloc(strlen(reply) + 8);
     if (!said) return 1;
     sprintf(said, "pet: %s", reply);
@@ -443,8 +515,51 @@ int main(int argc, char **argv) {
     }
     printf("journal head %s\n", hh);
     printf("head recomputed from the records alone: %s\n", recomputed ? "MATCH" : "MISMATCH");
-    printf("total %.1f s (verify %.1f s, file hash %.1f s, reply %.1f s)\n", now_s() - t_start, t_verify, t_sha, t_reply);
+    printf("total %.1f s (verify %.1f s across three seats, file hash %.1f s, left reply %.1f s, right read %.1f s)\n",
+           now_s() - t_start, t_verify, t_sha, t_reply, t_right);
 
+    /* Thread check: the same memory sample, the same pack, other thread counts. Run after the
+     * head is sealed, straight through the adapter, so nothing here touches the journal. */
+    enum { TC_MAX = 8 };
+    int tc_threads[TC_MAX], tc_n = 0;
+    bool tc_match[TC_MAX];
+    double tc_secs[TC_MAX];
+    bool tc_sample_ok = false;
+    if (tcheck) {
+        uint8_t sd[32], jd[32];
+        pchie_sha256(tc_sample.data, tc_sample.len, sd);
+        for (size_t i = log.n; i-- > 0;)
+            if (log.v[i].len >= 75 && log.v[i].payload[0] == 9 && log.v[i].payload[1] == PCHIE_IV_LEFT) {
+                memcpy(jd, log.v[i].payload + 11, 32);
+                tc_sample_ok = memcmp(sd, jd, 32) == 0;
+                break;
+            }
+        printf("\nthread check (left engine, same memory; sample digest %s the sealed one):\n",
+               tc_sample_ok ? "equals" : "DIFFERS FROM");
+        char list[128];
+        snprintf(list, sizeof list, "%s", tcheck);
+        const pchie_rec_interpreter li = pchie_glimmer_process_interpreter(&left);
+        for (char *tok = strtok(list, ","); tok && tc_n < TC_MAX; tok = strtok(NULL, ",")) {
+            const int n = atoi(tok);
+            if (n < 1) continue;
+            left.threads = n;
+            pchie_rec_reading rd;
+            pchie_rec_reading_init(&rd);
+            t = now_s();
+            const bool ok = li.ops->interpret_sample(li.self, PCHIE_PILLAR_MEMORY, tc_sample.data, tc_sample.len, &rd, &err);
+            const double secs = now_s() - t;
+            tc_threads[tc_n] = n;
+            tc_match[tc_n] = ok && memcmp(rd.digest, reading.digest, 32) == 0;
+            tc_secs[tc_n] = secs;
+            printf("  %2d threads: %s (%.1f s real-world, reply digest %.16s)\n", n,
+                   ok ? (tc_match[tc_n] ? "reply identical to the sealed reply" : "REPLY DIFFERS") : "run failed", secs,
+                   ok ? (hex(rd.digest, 32, desc), desc) : "-");
+            ++tc_n;
+            pchie_rec_reading_free(&rd);
+        }
+        left.threads = threads;
+    }
+    pchie_buf_free(&tc_sample);
     if (journal_out) {
         FILE *f = fopen(journal_out, "wb");
         if (f) {
@@ -474,10 +589,32 @@ int main(int argc, char **argv) {
             json_str(f, left.label, strlen(left.label));
             fprintf(f, ", \"pack\": ");
             json_str(f, pack, strlen(pack));
-            fprintf(f, ", \"generation\": \"%016llx\", \"bits\": %d, \"tensors\": %u, \"bytes\": %llu, \"file_sha256\": \"%s\"},\n",
-                    (unsigned long long)id->generation, id->bits, id->tensors, (unsigned long long)id->total_bytes, fhex);
-            fprintf(f, "  \"right\": {\"interpreter\": \"%s\"},\n  \"metacognate\": \"%s\",\n", stub_right_name(NULL),
-                    meta_name(NULL));
+            fprintf(f, ", \"generation\": \"%016llx\", \"bits\": %d, \"tensors\": %u, \"bytes\": %llu, \"file_bytes\": %llu, \"file_sha256\": \"%s\"},\n",
+                    (unsigned long long)id->generation, id->bits, id->tensors, (unsigned long long)id->total_bytes,
+                    (unsigned long long)id->file_bytes, fhex);
+            fprintf(f, "  \"pack_policy\": \"U8 only (JD, Dec 6, 2026)\",\n");
+            fprintf(f, "  \"right\": {\"interpreter\": ");
+            json_str(f, right.label, strlen(right.label));
+            fprintf(f, ", \"pack\": ");
+            json_str(f, pack, strlen(pack));
+            fprintf(f, ", \"generation\": \"%016llx\", \"bits\": %d, \"tensors\": %u, \"bytes\": %llu, \"file_bytes\": %llu, \"file_sha256\": \"%s\"",
+                    (unsigned long long)seat_id[1]->generation, seat_id[1]->bits, seat_id[1]->tensors,
+                    (unsigned long long)seat_id[1]->total_bytes, (unsigned long long)seat_id[1]->file_bytes, fhex);
+            if (right_read) {
+                fprintf(f, ", \"reply\": ");
+                json_str(f, pchie_buf_cstr(&rreading.text), rreading.text.len);
+                fprintf(f, ", \"same_as_left\": %s, \"engine_seconds\": %.1f", right_same ? "true" : "false", right.last_seconds);
+            }
+            fprintf(f, "},\n  \"metacognate_seat\": {\"pack\": ");
+            json_str(f, pack, strlen(pack));
+            fprintf(f, ", \"generation\": \"%016llx\", \"bits\": %d, \"tensors\": %u, \"bytes\": %llu, \"file_bytes\": %llu, \"compose\": \"stub passthrough, no child pack yet\"},\n",
+                    (unsigned long long)meta_id->generation, meta_id->bits, meta_id->tensors,
+                    (unsigned long long)meta_id->total_bytes, (unsigned long long)meta_id->file_bytes);
+            fprintf(f, "  \"thread_check\": [");
+            for (int i = 0; i < tc_n; ++i)
+                fprintf(f, "%s{\"threads\": %d, \"identical\": %s, \"seconds\": %.1f}", i ? ", " : "", tc_threads[i],
+                        tc_match[i] ? "true" : "false", tc_secs[i]);
+            fprintf(f, "],\n  \"metacognate\": \"%s\",\n", meta_name(NULL));
             fprintf(f, "  \"exchange\": {\"said\": ");
             json_str(f, say, strlen(say));
             fprintf(f, ", \"reply\": ");
@@ -520,10 +657,12 @@ int main(int argc, char **argv) {
         }
     }
     pchie_rec_reading_free(&reading);
+    pchie_rec_reading_free(&rreading);
     pchie_metacognate_system_destroy(&sys);
     pchie_pillars_free(pp);
     free(told);
     free(said);
     pchie_glimmer_process_free(&left);
+    pchie_glimmer_process_free(&right);
     return recomputed ? 0 : 3;
 }
