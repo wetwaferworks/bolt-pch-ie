@@ -163,7 +163,12 @@ void pchie_pet_describe(const pchie_pet_rec *e, char *out, size_t cap) {
     } else if ((tag == 0x74 || tag == 0x75) && n >= 10) {
         uint64_t cnt = 0;
         for (int k = 0; k < 8; ++k) cnt = cnt << 8 | p[2 + k];
-        snprintf(out, cap, "pillar=%d entries=%llu", p[1], (unsigned long long)cnt);
+        if (tag == 0x74 && n >= 42) {
+            pchie_pet_hex(p + 10, 32, h);
+            snprintf(out, cap, "pillar=%d entries=%llu prev_sitting_head=%s", p[1], (unsigned long long)cnt, h);
+        } else {
+            snprintf(out, cap, "pillar=%d entries=%llu", p[1], (unsigned long long)cnt);
+        }
     }
 }
 

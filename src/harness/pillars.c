@@ -550,7 +550,26 @@ bool pchie_pillars_save(pchie_pillars *pp, const char *dir, pchie_err *err) {
     return true;
 }
 
-bool pchie_pillars_load(pchie_pillars *pp, const char *dir, pchie_err *err) {
+/* A linked load record: u8 kind | u64be entry count | previous sitting head[32]. Unlike the
+ * plain load's record, a seal failure here fails the load: the link is the point. */
+static bool seal_load(pchie_pillars *pp, pchie_pillar_kind kind, const uint8_t link[32], pchie_err *err) {
+    pchie_bytebuf jb;
+    pchie_bytes_init(&jb);
+    pchie_bytes_put_u8(&jb, PCHIE_PILLAR_EV_LOAD);
+    pchie_bytes_put_u8(&jb, (uint8_t)kind);
+    pchie_bytes_put_u64be(&jb, (uint64_t)pp->sets[kind].n);
+    pchie_bytes_put(&jb, link, 32);
+    const pchie_chain_record rec = {PCHIE_REC_CUSTOM, jb.p, jb.n};
+    const char *e2 = NULL;
+    const bool ok = !jb.oom && pchie_chain_append(pp->journal, &rec, &e2);
+    pchie_bytes_free(&jb);
+    if (!ok && err) pchie_err_set(err, "pillars: the linked load record could not be sealed (%s)", e2 ? e2 : "out of memory");
+    return ok;
+}
+/* link == NULL: the plain load (a missing file loads empty and seals nothing). link != NULL:
+ * every pillar seals its 0x74 record, missing or not, and each record carries the
+ * previous sitting's head after the entry count. */
+static bool load_impl(pchie_pillars *pp, const char *dir, const uint8_t *link, pchie_err *err) {
     if (!pp || !dir) {
         if (err) pchie_err_set(err, "pillars: bad load source");
         return false;
@@ -570,12 +589,15 @@ bool pchie_pillars_load(pchie_pillars *pp, const char *dir, pchie_err *err) {
                 free(pp->sets[k].items[i].value);
             }
             pp->sets[k].n = 0;
+            if (link && !seal_load(pp, (pchie_pillar_kind)k, link, err)) return false;
             continue;
         }
         const bool ok = parse_pillar(pp, (pchie_pillar_kind)k, data, len, err);
         free(data);
         if (!ok) return false;
-        if (pp->journal) {
+        if (link) {
+            if (!seal_load(pp, (pchie_pillar_kind)k, link, err)) return false;
+        } else if (pp->journal) {
             pchie_bytebuf jb;
             pchie_bytes_init(&jb);
             pchie_bytes_put_u8(&jb, PCHIE_PILLAR_EV_LOAD);
@@ -588,6 +610,20 @@ bool pchie_pillars_load(pchie_pillars *pp, const char *dir, pchie_err *err) {
         }
     }
     return true;
+}
+
+bool pchie_pillars_load(pchie_pillars *pp, const char *dir, pchie_err *err) { return load_impl(pp, dir, NULL, err); }
+
+bool pchie_pillars_load_linked(pchie_pillars *pp, const char *dir, const uint8_t prev_head[32], pchie_err *err) {
+    if (!prev_head) {
+        if (err) pchie_err_set(err, "pillars: a linked load needs the previous sitting's head");
+        return false;
+    }
+    if (!pp || !pp->journal) {
+        if (err) pchie_err_set(err, "pillars: a linked load needs a bound journal (the link is a journal record)");
+        return false;
+    }
+    return load_impl(pp, dir, prev_head, err);
 }
 
 bool pchie_pillars_emotion_file_verify(const pchie_pillars *pp, const char *dir, pchie_err *err) {
