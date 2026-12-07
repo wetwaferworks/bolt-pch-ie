@@ -288,72 +288,7 @@ static bool file_sha256(const char *path, uint8_t out[32], unsigned long long *b
     return ok;
 }
 
-/* ---- the verify cache: one plain-text file in the self folder ----
- * It remembers a pack that was streamed and verified, plus its file SHA-256, keyed by the
- * path, the size and the modification time. A later sitting reuses it only while all three
- * still match, and the journal records each reuse (VERIFY_REUSED). --reverify ignores it. */
-static bool cache_hex(const char *s, uint8_t *out, size_t n) {
-    for (size_t i = 0; i < n; ++i) {
-        unsigned v = 0;
-        if (sscanf(s + 2 * i, "%2x", &v) != 1) return false;
-        out[i] = (uint8_t)v;
-    }
-    return true;
-}
-static bool cache_read(const char *file, pchie_pack_verify_memo *m, uint8_t fsha[32], char *when, size_t wl) {
-    FILE *f = fopen(file, "rb");
-    if (!f) return false;
-    char line[1400], dig[80] = "", sha[80] = "";
-    memset(m, 0, sizeof *m);
-    unsigned long long fb = 0, mt = 0, gen = 0, tb = 0;
-    unsigned tens = 0;
-    int bits = 0, got = 0;
-    when[0] = '\0';
-    while (fgets(line, sizeof line, f)) {
-        line[strcspn(line, "\r\n")] = '\0';
-        if (!strncmp(line, "path ", 5)) { snprintf(m->path, sizeof m->path, "%s", line + 5); ++got; }
-        else if (sscanf(line, "file_bytes %llu", &fb) == 1) ++got;
-        else if (sscanf(line, "mtime %llu", &mt) == 1) ++got;
-        else if (sscanf(line, "generation %llx", &gen) == 1) ++got;
-        else if (sscanf(line, "tensor_bytes %llu", &tb) == 1) ++got;
-        else if (sscanf(line, "tensors %u", &tens) == 1) ++got;
-        else if (sscanf(line, "bits %d", &bits) == 1) ++got;
-        else if (sscanf(line, "identity %64s", dig) == 1) ++got;
-        else if (sscanf(line, "file_sha256 %64s", sha) == 1) ++got;
-        else if (!strncmp(line, "verified ", 9)) snprintf(when, wl, "%s", line + 9);
-    }
-    fclose(f);
-    if (got != 9 || strlen(dig) != 64 || strlen(sha) != 64 || !cache_hex(dig, m->digest, 32) || !cache_hex(sha, fsha, 32)) return false;
-    m->file_bytes = fb;
-    m->mtime = mt;
-    m->generation = gen;
-    m->total_bytes = tb;
-    m->tensors = tens;
-    m->bits = bits;
-    m->valid = true;
-    m->how = 2;
-    snprintf(m->where, sizeof m->where, "the verify cache %s, written %s", file, when[0] ? when : "(no date)");
-    return true;
-}
-static void cache_write(const char *file, const pchie_pack_verify_memo *m, const char *fhex) {
-    char dh[65];
-    static const char d[] = "0123456789abcdef";
-    for (int i = 0; i < 32; ++i) {
-        dh[2 * i] = d[m->digest[i] >> 4];
-        dh[2 * i + 1] = d[m->digest[i] & 15];
-    }
-    dh[64] = '\0';
-    char when[64];
-    time_t now = time(NULL);
-    strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S local time", localtime(&now));
-    FILE *f = fopen(file, "wb");
-    if (!f) return;
-    fprintf(f, "Tensor Pets verify cache: this pack was streamed and verified end to end, and its file hashed.\n");
-    fprintf(f, "path %s\nfile_bytes %llu\nmtime %llu\ngeneration %016llx\ntensor_bytes %llu\ntensors %u\nbits %d\nidentity %s\nfile_sha256 %s\nverified %s\n",
-            m->path, (unsigned long long)m->file_bytes, (unsigned long long)m->mtime, (unsigned long long)m->generation,
-            (unsigned long long)m->total_bytes, m->tensors, m->bits, dh, fhex, when);
-    fclose(f);
-}
+#include "pet_verify_cache.h"
 
 /* Streaming: the left hemisphere's reply is shown as it grows, one piece per kept token,
  * with the time since the reply started, so the first words appear long before the end. */
@@ -431,6 +366,9 @@ int main(int argc, char **argv) {
      * need the live engine (nq2_glimmer_live); --one-shot --no-gpu --no-spec with no
      * --mirror or --kv gives the original engine exactly its old arguments. The original
      * engine (nq2_glimmer_infer) knows none of them, so with it they are all off. */
+    /* The self folder exists from the start of the first sitting, so the verify cache and the
+     * KV file written during it are kept (they were lost on a fresh self before). */
+    if (self_dir) pvc_mkdir(self_dir);
     const int legacy = strstr(engine, "nq2_glimmer_infer") != NULL;
     if (legacy) {
         resident = 0; gpu = 0; spec = 0; stream = 0; prefix_kv = 0;
