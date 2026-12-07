@@ -380,7 +380,7 @@ static int fail(const char *what, const pchie_err *err) {
 int main(int argc, char **argv) {
     const char *engine = NULL, *ckpt = NULL, *pack = NULL, *say = NULL, *self_dir = NULL, *snap = NULL,
                *journal_out = NULL;
-    int threads = 8, gen = 16, right_read = 1, resident = 1, gpu = 1, spec = 4, reverify = 0, twin = 1, stream = 1, prefix_kv = 1;
+    int threads = 8, gen = 16, right_read = 1, resident = 1, gpu = 1, spec = 0, reverify = 0, twin = 1, stream = 1, prefix_kv = 1;
     const char *tcheck = NULL, *mirror = NULL, *kvfile = NULL, *vcache = NULL;
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
@@ -440,7 +440,7 @@ int main(int argc, char **argv) {
     for (int k = 0; k < 2 && !legacy; ++k) {
         both[k]->resident = resident != 0;
         if (resident || !gpu) both[k]->gpu = gpu ? -1 : 0;
-        if (resident || spec != 4) both[k]->spec = spec;
+        if (resident || spec != 0) both[k]->spec = spec;
         if (resident) both[k]->prompt_room = 2000;
         if (mirror) snprintf(both[k]->mirror, sizeof both[k]->mirror, "%s", mirror);
     }
