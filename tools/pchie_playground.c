@@ -17,15 +17,24 @@
  * turn when it is short. The process runs at below-normal priority (the engine child
  * inherits it); --affinity HEX pins it (children inherit that too).
  *
+ * Engine switches are the pet's (pchie_c/pet_engine_setup.h): --mirror FILE, --kv FILE, --spec K,
+ * --no-spec, --no-gpu, --one-shot, --right-own-read, --no-stream, --no-kv, --verify-cache FILE,
+ * --reverify, and --bare (pass nothing beyond the adapter's own defaults). This tool builds no
+ * engine arguments itself and names no engine flag path; the adapter does that. The verify
+ * cache works as in pchie_pet: a later sitting skips the stream and the file hash while the pack
+ * is unchanged, and the journal says so.
+ *
  * usage: pchie_playground --pack FILE.nq2 (--engine EXE --ckpt DIR | --stub)
  *          [--self DIR] [--script FILE] [--journal FILE.jsonl] [--threads N] [--gen N]
- *          [--history N] [--right] [--affinity HEX] [--min-free-mb N]
+ *          [--history N] [--right] [--affinity HEX] [--min-free-mb N] [engine switches]
  * Co-implementation: JD and Master Chief. MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #define _FILE_OFFSET_BITS 64
 #include "pchie_c/common.h"
 #include "pchie_c/glimmer_process.h"
+#include "pchie_c/pet_engine_setup.h"
 #include "pchie_c/pet_session.h"
 #include "pchie_c/sha256.h"
+#include "pet_verify_cache.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -98,6 +107,18 @@ static pchie_rec_interpreter make_stub(const char *label) {
     return (pchie_rec_interpreter){&stub_ops, st};
 }
 
+/* ---- the reply as it grows (resident engine with streaming) ---- */
+typedef struct {
+    int pieces;
+} live_view;
+static void on_piece(void *ctx, const char *text) {
+    live_view *lv = ctx;
+    if (!lv->pieces) printf("pet> ");
+    ++lv->pieces;
+    fputs(text, stdout);
+    fflush(stdout);
+}
+
 static double now_s(void) {
     struct timespec ts;
     timespec_get(&ts, TIME_UTC);
@@ -135,8 +156,11 @@ static int fail(const char *what, const pchie_err *err) {
 int main(int argc, char **argv) {
     const char *engine = NULL, *ckpt = NULL, *pack = NULL, *self_dir = NULL, *script = NULL, *journal_out = NULL,
                *affinity = NULL;
-    int threads = 4, gen = 16, history = 4, stub = 0, side = PCHIE_IV_LEFT;
+    /* threads, gen and history are adapter-init values with no "unset": they mirror pchie_pet. */
+    int threads = 8, gen = 16, history = 4, stub = 0, side = PCHIE_IV_LEFT;
     long long min_free = 1536;
+    pchie_pet_engine_opts eo;
+    pchie_pet_engine_opts_init(&eo);
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
         const char *v = i + 1 < argc ? argv[i + 1] : NULL;
@@ -153,6 +177,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--min-free-mb") && v) min_free = atoll(argv[++i]);
         else if (!strcmp(a, "--stub")) stub = 1;
         else if (!strcmp(a, "--right")) side = PCHIE_IV_RIGHT;
+        else if (pchie_pet_engine_opts_parse(&eo, argc, argv, &i)) {}
         else {
             fprintf(stderr, "pchie_playground: unexpected argument %s\n", a);
             return 2;
@@ -161,7 +186,8 @@ int main(int argc, char **argv) {
     if (!pack || (!stub && (!engine || !ckpt)) || threads < 1 || gen < 1 || history < 1) {
         fprintf(stderr, "usage: pchie_playground --pack FILE.nq2 (--engine EXE --ckpt DIR | --stub) [--self DIR]"
                         " [--script FILE] [--journal FILE.jsonl] [--threads N] [--gen N] [--history N] [--right]"
-                        " [--affinity HEX] [--min-free-mb N]\n");
+                        " [--affinity HEX] [--min-free-mb N] [--mirror FILE] [--kv FILE] [--verify-cache FILE] [--spec K | --no-spec]"
+                        " [--no-gpu] [--one-shot] [--reverify] [--right-own-read] [--no-stream] [--no-kv] [--bare]\n");
         return 2;
     }
     be_polite(affinity);
@@ -173,6 +199,7 @@ int main(int argc, char **argv) {
     pchie_err err;
     pchie_err_clear(&err);
     static pchie_glimmer_process left, right;
+    static live_view lv;
     pchie_rec_interpreter li, ri;
     if (stub) {
         printf("STUB MODE: the built-in stub has no model and no weights; its replies are labelled [stub, no model].\n");
@@ -184,6 +211,15 @@ int main(int argc, char **argv) {
             !pchie_glimmer_process_init(&right, engine, ckpt, PERSONA, "glimmer-right (NTSE nq2_glimmer_infer)", threads,
                                         gen, history, &err))
             return fail("adapter", &err);
+        pchie_pet_engine_opts_resolve(&eo, engine);
+        if (self_dir) pvc_mkdir(self_dir);
+        pchie_pet_engine_apply(&eo, &left, &right, self_dir);
+        if (eo.legacy) printf("engine: the original nq2_glimmer_infer, so the speed-ups are off\n");
+        pchie_pet_engine_describe(&eo, stdout);
+        if (!eo.bare && eo.stream && eo.resident) {
+            left.on_piece = on_piece;
+            left.on_piece_ctx = &lv;
+        }
         li = pchie_glimmer_process_interpreter(&left);
         ri = pchie_glimmer_process_interpreter(&right);
     }
@@ -193,13 +229,41 @@ int main(int argc, char **argv) {
     printf("metacognate compose: %s\n", meta_name(NULL));
     printf("mood and emotion: displayed only, never derived here; needs: %s\n", PCHIE_PET_NEEDS_TODO);
     int rc = 0;
+    /* Verify once, seat many; a trusted verify cache also skips the stream and the file hash. */
+    pchie_metacognate_system_reuse_verification(&ps.sys, !eo.reverify);
+    char vcache_buf[1200] = "";
+    const char *vcache = eo.verify_cache;
+    if (!vcache && self_dir) {
+        snprintf(vcache_buf, sizeof vcache_buf, "%s/pack-verified.txt", self_dir);
+        vcache = vcache_buf;
+    }
+    pchie_pet_seat_opts so = {NULL, NULL};
+    uint8_t cached_sha[32];
+    if (!eo.reverify && vcache) {
+        pchie_pack_verify_memo cm;
+        char when[80];
+        if (cache_read(vcache, &cm, cached_sha, when, sizeof when) && !strcmp(cm.path, pack)) {
+            pchie_err ce;
+            pchie_err_clear(&ce);
+            if (pchie_metacognate_system_trust_verified(&ps.sys, &cm, &ce)) {
+                so.cached_sha = cached_sha;
+                so.cache_path = vcache;
+                printf("verify cache: %s matches (same path, %llu bytes, same modification time; verified %s)\n", vcache,
+                       (unsigned long long)cm.file_bytes, when);
+            } else
+                printf("verify cache: not used (%s)\n", ce.msg);
+        }
+    }
     pchie_pet_seating seat;
     const double t0 = now_s();
-    if (!pchie_pet_session_seat(&ps, pack, stdout, &seat, &err)) {
+    if (!pchie_pet_session_seat_ex(&ps, pack, stdout, &so, &seat, &err)) {
         rc = fail("seating", &err);
         goto done;
     }
-    printf("seated %s in all three seats in %.1f s (file sha256 %s)\n", pack, now_s() - t0, seat.file_hex);
+    if (!seat.sha_from_cache && !eo.reverify && vcache && pchie_metacognate_system_verify_memo(&ps.sys))
+        cache_write(vcache, pchie_metacognate_system_verify_memo(&ps.sys), seat.file_hex);
+    printf("seated %s in all three seats in %.1f s (file sha256 %s%s)\n", pack, now_s() - t0, seat.file_hex,
+           seat.sha_from_cache ? ", from the verify cache" : "");
     if (!pchie_pet_session_load_self(&ps, self_dir, PERSONA, &err)) {
         rc = fail("self", &err);
         goto done;
@@ -238,12 +302,16 @@ int main(int argc, char **argv) {
         pchie_buf_init(&reply);
         pchie_err_clear(&err);
         const size_t mem_before = pchie_pillars_count(ps.pp, PCHIE_PILLAR_MEMORY);
+        lv.pieces = 0;
         const double ts = now_s();
         const bool ok = pchie_pet_session_turn(&ps, side, line, &reply, &err);
         const double dt = now_s() - ts;
-        if (ok) printf("pet> %s\n     (%.1f s, %s hemisphere)\n", pchie_buf_cstr(&reply) ? pchie_buf_cstr(&reply) : "", dt,
-                       side == PCHIE_IV_LEFT ? "left" : "right");
-        else if (pchie_pillars_count(ps.pp, PCHIE_PILLAR_MEMORY) == mem_before)
+        if (ok && lv.pieces) printf("\n     (%.1f s, %s hemisphere, streamed)\n", dt, side == PCHIE_IV_LEFT ? "left" : "right");
+        else if (ok) printf("pet> %s\n     (%.1f s, %s hemisphere)\n", pchie_buf_cstr(&reply) ? pchie_buf_cstr(&reply) : "", dt,
+                            side == PCHIE_IV_LEFT ? "left" : "right");
+        if (!ok && lv.pieces) printf("\n");
+        if (ok) {
+        } else if (pchie_pillars_count(ps.pp, PCHIE_PILLAR_MEMORY) == mem_before)
             printf("(refused: %s; nothing was remembered)\n", err.msg);
         else printf("(no reply: %s; your line stays remembered and sealed)\n", err.msg);
         pchie_buf_free(&reply);
