@@ -355,6 +355,17 @@ static void cache_write(const char *file, const pchie_pack_verify_memo *m, const
     fclose(f);
 }
 
+/* Streaming: the left hemisphere's reply is shown as it grows, one piece per kept token,
+ * with the time since the reply started, so the first words appear long before the end. */
+typedef struct { double t0; int pieces; } live_view;
+static double now_s(void);
+static void on_piece(void *ctx, const char *text) {
+    live_view *v = (live_view *)ctx;
+    if (v->pieces++ == 0) printf("  live (first token at %.1f s): ", now_s() - v->t0);
+    fputs(text, stdout);
+    fflush(stdout);
+}
+
 static double now_s(void) {
     struct timespec ts;
     timespec_get(&ts, TIME_UTC);
@@ -369,7 +380,7 @@ static int fail(const char *what, const pchie_err *err) {
 int main(int argc, char **argv) {
     const char *engine = NULL, *ckpt = NULL, *pack = NULL, *say = NULL, *self_dir = NULL, *snap = NULL,
                *journal_out = NULL;
-    int threads = 8, gen = 16, right_read = 1, resident = 1, gpu = 1, spec = 4, reverify = 0, twin = 1;
+    int threads = 8, gen = 16, right_read = 1, resident = 1, gpu = 1, spec = 4, reverify = 0, twin = 1, stream = 1;
     const char *tcheck = NULL, *mirror = NULL, *kvfile = NULL, *vcache = NULL;
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
@@ -394,6 +405,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--one-shot")) resident = 0;
         else if (!strcmp(a, "--reverify")) reverify = 1;
         else if (!strcmp(a, "--right-own-read")) twin = 0;
+        else if (!strcmp(a, "--no-stream")) stream = 0;
         else {
             fprintf(stderr, "pchie_pet: unexpected argument %s\n", a);
             return 2;
@@ -403,7 +415,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: pchie_pet --engine EXE --ckpt DIR --pack FILE.nq2 --say \"text\" [--threads N] [--gen N]"
                         " [--self DIR] [--snapshot FILE.json] [--journal FILE.jsonl] [--no-right-read]"
                         " [--thread-check N,M,...] [--mirror FILE] [--kv FILE] [--verify-cache FILE] [--spec K | --no-spec]"
-                        " [--no-gpu] [--one-shot] [--reverify] [--right-own-read]\n");
+                        " [--no-gpu] [--one-shot] [--reverify] [--right-own-read] [--no-stream]\n");
         return 2;
     }
     pchie_err err;
@@ -427,6 +439,8 @@ int main(int argc, char **argv) {
     }
     if (kvfile) snprintf(left.kv, sizeof left.kv, "%s", kvfile);
     if (twin) right.twin = &left;
+    static live_view lv;
+    if (stream && resident) { left.on_piece = on_piece; left.on_piece_ctx = &lv; }
     char vcache_buf[1200] = "";
     if (!vcache && self_dir) {
         snprintf(vcache_buf, sizeof vcache_buf, "%s/pack-verified.txt", self_dir);
@@ -585,9 +599,13 @@ int main(int argc, char **argv) {
     pchie_rec_reading reading;
     pchie_rec_reading_init(&reading);
     t = now_s();
+    lv.t0 = t;
+    lv.pieces = 0;
     if (!pchie_metacognate_system_sample_pillar(&sys, PCHIE_IV_LEFT, PCHIE_PILLAR_MEMORY, (size_t)-1, &reading, &err))
         return fail("sample_pillar", &err);
     const double t_reply = now_s() - t;
+    if (lv.pieces) printf("\n  (streamed %d pieces in %.1f s)\n", lv.pieces, t_reply);
+    left.on_piece = NULL;
     const char *reply = pchie_buf_cstr(&reading.text);
     /* The right hemisphere reads the very same memory (before the pet's own reply is added). */
     pchie_rec_reading rreading;
