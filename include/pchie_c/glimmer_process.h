@@ -13,8 +13,12 @@
  * the engine's greedy reply is the reading.
  *
  * Contract duties:
- *   - swap and load_pack reset the context. Each interpretation is a fresh engine
- *     process, so no KV cache or context survives between consultations (the P5 duty).
+ *   - swap and load_pack reset the context. By default each interpretation is a fresh
+ *     engine process. With resident on, one engine process serves every interpretation
+ *     of a bound pack and keeps the last chat's keys and values; a reply still depends
+ *     only on the prompt it is given (the cache skips only positions whose token ids
+ *     match exactly, and the result is the same bits), and load_pack of another pack
+ *     stops that process, so nothing of one pack's context reaches another (the P5 duty).
  *   - Untrusted text cannot become control tokens: any special token id (200000 and up)
  *     that the tokenizer produces from pillar text is refused, and the interpretation
  *     fails instead of running.
@@ -52,6 +56,23 @@ typedef struct {
     int last_prompt_tokens;
     char last_stop[32];    /* "eot", "eom", "cap" or "" */
     pchie_buf last_raw;    /* the engine's full stdout for the last generation */
+    /* Speed-ups (Dec 6, 2026). After init every one is off or left to the engine, so an
+     * older engine binary sees exactly the arguments it always did. */
+    int prompt_room;                     /* longest prompt in tokens: 78 for nq2_glimmer_infer's fixed 80 positions */
+    char mirror[PCHIE_GLIMMER_PATH_CAP]; /* a byte-identical copy of the pack on a second drive (engine --mirror) */
+    char kv[PCHIE_GLIMMER_PATH_CAP];     /* the engine's KV file (--kv); "" = none */
+    bool resident;                       /* one engine process per bound pack (see the contract above) */
+    int gpu;                             /* -1 = the engine's default, 0 = --no-gpu */
+    int spec;                            /* -1 = the engine's default, 0 = --no-spec, K = --spec K */
+    void *twin;                          /* another adapter on the same pack: an identical prompt takes its reading */
+    bool last_reused;                    /* the last reading came from the twin, not from an engine run */
+    uint64_t reused;                     /* readings taken from the twin */
+    pchie_buf last_ids, last_reply;      /* the last prompt (token ids) and its reply, for a twin */
+    double start_seconds;                /* the resident engine's start-up time */
+    uint64_t starts;                     /* resident engine start-ups */
+    pchie_buf start_raw;                 /* what it printed while starting */
+    void *child_proc, *child_in, *child_out;
+    bool child_up;
 } pchie_glimmer_process;
 
 /* Set up the adapter. No pack is bound yet: bind one with
