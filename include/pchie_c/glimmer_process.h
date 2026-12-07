@@ -52,6 +52,7 @@ typedef struct {
     uint64_t resets;       /* context resets (swap + load_pack) */
     uint64_t runs;         /* engine generations completed */
     double last_seconds;   /* wall time of the last generation, seconds */
+    int last_kv_reused;    /* prompt positions the engine reused from its saved KV last run (-1 if not reported) */
     double last_prefill;   /* the engine's own prefill time for the last run, seconds (0 if not reported) */
     int last_prompt_tokens;
     char last_stop[32];    /* "eot", "eom", "cap" or "" */
@@ -91,6 +92,8 @@ pchie_rec_interpreter pchie_glimmer_process_interpreter(pchie_glimmer_process *g
 void pchie_glimmer_process_free(pchie_glimmer_process *g);
 /* The engine command line the adapter would run (argv[0] is the engine; no mode or prompt
  * arguments). bufs holds the number strings. Returns the count (at most 16). For tests and logs. */
+/* Prompt positions the engine reports reusing from its saved KV ("kv: reused N of M"), or -1. */
+int pchie_glimmer_kv_reused(const char *engine_output);
 int pchie_glimmer_process_argv(const pchie_glimmer_process *g, const char **argv, char bufs[3][16]);
 
 /* Run a program with an argument vector (no shell), capture its stdout into out, and

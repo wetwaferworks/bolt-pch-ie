@@ -276,6 +276,15 @@ static int gl_build_argv(const pchie_glimmer_process *g, const char **argv, char
     if (g->spec > 0) { argv[n++] = "--spec"; argv[n++] = spec; } else if (g->spec == 0) argv[n++] = "--no-spec";
     return n;
 }
+/* How many prompt positions the engine reused from its saved keys and values, read from its
+ * "kv: reused N of M prompt positions" line; -1 when the run printed no such line. */
+int pchie_glimmer_kv_reused(const char *engine_output) {
+    const char *k = engine_output ? strstr(engine_output, "kv: reused ") : NULL;
+    if (!k) return -1;
+    const int n = atoi(k + strlen("kv: reused "));
+    return n < 0 ? -1 : n;
+}
+
 int pchie_glimmer_process_argv(const pchie_glimmer_process *g, const char **argv, char bufs[3][16]) {
     return gl_build_argv(g, argv, bufs[0], bufs[1], bufs[2]);
 }
@@ -520,6 +529,7 @@ static bool gl_interpret_sample(void *self, int pillar, const uint8_t *sample, s
         ++g->reused;
         g->last_seconds = 0;
         g->last_prefill = 0;
+        g->last_kv_reused = -1;
         g->last_prompt_tokens = tw->last_prompt_tokens;
         snprintf(g->last_stop, sizeof g->last_stop, "%s", tw->last_stop);
         return true;
@@ -536,6 +546,7 @@ static bool gl_interpret_sample(void *self, int pillar, const uint8_t *sample, s
     const char *s = pchie_buf_cstr(&g->last_raw);
     const char *pf = s ? strstr(s, "prefill: ") : NULL;
     g->last_prefill = pf ? atof(pf + 9) : 0.0;
+    g->last_kv_reused = pchie_glimmer_kv_reused(s);
     const char *gt = s ? strstr(s, "generated text: \"") : NULL;
     if (rc != 0 || !gt) {
         if (err && rc >= 0) pchie_err_set(err, "glimmer: the engine run failed (exit %d)", rc);
@@ -618,6 +629,7 @@ bool pchie_glimmer_process_init(pchie_glimmer_process *g, const char *engine, co
         return false;
     }
     memset(g, 0, sizeof *g);
+    g->last_kv_reused = -1;
     snprintf(g->engine, sizeof g->engine, "%s", engine);
     snprintf(g->ckpt, sizeof g->ckpt, "%s", ckpt);
     snprintf(g->persona, sizeof g->persona, "%s", persona ? persona : "You are a helpful AI assistant.");

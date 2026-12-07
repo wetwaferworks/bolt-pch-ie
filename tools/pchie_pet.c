@@ -585,12 +585,13 @@ int main(int argc, char **argv) {
     if (!pchie_pillars_remember(pp, said, reply_id, sizeof reply_id, &err)) return fail("remember reply", &err);
     printf("pet says (%s, off the weights): %s\n", reply_id, reply);
     /* Keep the exchange's own numbers: the thread check below runs the left engine again. */
-    const int ex_tokens = left.last_prompt_tokens;
+    const int ex_tokens = left.last_prompt_tokens, ex_kv = left.last_kv_reused;
     const double ex_prefill = left.last_prefill, ex_seconds = left.last_seconds;
     char ex_stop[sizeof left.last_stop];
     snprintf(ex_stop, sizeof ex_stop, "%s", left.last_stop);
     printf("  prompt %d tokens, engine prefill %.1f s, engine run %.1f s, stop=%s\n", ex_tokens, ex_prefill, ex_seconds,
            ex_stop);
+    if (ex_kv > 0) printf("KV reused: %d tokens\n", ex_kv);
     if (left.starts) printf("  resident engine start-up %.1f s (once per sitting)\n", left.start_seconds);
     {
         const char *raw = pchie_buf_cstr(&left.last_raw), *dl = raw ? strstr(raw, "decode: ") : NULL, *dr = raw ? strstr(raw, "drafts: ") : NULL;
