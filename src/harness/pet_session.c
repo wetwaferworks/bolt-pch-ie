@@ -254,12 +254,17 @@ bool pchie_pet_session_open(pchie_pet_session *ps, pchie_rec_interpreter left, p
 
 bool pchie_pet_session_seat(pchie_pet_session *ps, const char *pack, FILE *progress, pchie_pet_seating *out,
                             pchie_err *err) {
+    return pchie_pet_session_seat_ex(ps, pack, progress, NULL, out, err);
+}
+
+bool pchie_pet_session_seat_ex(pchie_pet_session *ps, const char *pack, FILE *progress, const pchie_pet_seat_opts *opts,
+                               pchie_pet_seating *out, pchie_err *err) {
     if (!ps || !ps->open || ps->seated) {
         if (err) pchie_err_set(err, "pet session: seat once, on an open session");
         return false;
     }
     pchie_pet_seating local;
-    if (!pchie_pet_seat_all(&ps->sys, pack, progress, out ? out : &local, err)) return false;
+    if (!pchie_pet_seat_all_ex(&ps->sys, pack, progress, opts, out ? out : &local, err)) return false;
     ps->seated = true;
     return true;
 }

@@ -72,6 +72,9 @@ bool pchie_pet_session_open(pchie_pet_session *ps, pchie_rec_interpreter left, p
 /* Seat one pack in all three seats (pchie_pet_seat_all). */
 bool pchie_pet_session_seat(pchie_pet_session *ps, const char *pack, FILE *progress, pchie_pet_seating *out,
                             pchie_err *err);
+/* The same with seating options (a trusted verify-cache hash). */
+bool pchie_pet_session_seat_ex(pchie_pet_session *ps, const char *pack, FILE *progress, const pchie_pet_seat_opts *opts,
+                               pchie_pet_seating *out, pchie_err *err);
 /* Bring the self home. self_dir NULL or "" keeps everything in memory. A folder with a
  * sitting.pchie starts the next sitting with a linked load; a folder without one (or a
  * missing folder) starts sitting 1. A corrupt pillar or sitting file fails closed. The

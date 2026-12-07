@@ -422,6 +422,44 @@ int main(int argc, char **argv) {
     check(st->memory_entries == 4, "all four memories came home");
     pchie_pet_session_close(&e);
 
+    /* ---- a trusted verify cache: the seats reuse the verification and the file is not hashed again ---- */
+    {
+        static pchie_pet_session g1, g2;
+        pchie_metacognate meta1 = {&meta_ops, NULL}, meta2 = {&meta_ops, NULL};
+        pchie_pet_seating s1, s2;
+        pchie_err_clear(&err);
+        bool ok = pchie_pet_session_open(&g1, make_stub("left", NULL), make_stub("right", NULL), meta1, 8, &err);
+        pchie_metacognate_system_reuse_verification(&g1.sys, true);
+        ok = ok && pchie_pet_session_seat(&g1, PACK8, NULL, &s1, &err);
+        const pchie_pet_rec *r;
+        size_t reused1 = 0;
+        for (size_t i = 0; ok && i < g1.log.n; ++i)
+            reused1 += g1.log.v[i].kind == PCHIE_REC_CUSTOM && g1.log.v[i].payload[0] == PCHIE_META_EV_VERIFY_REUSED;
+        check(ok && !s1.sha_from_cache && reused1 == 2, "first sitting: verified once, reused by the other two seats (2 VERIFY_REUSED)");
+        pchie_pack_verify_memo memo = *pchie_metacognate_system_verify_memo(&g1.sys);
+        pchie_pet_session_close(&g1);
+
+        ok = pchie_pet_session_open(&g2, make_stub("left", NULL), make_stub("right", NULL), meta2, 8, &err) &&
+             pchie_metacognate_system_trust_verified(&g2.sys, &memo, &err);
+        const pchie_pet_seat_opts so = {s1.file_sha256, "pet-session-self/pack-verified.txt"};
+        ok = ok && pchie_pet_session_seat_ex(&g2, PACK8, NULL, &so, &s2, &err);
+        size_t reused2 = 0, from_cache = 0;
+        for (size_t i = 0; ok && i < g2.log.n; ++i) {
+            r = &g2.log.v[i];
+            reused2 += r->kind == PCHIE_REC_CUSTOM && r->payload[0] == PCHIE_META_EV_VERIFY_REUSED;
+            for (size_t k = 0; r->kind == PCHIE_REC_CUSTOM && r->len > 24 && k + 24 < r->len; ++k)
+                if (!memcmp(r->payload + k, "from the verify cache ", 22)) {
+                    ++from_cache;
+                    break;
+                }
+        }
+        check(ok && s2.sha_from_cache && strcmp(s2.file_hex, s1.file_hex) == 0 && s2.file_bytes == s1.file_bytes,
+              "trusted cache: the file hash comes from the cache and equals the first sitting's");
+        check(reused2 == 3 && from_cache == 1, "trusted cache: all three seats reuse the verification; the sealed source says it came from the cache");
+        check(pchie_pet_session_verify(&g2), "the cached-seating journal recomputes to its head");
+        pchie_pet_session_close(&g2);
+    }
+
     if (g_fail) printf("last error: %s\n", err.msg);
     printf("[PET-SESSION] %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;

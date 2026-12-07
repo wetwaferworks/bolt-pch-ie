@@ -69,11 +69,25 @@ typedef struct {
     unsigned long long file_bytes;
     double seconds_seat[3]; /* left, right, metacognate: stream + verify, real-world */
     double seconds_sha;     /* the file hash, real-world */
+    bool sha_from_cache;    /* file_sha256 came from a verify cache, not from reading the file */
 } pchie_pet_seating;
+
+/* Optional seating inputs (all may be NULL or zero). */
+typedef struct {
+    /* The pack file's SHA-256 from a verify cache the CALLER already trusted (it called
+     * pchie_metacognate_system_trust_verified, which checked path, size and modification
+     * time). Then the file is not read again; its size comes from the seat. */
+    const uint8_t *cached_sha;
+    const char *cache_path; /* named in the sealed source text, with the file-unchanged reason */
+} pchie_pet_seat_opts;
 
 /* Seat pack in all three seats and bind it to both interpreters, as described above.
  * progress (may be NULL) receives the same lines pchie_pet has always printed. On a
  * failure err says which step, and the records already sealed stay in the journal. */
 bool pchie_pet_seat_all(pchie_metacognate_system *sys, const char *pack, FILE *progress, pchie_pet_seating *out,
                         pchie_err *err);
+/* The same, with the options above. The sealed source text for a cached hash is the one
+ * pchie_pet seals for it. */
+bool pchie_pet_seat_all_ex(pchie_metacognate_system *sys, const char *pack, FILE *progress,
+                           const pchie_pet_seat_opts *opts, pchie_pet_seating *out, pchie_err *err);
 #endif

@@ -283,6 +283,11 @@ static bool step_failed(pchie_err *err, const char *step, const pchie_err *inner
 
 bool pchie_pet_seat_all(pchie_metacognate_system *sys, const char *pack, FILE *progress, pchie_pet_seating *out,
                         pchie_err *err) {
+    return pchie_pet_seat_all_ex(sys, pack, progress, NULL, out, err);
+}
+
+bool pchie_pet_seat_all_ex(pchie_metacognate_system *sys, const char *pack, FILE *progress,
+                           const pchie_pet_seat_opts *opts, pchie_pet_seating *out, pchie_err *err) {
     if (!sys || !pack || !out) {
         if (err) pchie_err_set(err, "pet seat: a system, a pack and an output are required");
         return false;
@@ -322,7 +327,11 @@ bool pchie_pet_seat_all(pchie_metacognate_system *sys, const char *pack, FILE *p
 
     /* 2. the file's SHA-256, sealed through the existing tensor-feed seam */
     t = pet_now_s();
-    if (!pchie_pet_file_sha256(pack, out->file_sha256, &out->file_bytes)) {
+    if (opts && opts->cached_sha) {
+        memcpy(out->file_sha256, opts->cached_sha, 32);
+        out->file_bytes = seat_id[0]->file_bytes;
+        out->sha_from_cache = true;
+    } else if (!pchie_pet_file_sha256(pack, out->file_sha256, &out->file_bytes)) {
         if (err) pchie_err_set(err, "could not hash %s", pack);
         return false;
     }
@@ -337,9 +346,15 @@ bool pchie_pet_seat_all(pchie_metacognate_system *sys, const char *pack, FILE *p
     }
     pchie_pet_hex(out->file_sha256, 32, out->file_hex);
     char source[1400];
-    snprintf(source, sizeof source, "pack file sha256 %s (%llu bytes) %s", out->file_hex, out->file_bytes, pack);
+    if (out->sha_from_cache)
+        snprintf(source, sizeof source,
+                 "pack file sha256 %s (%llu bytes) %s, from the verify cache %s (file unchanged: same size and modification time)",
+                 out->file_hex, out->file_bytes, pack, opts->cache_path ? opts->cache_path : "(unnamed)");
+    else
+        snprintf(source, sizeof source, "pack file sha256 %s (%llu bytes) %s", out->file_hex, out->file_bytes, pack);
     if (!pchie_metacognate_system_feed_tensor(sys, source, out->file_sha256, 32, &e)) return step_failed(err, "feed_tensor", &e);
-    if (progress) fprintf(progress, "  file sha256 %s (%.1f s)\n", out->file_hex, out->seconds_sha);
+    if (progress)
+        fprintf(progress, "  file sha256 %s (%.1f s%s)\n", out->file_hex, out->seconds_sha, out->sha_from_cache ? ", from the verify cache" : "");
 
     /* 3. direct each live interpreter to bind this pack */
     for (int k = 0; k < 2; ++k)
