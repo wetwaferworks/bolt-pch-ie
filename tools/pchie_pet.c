@@ -99,6 +99,8 @@ static const char *event_name(const rec_copy *e) {
     case 16: return "EMOTION_CONTRIB";
     case 17: return "INTERVENTION";
     case 18: return "SEAT_REFUSED";
+    case 19: return "VERIFY_REUSED";
+    case 20: return "READING_SHARED";
     case 0x70: return "PILLAR_PROPOSE";
     case 0x71: return "PILLAR_ACCEPT";
     case 0x72: return "PILLAR_AMEND";
@@ -168,6 +170,32 @@ static void describe(const rec_copy *e, char *out, size_t cap) {
         if (i + l > n) return;
         snprintf(out, cap, "seat=%s required=U%d found=U%d pack=%.*s", seat == 0 ? "left" : seat == 1 ? "right" : "metacognate",
                  req, found, (int)l, (const char *)p + i);
+    } else if (tag == 19 && n >= 3 + 16 + 32 + 4) {
+        const int seat = p[1], how = p[2];
+        uint64_t fb = 0, mt = 0;
+        i = 3;
+        for (int k = 0; k < 8; ++k) fb = fb << 8 | p[i++];
+        for (int k = 0; k < 8; ++k) mt = mt << 8 | p[i++];
+        hex(p + i, 32, h);
+        i += 32;
+        uint32_t l = 0, l2 = 0;
+        for (int k = 0; k < 4 && i < n; ++k) l = l << 8 | p[i++];
+        if (i + l > n) return;
+        const char *path = (const char *)p + i;
+        i += l;
+        for (int k = 0; k < 4 && i < n; ++k) l2 = l2 << 8 | p[i++];
+        if (i + l2 > n) l2 = (uint32_t)(n - i);
+        snprintf(out, cap, "seat=%s how=%s file_bytes=%llu mtime=%llu identity=%s pack=%.*s where=%.*s",
+                 seat == 0 ? "left" : seat == 1 ? "right" : "metacognate", how == 2 ? "verify-cache" : "this-sitting",
+                 (unsigned long long)fb, (unsigned long long)mt, h, (int)l, path, (int)l2, (const char *)p + i);
+    } else if (tag == 20 && n >= 3 + 32 + 4) {
+        uint32_t l = 0;
+        hex(p + 3, 32, h);
+        i = 35;
+        for (int k = 0; k < 4; ++k) l = l << 8 | p[i++];
+        if (i + l > n) l = (uint32_t)(n - i);
+        snprintf(out, cap, "from=%s to=%s reading_digest=%s why=%.*s", p[1] ? "right" : "left", p[2] ? "right" : "left", h,
+                 (int)l, (const char *)p + i);
     } else if (tag == 12 && n >= 6) {
         const int side = p[i++];
         uint32_t l = 0;
@@ -260,6 +288,73 @@ static bool file_sha256(const char *path, uint8_t out[32], unsigned long long *b
     return ok;
 }
 
+/* ---- the verify cache: one plain-text file in the self folder ----
+ * It remembers a pack that was streamed and verified, plus its file SHA-256, keyed by the
+ * path, the size and the modification time. A later sitting reuses it only while all three
+ * still match, and the journal records each reuse (VERIFY_REUSED). --reverify ignores it. */
+static bool cache_hex(const char *s, uint8_t *out, size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+        unsigned v = 0;
+        if (sscanf(s + 2 * i, "%2x", &v) != 1) return false;
+        out[i] = (uint8_t)v;
+    }
+    return true;
+}
+static bool cache_read(const char *file, pchie_pack_verify_memo *m, uint8_t fsha[32], char *when, size_t wl) {
+    FILE *f = fopen(file, "rb");
+    if (!f) return false;
+    char line[1400], dig[80] = "", sha[80] = "";
+    memset(m, 0, sizeof *m);
+    unsigned long long fb = 0, mt = 0, gen = 0, tb = 0;
+    unsigned tens = 0;
+    int bits = 0, got = 0;
+    when[0] = '\0';
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = '\0';
+        if (!strncmp(line, "path ", 5)) { snprintf(m->path, sizeof m->path, "%s", line + 5); ++got; }
+        else if (sscanf(line, "file_bytes %llu", &fb) == 1) ++got;
+        else if (sscanf(line, "mtime %llu", &mt) == 1) ++got;
+        else if (sscanf(line, "generation %llx", &gen) == 1) ++got;
+        else if (sscanf(line, "tensor_bytes %llu", &tb) == 1) ++got;
+        else if (sscanf(line, "tensors %u", &tens) == 1) ++got;
+        else if (sscanf(line, "bits %d", &bits) == 1) ++got;
+        else if (sscanf(line, "identity %64s", dig) == 1) ++got;
+        else if (sscanf(line, "file_sha256 %64s", sha) == 1) ++got;
+        else if (!strncmp(line, "verified ", 9)) snprintf(when, wl, "%s", line + 9);
+    }
+    fclose(f);
+    if (got != 9 || strlen(dig) != 64 || strlen(sha) != 64 || !cache_hex(dig, m->digest, 32) || !cache_hex(sha, fsha, 32)) return false;
+    m->file_bytes = fb;
+    m->mtime = mt;
+    m->generation = gen;
+    m->total_bytes = tb;
+    m->tensors = tens;
+    m->bits = bits;
+    m->valid = true;
+    m->how = 2;
+    snprintf(m->where, sizeof m->where, "the verify cache %s, written %s", file, when[0] ? when : "(no date)");
+    return true;
+}
+static void cache_write(const char *file, const pchie_pack_verify_memo *m, const char *fhex) {
+    char dh[65];
+    static const char d[] = "0123456789abcdef";
+    for (int i = 0; i < 32; ++i) {
+        dh[2 * i] = d[m->digest[i] >> 4];
+        dh[2 * i + 1] = d[m->digest[i] & 15];
+    }
+    dh[64] = '\0';
+    char when[64];
+    time_t now = time(NULL);
+    strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S local time", localtime(&now));
+    FILE *f = fopen(file, "wb");
+    if (!f) return;
+    fprintf(f, "Tensor Pets verify cache: this pack was streamed and verified end to end, and its file hashed.\n");
+    fprintf(f, "path %s\nfile_bytes %llu\nmtime %llu\ngeneration %016llx\ntensor_bytes %llu\ntensors %u\nbits %d\nidentity %s\nfile_sha256 %s\nverified %s\n",
+            m->path, (unsigned long long)m->file_bytes, (unsigned long long)m->mtime, (unsigned long long)m->generation,
+            (unsigned long long)m->total_bytes, m->tensors, m->bits, dh, fhex, when);
+    fclose(f);
+}
+
 static double now_s(void) {
     struct timespec ts;
     timespec_get(&ts, TIME_UTC);
@@ -274,8 +369,8 @@ static int fail(const char *what, const pchie_err *err) {
 int main(int argc, char **argv) {
     const char *engine = NULL, *ckpt = NULL, *pack = NULL, *say = NULL, *self_dir = NULL, *snap = NULL,
                *journal_out = NULL;
-    int threads = 12, gen = 16, right_read = 1;
-    const char *tcheck = NULL;
+    int threads = 8, gen = 16, right_read = 1, resident = 1, gpu = 1, spec = 4, reverify = 0, twin = 1;
+    const char *tcheck = NULL, *mirror = NULL, *kvfile = NULL, *vcache = NULL;
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
         const char *v = i + 1 < argc ? argv[i + 1] : NULL;
@@ -290,6 +385,15 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--gen") && v) gen = atoi(argv[++i]);
         else if (!strcmp(a, "--thread-check") && v) tcheck = argv[++i];
         else if (!strcmp(a, "--no-right-read")) right_read = 0;
+        else if (!strcmp(a, "--mirror") && v) mirror = argv[++i];
+        else if (!strcmp(a, "--kv") && v) kvfile = argv[++i];
+        else if (!strcmp(a, "--verify-cache") && v) vcache = argv[++i];
+        else if (!strcmp(a, "--spec") && v) spec = atoi(argv[++i]);
+        else if (!strcmp(a, "--no-spec")) spec = 0;
+        else if (!strcmp(a, "--no-gpu")) gpu = 0;
+        else if (!strcmp(a, "--one-shot")) resident = 0;
+        else if (!strcmp(a, "--reverify")) reverify = 1;
+        else if (!strcmp(a, "--right-own-read")) twin = 0;
         else {
             fprintf(stderr, "pchie_pet: unexpected argument %s\n", a);
             return 2;
@@ -298,17 +402,36 @@ int main(int argc, char **argv) {
     if (!engine || !ckpt || !pack || !say) {
         fprintf(stderr, "usage: pchie_pet --engine EXE --ckpt DIR --pack FILE.nq2 --say \"text\" [--threads N] [--gen N]"
                         " [--self DIR] [--snapshot FILE.json] [--journal FILE.jsonl] [--no-right-read]"
-                        " [--thread-check N,M,...]\n");
+                        " [--thread-check N,M,...] [--mirror FILE] [--kv FILE] [--verify-cache FILE] [--spec K | --no-spec]"
+                        " [--no-gpu] [--one-shot] [--reverify] [--right-own-read]\n");
         return 2;
     }
     pchie_err err;
     pchie_err_clear(&err);
     static pchie_glimmer_process left, right;
-    if (!pchie_glimmer_process_init(&left, engine, ckpt, PERSONA, "glimmer-left (NTSE nq2_glimmer_infer)", threads,
+    if (!pchie_glimmer_process_init(&left, engine, ckpt, PERSONA, "glimmer-left (NTSE Glimmer engine)", threads,
                                     gen, 4, &err) ||
-        !pchie_glimmer_process_init(&right, engine, ckpt, PERSONA, "glimmer-right (NTSE nq2_glimmer_infer)", threads,
+        !pchie_glimmer_process_init(&right, engine, ckpt, PERSONA, "glimmer-right (NTSE Glimmer engine)", threads,
                                     gen, 4, &err))
         return fail("adapter", &err);
+    /* The speed-ups (Dec 6, 2026), each on by default with a switch to turn it off. They
+     * need the live engine (nq2_glimmer_live); --one-shot --no-gpu --no-spec with no
+     * --mirror or --kv gives the original engine exactly its old arguments. */
+    pchie_glimmer_process *both[2] = {&left, &right};
+    for (int k = 0; k < 2; ++k) {
+        both[k]->resident = resident != 0;
+        if (resident || !gpu) both[k]->gpu = gpu ? -1 : 0;
+        if (resident || spec != 4) both[k]->spec = spec;
+        if (resident) both[k]->prompt_room = 2000;
+        if (mirror) snprintf(both[k]->mirror, sizeof both[k]->mirror, "%s", mirror);
+    }
+    if (kvfile) snprintf(left.kv, sizeof left.kv, "%s", kvfile);
+    if (twin) right.twin = &left;
+    char vcache_buf[1200] = "";
+    if (!vcache && self_dir) {
+        snprintf(vcache_buf, sizeof vcache_buf, "%s/pack-verified.txt", self_dir);
+        vcache = vcache_buf;
+    }
     pchie_metacognate meta = {&meta_ops, NULL};
     static pchie_metacognate_system sys;
     if (!pchie_metacognate_system_init(&sys, pchie_glimmer_process_interpreter(&left),
@@ -316,6 +439,26 @@ int main(int argc, char **argv) {
         return fail("harness init", &err);
     /* The pet runs on U8 packs only: the seats refuse any other width before they stream it. */
     if (!pchie_metacognate_system_require_pack_bits(&sys, 8, &err)) return fail("seat policy", &err);
+    /* Verify once, seat many: the left seat streams and verifies; the right and metacognate
+     * seats reuse that verification while the file is unchanged (journaled as VERIFY_REUSED).
+     * A verify cache from an earlier sitting skips the stream and the file hash as well. */
+    pchie_metacognate_system_reuse_verification(&sys, !reverify);
+    uint8_t cached_sha[32];
+    bool sha_cached = false;
+    if (!reverify && vcache) {
+        pchie_pack_verify_memo cm;
+        char when[80];
+        if (cache_read(vcache, &cm, cached_sha, when, sizeof when) && !strcmp(cm.path, pack)) {
+            pchie_err ce;
+            pchie_err_clear(&ce);
+            if (pchie_metacognate_system_trust_verified(&sys, &cm, &ce)) {
+                sha_cached = true;
+                printf("verify cache: %s matches (same path, %llu bytes, same modification time; verified %s)\n", vcache,
+                       (unsigned long long)cm.file_bytes, when);
+            } else
+                printf("verify cache: not used (%s)\n", ce.msg);
+        }
+    }
     rec_log log = {0};
     sys.journal.observer = observe;
     sys.journal.observer_ctx = &log;
@@ -358,7 +501,10 @@ int main(int argc, char **argv) {
     t = now_s();
     uint8_t fsha[32];
     unsigned long long fbytes = 0;
-    if (!file_sha256(pack, fsha, &fbytes)) {
+    if (sha_cached) {
+        memcpy(fsha, cached_sha, 32);
+        fbytes = seat_id[0]->file_bytes;
+    } else if (!file_sha256(pack, fsha, &fbytes)) {
         fprintf(stderr, "pchie_pet: could not hash %s\n", pack);
         return 1;
     }
@@ -371,9 +517,15 @@ int main(int argc, char **argv) {
     char fhex[65];
     hex(fsha, 32, fhex);
     char source[1400];
-    snprintf(source, sizeof source, "pack file sha256 %s (%llu bytes) %s", fhex, fbytes, pack);
+    if (sha_cached)
+        snprintf(source, sizeof source, "pack file sha256 %s (%llu bytes) %s, from the verify cache %s (file unchanged: same size and modification time)",
+                 fhex, fbytes, pack, vcache);
+    else
+        snprintf(source, sizeof source, "pack file sha256 %s (%llu bytes) %s", fhex, fbytes, pack);
+    if (!sha_cached && !reverify && vcache && pchie_metacognate_system_verify_memo(&sys))
+        cache_write(vcache, pchie_metacognate_system_verify_memo(&sys), fhex);
     if (!pchie_metacognate_system_feed_tensor(&sys, source, fsha, 32, &err)) return fail("feed_tensor", &err);
-    printf("  file sha256 %s (%.1f s)\n", fhex, t_sha);
+    printf("  file sha256 %s (%.1f s%s)\n", fhex, t_sha, sha_cached ? ", from the verify cache" : "");
 
     /* 3. direct each live interpreter to bind this pack */
     for (int k = 0; k < 2; ++k)
@@ -450,6 +602,12 @@ int main(int argc, char **argv) {
             return fail("sample_pillar (right)", &err);
         t_right = now_s() - t;
         right_same = memcmp(rreading.digest, reading.digest, 32) == 0;
+        if (right.last_reused &&
+            !pchie_metacognate_system_note_shared_reading(&sys, PCHIE_IV_LEFT, PCHIE_IV_RIGHT, rreading.digest,
+                                                          "same pack identity, persona, settings and prompt token ids: a second greedy run could only repeat the left's reply",
+                                                          &err))
+            return fail("note shared reading", &err);
+        if (right.last_reused) printf("  (the right hemisphere took the left's reading: same pack, same prompt ids; no second engine run)\n");
         printf("right hemisphere says (off the weights): %s\n  same reply as the left: %s; engine run %.1f s, stop=%s\n",
                pchie_buf_cstr(&rreading.text), right_same ? "YES (digests equal)" : "NO", right.last_seconds, right.last_stop);
     }
@@ -466,6 +624,16 @@ int main(int argc, char **argv) {
     snprintf(ex_stop, sizeof ex_stop, "%s", left.last_stop);
     printf("  prompt %d tokens, engine prefill %.1f s, engine run %.1f s, stop=%s\n", ex_tokens, ex_prefill, ex_seconds,
            ex_stop);
+    if (left.starts) printf("  resident engine start-up %.1f s (once per sitting)\n", left.start_seconds);
+    {
+        const char *raw = pchie_buf_cstr(&left.last_raw), *dl = raw ? strstr(raw, "decode: ") : NULL, *dr = raw ? strstr(raw, "drafts: ") : NULL;
+        const char *gl = pchie_buf_cstr(&left.start_raw);
+        const char *gp = gl ? strstr(gl, "gpu: ") : NULL, *mr = gl ? strstr(gl, "mirror: ") : NULL;
+        if (gp) printf("  engine %.*s\n", (int)strcspn(gp, "\r\n"), gp);
+        if (mr) printf("  engine %.*s\n", (int)strcspn(mr, "\r\n"), mr);
+        if (dl) printf("  engine %.*s\n", (int)strcspn(dl, "\r\n"), dl);
+        if (dr) printf("  engine %.*s\n", (int)strcspn(dr, "\r\n"), dr);
+    }
 
     /* 8. keep the self */
     if (self_dir) {
@@ -520,8 +688,9 @@ int main(int argc, char **argv) {
     }
     printf("journal head %s\n", hh);
     printf("head recomputed from the records alone: %s\n", recomputed ? "MATCH" : "MISMATCH");
+    const double t_total = now_s() - t_start;
     printf("total %.1f s (verify %.1f s across three seats, file hash %.1f s, left reply %.1f s, right read %.1f s)\n",
-           now_s() - t_start, t_verify, t_sha, t_reply, t_right);
+           t_total, t_verify, t_sha, t_reply, t_right);
 
     /* Thread check: the same memory sample, the same pack, other thread counts. Run after the
      * head is sealed, straight through the adapter, so nothing here touches the journal. */
@@ -608,7 +777,8 @@ int main(int argc, char **argv) {
             if (right_read) {
                 fprintf(f, ", \"reply\": ");
                 json_str(f, pchie_buf_cstr(&rreading.text), rreading.text.len);
-                fprintf(f, ", \"same_as_left\": %s, \"engine_seconds\": %.1f", right_same ? "true" : "false", right.last_seconds);
+                fprintf(f, ", \"same_as_left\": %s, \"engine_seconds\": %.1f, \"reading_reused_from_left\": %s", right_same ? "true" : "false",
+                        right.last_seconds, right.last_reused ? "true" : "false");
             }
             fprintf(f, "},\n  \"metacognate_seat\": {\"pack\": ");
             json_str(f, pack, strlen(pack));
@@ -625,8 +795,10 @@ int main(int argc, char **argv) {
             fprintf(f, ", \"reply\": ");
             json_str(f, reply, strlen(reply));
             fprintf(f, ", \"source\": \"off the weights\", \"prompt_tokens\": %d, \"max_new\": %d, \"threads\": %d, "
-                       "\"stop\": \"%s\", \"engine_seconds\": %.1f, \"prefill_seconds\": %.1f},\n",
-                    ex_tokens, gen, threads, ex_stop, ex_seconds, ex_prefill);
+                       "\"stop\": \"%s\", \"engine_seconds\": %.1f, \"prefill_seconds\": %.1f, \"resident\": %s, \"engine_start_seconds\": %.1f, "
+                       "\"seat_verify_seconds\": %.1f, \"file_hash_seconds\": %.1f, \"file_hash_from_cache\": %s, \"total_seconds\": %.1f},\n",
+                    ex_tokens, gen, threads, ex_stop, ex_seconds, ex_prefill, resident ? "true" : "false", left.start_seconds,
+                    t_verify, t_sha, sha_cached ? "true" : "false", t_total);
             fprintf(f, "  \"mood\": {\"valence\": %d, \"arousal\": %d, \"valence_decided\": %s, \"arousal_decided\": %s},\n",
                     val, aro, hv && vstate == PCHIE_ENTRY_DECIDED ? "true" : "false",
                     ha && astate == PCHIE_ENTRY_DECIDED ? "true" : "false");
