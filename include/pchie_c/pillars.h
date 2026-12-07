@@ -86,7 +86,7 @@ enum {
     PCHIE_PILLAR_EV_ACCEPT = 0x71,  /* u8 kind | lp(key) */
     PCHIE_PILLAR_EV_AMEND = 0x72,   /* u8 kind | lp(key) | lp(value) */
     PCHIE_PILLAR_EV_READ = 0x73,    /* u8 kind | lp(key) */
-    PCHIE_PILLAR_EV_LOAD = 0x74,    /* u8 kind | u64be entry count */
+    PCHIE_PILLAR_EV_LOAD = 0x74,    /* u8 kind | u64be entry count [| prev sitting head[32], linked loads only] */
     PCHIE_PILLAR_EV_SAVE = 0x75     /* u8 kind | u64be entry count */
 };
 
@@ -161,7 +161,13 @@ void pchie_pillars_digest(const pchie_pillars *pp, pchie_pillar_kind kind, uint8
  * as an empty pillar). Round-trip is byte-exact. */
 bool pchie_pillars_save(pchie_pillars *pp, const char *dir, pchie_err *err);
 bool pchie_pillars_load(pchie_pillars *pp, const char *dir, pchie_err *err);
-
+/* A LINKED load, for a new sitting of the same self (Tensor Pets, Dec 6, 2026): the same
+ * parse as pchie_pillars_load, but every pillar seals its PCHIE_PILLAR_EV_LOAD record, a
+ * missing file included (count 0), and each record carries the previous sitting's final
+ * journal head after the count: u8 kind | u64be entry count | prev head[32]. A fresh
+ * chain therefore names the chain it continues, so sittings link like blocks. Requires a
+ * bound journal; a seal failure fails the load (the plain load ignores it). */
+bool pchie_pillars_load_linked(pchie_pillars *pp, const char *dir, const uint8_t prev_head[32], pchie_err *err);
 /* Verify the persisted EMOTION record (the top-level emotion file in dir) against the
  * live emotion pillar: the file is parsed fail-closed into a scratch pillar (an unknown
  * category or a non-canonical value refuses, exactly as at load) and its canonical

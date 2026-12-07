@@ -1,0 +1,466 @@
+/* Tensor Pets live session tests (pet_session), run on a built-in STUB interpreter: no
+ * engine, no real pack, no model. Tiny synthetic U8 and U4 .nq2 packs (the same writer as
+ * test_u8_seat_guard) exercise the real seating path. Checked:
+ *   - the U8 rule holds at the session (a U4 pack is refused, nothing seated);
+ *   - a turn is remember(user) -> sample_pillar -> remember(pet) -> state reads, all inside
+ *     the journal, and the captured records recompute to the live head;
+ *   - a refused line (too long, line breaks, empty) touches nothing;
+ *   - a hemisphere refusal keeps the user's line and invents no pet line;
+ *   - the shown state is a fixed text form with a hashable golden (needs: TODO marker);
+ *   - the JSON Lines journal replays to the live head, and a one-character change fails;
+ *   - a restart is a new sitting whose 0x74 records carry the previous sitting's final
+ *     head; a tampered previous journal or sitting file refuses the link; a missing
+ *     previous journal links but says it is unchecked.
+ * Goldens are SHA-256 over the journal head and the canonical state text; they change
+ * only when the record format or the turn sequence changes.
+ * Optional: --write-pack PATH writes the synthetic U8 pack and exits (tool smoke test).
+ * Co-implementation: JD and Master Chief. MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
+#define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
+#include "pchie_c/pet_session.h"
+#include "pchie_c/sha256.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int g_fail = 0;
+static void check(bool ok, const char *what) {
+    printf("[PET-SESSION] %-74s %s\n", what, ok ? "PASS" : "FAIL");
+    if (!ok) ++g_fail;
+}
+static uint64_t fnv1a(uint64_t h, const void *data, size_t n) {
+    const uint8_t *b = data;
+    for (size_t i = 0; i < n; ++i) {
+        h ^= b[i];
+        h *= 1099511628211ull;
+    }
+    return h;
+}
+static uint64_t fnv_u32le(uint64_t h, uint32_t v) {
+    const uint8_t b[4] = {(uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24)};
+    return fnv1a(h, b, 4);
+}
+static void w32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+static void w64(uint8_t *p, uint64_t v) {
+    w32(p, (uint32_t)v);
+    w32(p + 4, (uint32_t)(v >> 32));
+}
+static uint64_t al256(uint64_t x) { return (x + 255) / 256 * 256; }
+
+/* One tensor, one group of 128 weights: codes are bits*16 bytes, scales 2 bytes. */
+static bool write_pack(const char *path, int bits) {
+    static const char name[] = "w.weight";
+    const uint32_t rows = 1, cols = 128;
+    const size_t cbytes = (size_t)bits * 16, sbytes = 2;
+    uint8_t codes[128], scales[2];
+    for (size_t k = 0; k < cbytes; ++k) codes[k] = (uint8_t)(k * 7 + 3 + bits);
+    for (size_t k = 0; k < sbytes; ++k) scales[k] = (uint8_t)(0x30 + k);
+    uint64_t gen = 1469598103934665603ull;
+    gen = fnv1a(gen, "NQ2U", 4);
+    gen = fnv_u32le(gen, (uint32_t)bits);
+    gen = fnv_u32le(gen, 1);
+    gen = fnv1a(gen, name, strlen(name));
+    gen = fnv_u32le(gen, rows);
+    gen = fnv_u32le(gen, cols);
+    gen = fnv1a(gen, codes, cbytes);
+    gen = fnv1a(gen, scales, sbytes);
+    const uint64_t hdr = 4 + 12 + 16 + 4 + 8 + 8 + 4 + 24 + 8 + 2 + strlen(name) + 12 + 32;
+    const uint64_t body = al256(hdr);
+    const uint64_t coff = body, soff = al256(coff + cbytes), total = al256(soff + sbytes);
+    uint8_t *img = calloc(1, (size_t)total);
+    if (!img) return false;
+    uint8_t *p = img;
+    memcpy(p, "NQ2\0", 4);
+    p += 4;
+    w32(p, 3);
+    w32(p + 4, 128);
+    w32(p + 8, 1u << bits); /* version, block, entries */
+    p += 12;
+    w64(p, 128); /* total weights */
+    w64(p + 8, 1); /* total groups */
+    p += 16;
+    w32(p, 1);
+    p += 4;
+    w64(p, 1); /* groups in tensor 0 */
+    p += 8;
+    w64(p, gen);
+    p += 8;
+    w32(p, 8); /* flags: uniform */
+    p += 4;
+    w32(p, (uint32_t)bits);
+    w32(p + 4, (1u << bits) - 1);
+    w32(p + 8, 1u << (bits - 1));
+    w32(p + 12, 1);
+    w32(p + 16, 256);
+    w32(p + 20, 0); /* bits, qmax, off, sfmt, align, reserved */
+    p += 24;
+    w64(p, body);
+    p += 8;
+    const uint16_t L = (uint16_t)strlen(name);
+    p[0] = (uint8_t)L;
+    p[1] = (uint8_t)(L >> 8);
+    p += 2;
+    memcpy(p, name, L);
+    p += L;
+    w32(p, rows);
+    w32(p + 4, cols);
+    w32(p + 8, 1);
+    p += 12;
+    w64(p, coff);
+    w64(p + 8, cbytes);
+    w64(p + 16, soff);
+    w64(p + 24, sbytes);
+    memcpy(img + coff, codes, cbytes);
+    memcpy(img + soff, scales, sbytes);
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        free(img);
+        return false;
+    }
+    const bool ok = fwrite(img, 1, (size_t)total, f) == (size_t)total && fclose(f) == 0;
+    free(img);
+    return ok;
+}
+
+/* ---- the stub interpreter: a deterministic reply from the sample bytes ---- */
+typedef struct {
+    char label[16];
+    int swaps;
+    size_t refuse_over; /* refuse a sample longer than this (0: never), like a prompt cap */
+} stub_t;
+static bool stub_swap(void *self, pchie_err *err) {
+    (void)err;
+    ++((stub_t *)self)->swaps;
+    return true;
+}
+static bool stub_interpret(void *self, const pchie_rec_feed *feed, pchie_rec_reading *out, pchie_err *err) {
+    (void)self, (void)feed, (void)out;
+    if (err) pchie_err_set(err, "stub: feeds are not used here");
+    return false;
+}
+static bool stub_interpret_sample(void *self, int pillar, const uint8_t *sample, size_t len, pchie_rec_reading *out,
+                                  pchie_err *err) {
+    stub_t *st = self;
+    if (st->refuse_over && len > st->refuse_over) {
+        if (err) pchie_err_set(err, "stub: the sample (%zu bytes) is over the stub's room (%zu)", len, st->refuse_over);
+        return false;
+    }
+    uint8_t d[32];
+    char hx[65];
+    pchie_sha256(sample, len, d);
+    pchie_pet_hex(d, 8, hx);
+    pchie_rec_reading_free(out);
+    pchie_rec_reading_init(out);
+    if (!pchie_buf_printf(&out->text, "stub-%s heard pillar %d (sample %s, %zu bytes, swap %d)", st->label, pillar, hx, len,
+                          st->swaps))
+        return false;
+    pchie_sha256(out->text.data, out->text.len, out->digest);
+    return true;
+}
+static const char *stub_name(const void *self) { return ((const stub_t *)self)->label; }
+static void stub_destroy(void *self) { free(self); }
+static bool stub_load_pack(void *self, const char *path, pchie_err *err) {
+    (void)self;
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        if (err) pchie_err_set(err, "stub: cannot open %s", path);
+        return false;
+    }
+    fclose(f);
+    return true;
+}
+static const pchie_rec_interp_ops stub_ops = {stub_swap, stub_interpret, stub_interpret_sample, stub_name, stub_destroy,
+                                              stub_load_pack};
+static pchie_rec_interpreter make_stub(const char *label, stub_t **keep) {
+    stub_t *st = calloc(1, sizeof *st);
+    if (st) snprintf(st->label, sizeof st->label, "%s", label);
+    if (keep) *keep = st;
+    return (pchie_rec_interpreter){&stub_ops, st};
+}
+static bool meta_compose(void *self, const char *query, const pchie_rec_reading *l, const pchie_rec_reading *r,
+                         pchie_buf *answer, pchie_err *err) {
+    (void)self, (void)query, (void)r, (void)err;
+    return pchie_buf_append(answer, l->text.data, l->text.len);
+}
+static const char *meta_name(const void *self) {
+    (void)self;
+    return "stub-metacognate";
+}
+static const pchie_metacognate_ops meta_ops = {meta_compose, meta_name, NULL};
+
+/* ---- helpers ---- */
+static const char *PACK8 = "pet-session-u8.nq2", *PACK4 = "pet-session-u4.nq2", *SELF = "pet-session-self";
+
+static void clean_self(void) {
+    static const char *const files[] = {"personality.pchie", "preferences.pchie", "memory.pchie", "mood.pchie",
+                                        "emotion.pchie", "sitting.pchie", "journal-sitting-0001.jsonl",
+                                        "journal-sitting-0002.jsonl", "journal-sitting-0003.jsonl",
+                                        "journal-sitting-0004.jsonl"};
+    char p[256];
+    for (size_t i = 0; i < sizeof files / sizeof files[0]; ++i) {
+        snprintf(p, sizeof p, "%s/%s", SELF, files[i]);
+        remove(p);
+    }
+}
+
+static bool open_seated(pchie_pet_session *ps, stub_t **left, pchie_err *err) {
+    pchie_metacognate meta = {&meta_ops, NULL};
+    if (!pchie_pet_session_open(ps, make_stub("left", left), make_stub("right", NULL), meta, 8, err)) return false;
+    return pchie_pet_session_seat(ps, PACK8, NULL, NULL, err);
+}
+
+static void hex32(const uint8_t *h, char out[65]) { pchie_pet_hex(h, 32, out); }
+
+static bool state_sha(const pchie_pet_state *st, char out[65]) {
+    pchie_buf b;
+    pchie_buf_init(&b);
+    const bool ok = pchie_pet_state_canonical(st, &b);
+    uint8_t d[32];
+    pchie_sha256(b.data, b.len, d);
+    hex32(d, out);
+    pchie_buf_free(&b);
+    return ok;
+}
+
+/* A golden: compare when known; print it either way so a format change is visible. */
+static void golden(const char *name, const char *got, const char *want) {
+    printf("GOLDEN %-28s %s\n", name, got);
+    char what[128];
+    snprintf(what, sizeof what, "golden %s", name);
+    check(want[0] && strcmp(got, want) == 0, what);
+}
+
+static size_t count_linked_loads(const pchie_pet_session *ps, const uint8_t prev[32]) {
+    size_t n = 0;
+    for (size_t i = 0; i < ps->log.n; ++i) {
+        const pchie_pet_rec *r = &ps->log.v[i];
+        if (r->kind == PCHIE_REC_CUSTOM && r->len == 42 && r->payload[0] == 0x74 && memcmp(r->payload + 10, prev, 32) == 0)
+            ++n;
+    }
+    return n;
+}
+
+static bool copy_file(const char *from, const char *to) {
+    FILE *a = fopen(from, "rb"), *b = a ? fopen(to, "wb") : NULL;
+    bool ok = a && b;
+    char buf[4096];
+    size_t n;
+    while (ok && (n = fread(buf, 1, sizeof buf, a)) > 0) ok = fwrite(buf, 1, n, b) == n;
+    if (a) fclose(a);
+    if (b) ok = fclose(b) == 0 && ok;
+    return ok;
+}
+/* Flip one hex digit inside the first payload_hex of a journal file, in place. */
+static bool tamper_journal(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    static char buf[1 << 20];
+    const size_t n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[n] = '\0';
+    char *p = strstr(buf, "\"payload_hex\":\"");
+    if (!p || !p[15] || p[15] == '"') return false;
+    p[15] = p[15] == '0' ? '1' : '0';
+    f = fopen(path, "wb");
+    if (!f) return false;
+    const bool ok = fwrite(buf, 1, n, f) == n;
+    return fclose(f) == 0 && ok;
+}
+
+/* Goldens, harvested from the first run of this sequence (Dec 6, 2026). */
+#define G_TURN1_HEAD "444e0f256be0cb5a33584ebe13e0d5b3e33dc75954f1b2a29671a2c0cd80c9fd"
+#define G_TURN1_STATE "0b3b302b3ba8067e276be30d26250484e8ac6fa8a785a01632738a38218e0b71"
+#define G_MEM_END_HEAD "e1698327bce4e55a2b85479e05d19520341d36d95e32f0409f2834767789b1f4"
+#define G_SIT1_HEAD "0506892ef569c600b10fa5b24ca5b4c66bfd63541ec7aa54371104643684504e"
+#define G_SIT2_STATE "11d90ce360495c67a79251869de7808eb66e0515b55077f5af8705cd83099fa5"
+
+int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "--write-pack") == 0) return write_pack(argv[2], 8) ? 0 : 1;
+    check(write_pack(PACK8, 8) && write_pack(PACK4, 4), "synthetic U8 and U4 packs written");
+    pchie_err err;
+    pchie_err_clear(&err);
+    char hx[65], sx[65];
+
+    /* ---- an in-memory self ---- */
+    static pchie_pet_session a;
+    stub_t *aleft = NULL;
+    pchie_metacognate meta = {&meta_ops, NULL};
+    check(pchie_pet_session_open(&a, make_stub("left", &aleft), make_stub("right", NULL), meta, 8, &err), "session opens with the U8 rule");
+    check(!pchie_pet_session_seat(&a, PACK4, NULL, NULL, &err) && strstr(err.msg, "U8") && !a.seated,
+          "a U4 pack is refused at the session; nothing is seated");
+    pchie_err_clear(&err);
+    check(pchie_pet_session_seat(&a, PACK8, NULL, NULL, &err) && a.seated, "the U8 pack seats in all three seats");
+    check(pchie_pet_session_load_self(&a, NULL, NULL, &err), "the self comes home (no folder)");
+    const pchie_pet_state *st = pchie_pet_session_shown(&a);
+    check(st->sitting == 1 && !st->linked && st->memory_entries == 0, "sitting 1, not linked, no memories");
+    check(st->has_valence && st->has_arousal && st->valence == 0 && st->arousal == 0 && !st->valence_decided &&
+              !st->arousal_decided,
+          "mood is neutral and only PROPOSED on each axis");
+    size_t set = 0;
+    for (size_t i = 0; i < PCHIE_EMOTION_COUNT; ++i) set += st->has_emotion[i];
+    check(set == 0, "no emotion is invented");
+
+    pchie_buf reply;
+    pchie_buf_init(&reply);
+    check(pchie_pet_session_turn(&a, PCHIE_IV_LEFT, "hello pet", &reply, &err), "turn 1 runs");
+    const char *rtext = pchie_buf_cstr(&reply);
+    check(rtext && strncmp(rtext, "stub-left heard pillar 2 (sample ", 33) == 0, "the reply is the left stub's reading of the MEMORY sample");
+    check(st->memory_entries == 2, "turn 1 remembers the user line and the pet line");
+    check(pchie_pet_session_verify(&a), "the captured records recompute to the live head");
+    hex32(st->head, hx);
+    golden("turn1 head", hx, G_TURN1_HEAD);
+    state_sha(st, sx);
+    golden("turn1 state", sx, G_TURN1_STATE);
+    {
+        pchie_buf c;
+        pchie_buf_init(&c);
+        pchie_pet_state_canonical(st, &c);
+        check(strstr(pchie_buf_cstr(&c), "needs " PCHIE_PET_NEEDS_TODO "\n") != NULL, "needs are a TODO marker, not a value");
+        pchie_buf_free(&c);
+    }
+
+    pchie_buf_free(&reply);
+    pchie_buf_init(&reply);
+    check(pchie_pet_session_turn(&a, PCHIE_IV_LEFT, "do you remember me?", &reply, &err) && st->memory_entries == 4,
+          "turn 2 runs and remembers both lines");
+    check(aleft->swaps == 2, "one swap per turn on the left side");
+
+    const size_t len0 = st->records, mem0 = st->memory_entries;
+    char longline[PCHIE_PET_LINE_CAP + 2];
+    memset(longline, 'a', sizeof longline - 1);
+    longline[sizeof longline - 1] = '\0';
+    check(!pchie_pet_session_turn(&a, PCHIE_IV_LEFT, longline, NULL, &err) && strstr(err.msg, "240"), "a 241-byte line is refused");
+    check(!pchie_pet_session_turn(&a, PCHIE_IV_LEFT, "two\nlines", NULL, &err), "a line break is refused");
+    check(!pchie_pet_session_turn(&a, PCHIE_IV_LEFT, "", NULL, &err), "an empty line is refused");
+    check(pchie_metacognate_system_journal_length(&a.sys) == len0 && pchie_pillars_count(a.pp, PCHIE_PILLAR_MEMORY) == mem0,
+          "refused lines touch neither the journal nor MEMORY");
+
+    aleft->refuse_over = 16;
+    check(!pchie_pet_session_turn(&a, PCHIE_IV_LEFT, "this one is too much for the stub", NULL, &err) && strstr(err.msg, "room"),
+          "a hemisphere refusal comes back as an error");
+    check(st->memory_entries == mem0 + 1 && pchie_pet_session_verify(&a), "the user line stays sealed and no pet line is invented");
+    aleft->refuse_over = 0;
+
+    uint8_t emo[PCHIE_EMOTION_COUNT] = {0};
+    emo[0] = 7;
+    check(pchie_metacognate_system_update_emotion(&a.sys, emo, &err) && pchie_pet_session_refresh(&a, &err),
+          "an emotion vector written through the harness API");
+    check(st->has_emotion[0] && st->emotion[0] == 7 && st->has_emotion[PCHIE_EMOTION_COUNT - 1],
+          "the state shows the emotion the seat wrote, as written");
+    hex32(st->head, hx);
+    golden("in-memory end head", hx, G_MEM_END_HEAD);
+
+    check(pchie_pet_session_write_journal(&a, "pet-session-a.jsonl", &err), "the journal is written as JSON Lines");
+    uint8_t rh[32];
+    size_t rn = 0;
+    check(pchie_pet_journal_verify_file("pet-session-a.jsonl", rh, &rn, &err) && rn == st->records && memcmp(rh, st->head, 32) == 0,
+          "the JSON Lines journal replays to the live head");
+    check(copy_file("pet-session-a.jsonl", "pet-session-a-bad.jsonl") && tamper_journal("pet-session-a-bad.jsonl") &&
+              !pchie_pet_journal_verify_file("pet-session-a-bad.jsonl", rh, &rn, &err),
+          "a one-digit change in a payload fails the replay");
+    pchie_pet_session_close(&a);
+    pchie_buf_free(&reply);
+
+    /* ---- a self in a folder, across sittings ---- */
+    clean_self();
+    static pchie_pet_session b;
+    pchie_err_clear(&err);
+    check(open_seated(&b, NULL, &err) && pchie_pet_session_load_self(&b, SELF, "a test persona", &err), "sitting 1 opens in a folder");
+    check(pchie_pet_session_turn(&b, PCHIE_IV_LEFT, "remember the purple post", NULL, &err), "sitting 1 turn");
+    uint8_t sit1[32];
+    memcpy(sit1, pchie_pet_session_shown(&b)->head, 32);
+    hex32(sit1, hx);
+    golden("sitting 1 final head", hx, G_SIT1_HEAD);
+    pchie_pet_session_close(&b);
+
+    static pchie_pet_session c;
+    check(open_seated(&c, NULL, &err) && pchie_pet_session_load_self(&c, SELF, NULL, &err), "sitting 2 opens from the folder");
+    st = pchie_pet_session_shown(&c);
+    check(st->sitting == 2 && st->linked && st->prev_verified && memcmp(st->prev_head, sit1, 32) == 0,
+          "sitting 2 is linked to sitting 1's head, and its journal file checked out");
+    check(count_linked_loads(&c, sit1) == PCHIE_PILLAR_COUNT, "all five 0x74 records carry sitting 1's head");
+    check(st->memory_entries == 2, "the memories came home");
+    check(pchie_pet_session_turn(&c, PCHIE_IV_LEFT, "what did I ask you to remember?", NULL, &err), "sitting 2 turn");
+    state_sha(st, sx);
+    golden("sitting 2 state", sx, G_SIT2_STATE);
+    pchie_pet_session_close(&c);
+
+    char jp[256], sp[256], keep[256];
+    snprintf(jp, sizeof jp, "%s/journal-sitting-0002.jsonl", SELF);
+    snprintf(sp, sizeof sp, "%s/sitting.pchie", SELF);
+    snprintf(keep, sizeof keep, "%s/journal-sitting-0002.keep", SELF);
+    check(copy_file(jp, keep) && tamper_journal(jp), "sitting 2's journal file is changed on disk");
+    static pchie_pet_session d;
+    check(open_seated(&d, NULL, &err) && !pchie_pet_session_load_self(&d, SELF, NULL, &err), "a changed previous journal refuses the link");
+    pchie_pet_session_close(&d);
+    check(copy_file(keep, jp), "sitting 2's journal file restored");
+    remove(keep);
+
+    char sk[256];
+    snprintf(sk, sizeof sk, "%s/sitting.keep", SELF);
+    FILE *f = NULL;
+    check(copy_file(sp, sk) && (f = fopen(sp, "ab")) != NULL && fputs("extra\n", f) >= 0 && fclose(f) == 0, "sitting.pchie is changed on disk");
+    static pchie_pet_session d2;
+    pchie_err_clear(&err);
+    check(open_seated(&d2, NULL, &err) && !pchie_pet_session_load_self(&d2, SELF, NULL, &err) && strstr(err.msg, "canonical"),
+          "a non-canonical sitting file refuses the link");
+    pchie_pet_session_close(&d2);
+    check(copy_file(sk, sp), "sitting.pchie restored");
+    remove(sk);
+
+    remove(jp);
+    static pchie_pet_session e;
+    pchie_err_clear(&err);
+    check(open_seated(&e, NULL, &err) && pchie_pet_session_load_self(&e, SELF, NULL, &err), "sitting 3 opens with the old journal missing");
+    st = pchie_pet_session_shown(&e);
+    check(st->sitting == 3 && st->linked && !st->prev_verified, "sitting 3 links but says the link is unchecked");
+    check(st->memory_entries == 4, "all four memories came home");
+    pchie_pet_session_close(&e);
+
+    /* ---- a trusted verify cache: the seats reuse the verification and the file is not hashed again ---- */
+    {
+        static pchie_pet_session g1, g2;
+        pchie_metacognate meta1 = {&meta_ops, NULL}, meta2 = {&meta_ops, NULL};
+        pchie_pet_seating s1, s2;
+        pchie_err_clear(&err);
+        bool ok = pchie_pet_session_open(&g1, make_stub("left", NULL), make_stub("right", NULL), meta1, 8, &err);
+        pchie_metacognate_system_reuse_verification(&g1.sys, true);
+        ok = ok && pchie_pet_session_seat(&g1, PACK8, NULL, &s1, &err);
+        const pchie_pet_rec *r;
+        size_t reused1 = 0;
+        for (size_t i = 0; ok && i < g1.log.n; ++i)
+            reused1 += g1.log.v[i].kind == PCHIE_REC_CUSTOM && g1.log.v[i].payload[0] == PCHIE_META_EV_VERIFY_REUSED;
+        check(ok && !s1.sha_from_cache && reused1 == 2, "first sitting: verified once, reused by the other two seats (2 VERIFY_REUSED)");
+        pchie_pack_verify_memo memo = *pchie_metacognate_system_verify_memo(&g1.sys);
+        pchie_pet_session_close(&g1);
+
+        ok = pchie_pet_session_open(&g2, make_stub("left", NULL), make_stub("right", NULL), meta2, 8, &err) &&
+             pchie_metacognate_system_trust_verified(&g2.sys, &memo, &err);
+        const pchie_pet_seat_opts so = {s1.file_sha256, "pet-session-self/pack-verified.txt"};
+        ok = ok && pchie_pet_session_seat_ex(&g2, PACK8, NULL, &so, &s2, &err);
+        size_t reused2 = 0, from_cache = 0;
+        for (size_t i = 0; ok && i < g2.log.n; ++i) {
+            r = &g2.log.v[i];
+            reused2 += r->kind == PCHIE_REC_CUSTOM && r->payload[0] == PCHIE_META_EV_VERIFY_REUSED;
+            for (size_t k = 0; r->kind == PCHIE_REC_CUSTOM && r->len > 24 && k + 24 < r->len; ++k)
+                if (!memcmp(r->payload + k, "from the verify cache ", 22)) {
+                    ++from_cache;
+                    break;
+                }
+        }
+        check(ok && s2.sha_from_cache && strcmp(s2.file_hex, s1.file_hex) == 0 && s2.file_bytes == s1.file_bytes,
+              "trusted cache: the file hash comes from the cache and equals the first sitting's");
+        check(reused2 == 3 && from_cache == 1, "trusted cache: all three seats reuse the verification; the sealed source says it came from the cache");
+        check(pchie_pet_session_verify(&g2), "the cached-seating journal recomputes to its head");
+        pchie_pet_session_close(&g2);
+    }
+
+    if (g_fail) printf("last error: %s\n", err.msg);
+    printf("[PET-SESSION] %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+}
