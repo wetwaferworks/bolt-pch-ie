@@ -148,7 +148,9 @@ enum {
     PCHIE_META_EV_STATE_TABLE = 14, /* lp(name) | u32be states | u32be symbols | u32be initial | u32be sentinel pairs | table digest[32] */
     PCHIE_META_EV_STATE_TRANSITION = 15, /* u8 side | u32be symbol | u32be from state | u32be to state | u64be step (1-based ordinal of this transition) */
     PCHIE_META_EV_EMOTION_CONTRIB = 16, /* u8 side | u8 values[34]: a hemisphere's emotion contribution, sealed by the metacognate before it is recorded into the emotion pillar (the pillar journaling carries no side, so provenance lives here) */
-    PCHIE_META_EV_SEAT_REFUSED = 18, /* u8 seat | u8 required bits | u8 found bits (0 = header unreadable) | lp(pack path): a pack was refused a seat by the seat policy */
+    PCHIE_META_EV_SEAT_REFUSED = 18,
+    PCHIE_META_EV_VERIFY_REUSED = 19, /* u8 seat | u8 how (1 = streamed and verified earlier in this sitting, 2 = the verify cache) | u64be file bytes | u64be file mtime (Unix seconds) | identity digest[32] | lp(pack path) | lp(where it was verified) */
+    PCHIE_META_EV_READING_SHARED = 20, /* u8 from side | u8 to side | reading digest[32] | lp(why): one hemisphere's reading was given to the other instead of a second identical engine run */ /* u8 seat | u8 required bits | u8 found bits (0 = header unreadable) | lp(pack path): a pack was refused a seat by the seat policy */
     PCHIE_META_EV_INTERVENTION = 17 /* u8 side | lp(intent): a mood-directed intervention issued by the metacognate to ONE hemisphere; carries an intent descriptor and nothing else, and changes no emotion value */
 };
 
@@ -250,6 +252,20 @@ typedef struct {
     bool loaded;
 } pchie_metacognate_pack_identity;
 
+/* A pack verification that later seats may reuse instead of streaming the whole pack
+ * again. Valid only while the file keeps the same path, size and modification time. */
+typedef struct {
+    bool valid;
+    int how;                 /* 1 = streamed and verified in this sitting, 2 = taken from a verify cache */
+    char path[1024];
+    uint64_t file_bytes, mtime;
+    uint64_t generation, total_bytes;
+    uint32_t tensors;
+    int bits;
+    uint8_t digest[32];      /* the identity digest the stream produced */
+    char where[200];         /* plain words: where and when it was verified */
+} pchie_pack_verify_memo;
+
 typedef struct {
     pchie_rec_interpreter interp[2]; /* [PCHIE_IV_LEFT], [PCHIE_IV_RIGHT] */
     pchie_metacognate metacognate;
@@ -265,6 +281,8 @@ typedef struct {
     pchie_metacognate_pack_identity hemi_pack[2]; /* the verified pack recorded for each hemisphere slot */
     pchie_state_table *state_table;      /* the attached exact-state table (or NULL); caller-owned, like the pillars */
     int required_pack_bits;              /* seat policy: 4, 6 or 8 = only packs of that width may take a seat; 0 = any (default) */
+    bool reuse_verification;             /* seats reuse one verified stream of an unchanged pack (off by default) */
+    pchie_pack_verify_memo verify_memo;  /* the verification they reuse */
 } pchie_metacognate_system;
 
 /* Wire the three models into the harness and open the journal. The system takes ownership
@@ -336,6 +354,21 @@ bool pchie_metacognate_system_switch_hemisphere_pack(pchie_metacognate_system *s
  * The Tensor Pets seat sets 8 (JD, Dec 6, 2026: a U4 pack lets one pack dominate the
  * weights from the first load, so the pet runs on U8 only). False on any other value. */
 bool pchie_metacognate_system_require_pack_bits(pchie_metacognate_system *s, int bits, pchie_err *err);
+
+/* Verify once, seat many. With reuse on, the first seat streams and verifies the pack as
+ * before; a later seat given the same path, while the file's size and modification time are
+ * unchanged, takes that verified identity instead of streaming the whole pack again, and the
+ * journal says so (PCHIE_META_EV_VERIFY_REUSED, then the seat's usual record). trust_verified
+ * hands in a verification from an earlier sitting (a verify cache); it is refused unless the
+ * file still has the size and modification time the cache recorded. */
+void pchie_metacognate_system_reuse_verification(pchie_metacognate_system *s, bool on);
+bool pchie_metacognate_system_trust_verified(pchie_metacognate_system *s, const pchie_pack_verify_memo *m, pchie_err *err);
+const pchie_pack_verify_memo *pchie_metacognate_system_verify_memo(const pchie_metacognate_system *s);
+/* The file's size and modification time, as the memo records them. */
+bool pchie_pack_file_stamp(const char *path, uint64_t *bytes, uint64_t *mtime);
+/* Seal that side 'from''s reading was given to side 'to' instead of a second engine run. */
+bool pchie_metacognate_system_note_shared_reading(pchie_metacognate_system *s, int from, int to, const uint8_t digest[32],
+                                                  const char *why, pchie_err *err);
 /* The seats, for the guard below. */
 enum { PCHIE_SEAT_LEFT = PCHIE_IV_LEFT, PCHIE_SEAT_RIGHT = PCHIE_IV_RIGHT, PCHIE_SEAT_METACOGNATE = 2 };
 /* Guard results: zero is allowed, anything else is a refusal. */
