@@ -29,6 +29,17 @@ can set `MJ_HEMI=` to use another one. `MJ_HEMI=none` skips the e2e gate. The vi
 extract check reads the 7227c05 `vision/pchie_lk_visnav.cpp`; point `ORIG_SRC=` at a
 checkout of that commit (default `src-orig`).
 
+### Windows build note (7 December 2026)
+
+On the workstation, the MSYS2 ucrt64 gcc does not ship the static OpenMP library, so `make windows` stops at link time with "cannot find -lgomp". Build with `OPENMP=0`:
+
+    mingw32-make OPENMP=0 CC=x86_64-w64-mingw32-gcc AR=ar BUILD=build-win EXTRA_CPPFLAGS=-D__USE_MINGW_ANSI_STDIO=1 EXE=.exe LDLIBS_EXTRA="-lshell32 -lbcrypt" all
+
+After building the UTF-8 resource with windres into `build-win/utf8_res.o`, as the `windows` target does. Three POSIX-only tests do not build on Windows (`test_neml` uses `setenv` and the two-argument `mkdir`; `test_tesla_stream` and `test_anchor_verifier` include `sys/wait.h`), so use `mingw32-make -k` to build everything else, including `pchie_pet.exe` and `pchie_playground.exe`.
+
+### Merged from GitHub main (7 December 2026)
+
+[docs/notes/PHASE-I-BASELINES-2026-12-06.md](docs/notes/PHASE-I-BASELINES-2026-12-06.md) is merged in from GitHub main (be92068). It covers the Phase I baselines: the determinism reproduction, journal hashing overhead, per-suite wall times and peak memory, binary sizes, and the finding on the `test_research` segmentation fault. No file was changed on both sides, so there were no conflicts.
 ## Programs
 
 | program | same as (C++) | notes |
