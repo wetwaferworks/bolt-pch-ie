@@ -238,7 +238,7 @@ int main(int argc, char **argv) {
     fflush(stdout);
     pchie_rec_reading reading;
     pchie_rec_reading_init(&reading);
-    t = now_s();
+    double t = now_s();
     lv.t0 = t;
     lv.pieces = 0;
     if (!pchie_metacognate_system_sample_pillar(&sys, PCHIE_IV_LEFT, PCHIE_PILLAR_MEMORY, (size_t)-1, &reading, &err))
