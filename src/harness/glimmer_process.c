@@ -271,8 +271,13 @@ static int gl_build_argv(const pchie_glimmer_process *g, const char **argv, char
     if (g->mirror[0]) { argv[n++] = "--mirror"; argv[n++] = g->mirror; }
     if (g->kv[0]) { argv[n++] = "--kv"; argv[n++] = g->kv; }
     if (!g->gpu) argv[n++] = "--no-gpu";
-    if (g->spec > 0) { argv[n++] = "--spec"; argv[n++] = spec; } else argv[n++] = "--no-spec";
+    /* -1 leaves the engine's default and adds nothing: the original nq2_glimmer_infer knows
+     * neither --spec nor --no-spec, and must get exactly its old arguments. */
+    if (g->spec > 0) { argv[n++] = "--spec"; argv[n++] = spec; } else if (g->spec == 0) argv[n++] = "--no-spec";
     return n;
+}
+int pchie_glimmer_process_argv(const pchie_glimmer_process *g, const char **argv, char bufs[3][16]) {
+    return gl_build_argv(g, argv, bufs[0], bufs[1], bufs[2]);
 }
 
 #if defined(_WIN32)

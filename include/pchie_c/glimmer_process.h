@@ -89,6 +89,9 @@ bool pchie_glimmer_process_init(pchie_glimmer_process *g, const char *engine, co
  * (destroy only frees the adapter's buffers, never g itself). */
 pchie_rec_interpreter pchie_glimmer_process_interpreter(pchie_glimmer_process *g);
 void pchie_glimmer_process_free(pchie_glimmer_process *g);
+/* The engine command line the adapter would run (argv[0] is the engine; no mode or prompt
+ * arguments). bufs holds the number strings. Returns the count (at most 16). For tests and logs. */
+int pchie_glimmer_process_argv(const pchie_glimmer_process *g, const char **argv, char bufs[3][16]);
 
 /* Run a program with an argument vector (no shell), capture its stdout into out, and
  * return its exit code (or -1 if it could not be started). The child runs at below
