@@ -380,7 +380,7 @@ static int fail(const char *what, const pchie_err *err) {
 int main(int argc, char **argv) {
     const char *engine = NULL, *ckpt = NULL, *pack = NULL, *say = NULL, *self_dir = NULL, *snap = NULL,
                *journal_out = NULL;
-    int threads = 8, gen = 16, right_read = 1, resident = 1, gpu = 1, spec = 4, reverify = 0, twin = 1, stream = 1;
+    int threads = 8, gen = 16, right_read = 1, resident = 1, gpu = 1, spec = 4, reverify = 0, twin = 1, stream = 1, prefix_kv = 1;
     const char *tcheck = NULL, *mirror = NULL, *kvfile = NULL, *vcache = NULL;
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
@@ -406,6 +406,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--reverify")) reverify = 1;
         else if (!strcmp(a, "--right-own-read")) twin = 0;
         else if (!strcmp(a, "--no-stream")) stream = 0;
+        else if (!strcmp(a, "--no-kv")) prefix_kv = 0;
         else {
             fprintf(stderr, "pchie_pet: unexpected argument %s\n", a);
             return 2;
@@ -415,7 +416,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: pchie_pet --engine EXE --ckpt DIR --pack FILE.nq2 --say \"text\" [--threads N] [--gen N]"
                         " [--self DIR] [--snapshot FILE.json] [--journal FILE.jsonl] [--no-right-read]"
                         " [--thread-check N,M,...] [--mirror FILE] [--kv FILE] [--verify-cache FILE] [--spec K | --no-spec]"
-                        " [--no-gpu] [--one-shot] [--reverify] [--right-own-read] [--no-stream]\n");
+                        " [--no-gpu] [--one-shot] [--reverify] [--right-own-read] [--no-stream] [--no-kv]\n");
         return 2;
     }
     pchie_err err;
@@ -428,16 +429,26 @@ int main(int argc, char **argv) {
         return fail("adapter", &err);
     /* The speed-ups (Dec 6, 2026), each on by default with a switch to turn it off. They
      * need the live engine (nq2_glimmer_live); --one-shot --no-gpu --no-spec with no
-     * --mirror or --kv gives the original engine exactly its old arguments. */
+     * --mirror or --kv gives the original engine exactly its old arguments. The original
+     * engine (nq2_glimmer_infer) knows none of them, so with it they are all off. */
+    const int legacy = strstr(engine, "nq2_glimmer_infer") != NULL;
+    if (legacy) {
+        resident = 0; gpu = 0; spec = 0; stream = 0; prefix_kv = 0;
+        printf("engine: the original nq2_glimmer_infer, so the speed-ups are off (one run per reply, no GPU, no drafts, no KV file)\n");
+    }
     pchie_glimmer_process *both[2] = {&left, &right};
-    for (int k = 0; k < 2; ++k) {
+    for (int k = 0; k < 2 && !legacy; ++k) {
         both[k]->resident = resident != 0;
         if (resident || !gpu) both[k]->gpu = gpu ? -1 : 0;
         if (resident || spec != 4) both[k]->spec = spec;
         if (resident) both[k]->prompt_room = 2000;
         if (mirror) snprintf(both[k]->mirror, sizeof both[k]->mirror, "%s", mirror);
     }
-    if (kvfile) snprintf(left.kv, sizeof left.kv, "%s", kvfile);
+    /* Prefix KV: the keys and values of the fixed persona and earlier turns are kept in
+     * the self folder and reused for the longest matching start of the token ids, so a
+     * reply only prefills what is new. --no-kv turns it off. */
+    if (kvfile && !legacy) snprintf(left.kv, sizeof left.kv, "%s", kvfile);
+    else if (prefix_kv && self_dir) snprintf(left.kv, sizeof left.kv, "%s/kv-left.bin", self_dir);
     if (twin) right.twin = &left;
     static live_view lv;
     if (stream && resident) { left.on_piece = on_piece; left.on_piece_ctx = &lv; }
