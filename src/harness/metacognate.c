@@ -657,6 +657,22 @@ bool pchie_metacognate_system_note_shared_reading(pchie_metacognate_system *s, i
     pchie_bytes_free(&b);
     return ok;
 }
+bool pchie_metacognate_system_note_unverified_link(pchie_metacognate_system *s, uint64_t prev_sitting,
+                                                   const uint8_t claimed_head[32], const char *why, pchie_err *err) {
+    if (!s || !claimed_head) {
+        if (err) pchie_err_set(err, "metacognate: an unverified link needs a system and the claimed head");
+        return false;
+    }
+    pchie_bytebuf b;
+    pchie_bytes_init(&b);
+    pchie_bytes_put_u8(&b, PCHIE_META_EV_LINK_UNVERIFIED);
+    pchie_bytes_put_u64be(&b, prev_sitting);
+    pchie_bytes_put(&b, claimed_head, 32);
+    pchie_bytes_put_lp(&b, why ? why : "");
+    const bool ok = seal(s, &b, err);
+    pchie_bytes_free(&b);
+    return ok;
+}
 /* A seat's verified identity: the memo when reuse is on and the file is unchanged
  * (journaled as reused), otherwise a full stream, which then becomes the memo. */
 static bool verified_for_seat(pchie_metacognate_system *s, int seat, const char *pack_path, pack_feed_result *r, pchie_err *err) {

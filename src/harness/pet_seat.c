@@ -62,6 +62,7 @@ const char *pchie_pet_event_name(const pchie_pet_rec *e) {
     case 19: return "VERIFY_REUSED";
     case 20: return "READING_SHARED";
     case 21: return "LOAD_PACK_DONE";
+    case 22: return "LINK_UNVERIFIED";
     case 0x70: return "PILLAR_PROPOSE";
     case 0x71: return "PILLAR_ACCEPT";
     case 0x72: return "PILLAR_AMEND";

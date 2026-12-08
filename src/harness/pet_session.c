@@ -6,6 +6,7 @@
 #endif
 #include "pchie_c/pet_session.h"
 #include "pchie_c/sha256.h"
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #if defined(_WIN32)
@@ -365,8 +366,23 @@ bool pchie_pet_session_load_self(pchie_pet_session *ps, const char *self_dir, co
                 if (err) pchie_err_set(err, "pet session: self folder path too long");
                 return false;
             }
+            errno = 0;
             FILE *probe = fopen(jp, "rb");
-            if (probe) {
+            if (!probe && errno != ENOENT) {
+                /* There but unreadable is not "missing": refuse rather than link unchecked. */
+                if (err) pchie_err_set(err, "pet session: cannot read %s, so the link to sitting %llu cannot be checked; refusing to link",
+                                       jp, (unsigned long long)prev);
+                return false;
+            }
+            if (!probe) {
+                /* The previous journal is missing: the link can only be asserted. Say so in
+                 * the chain itself, before the linked load names the claimed head (code review
+                 * H2, Dec 7, 2026), so the link is never trusted silently. */
+                if (!pchie_metacognate_system_note_unverified_link(&ps->sys, prev, head,
+                                                                   "the previous sitting's journal file is missing, so this link is not replayed",
+                                                                   err))
+                    return false;
+            } else {
                 fclose(probe);
                 uint8_t replay[32];
                 size_t n = 0;
@@ -517,7 +533,7 @@ void pchie_pet_state_print(const pchie_pet_state *st, FILE *f) {
         char ph[65];
         pchie_pet_hex(st->prev_head, 32, ph);
         fprintf(f, "  linked   to sitting %llu, head %.16s... (%s)\n", (unsigned long long)(st->sitting - 1), ph,
-                st->prev_verified ? "its journal file recomputes to it" : "its journal file is missing, so the link is unchecked");
+                st->prev_verified ? "its journal file recomputes to it" : "its journal file is missing, so the link is unchecked and sealed as unverified");
     }
     fprintf(f, "  journal  %zu records, head %s\n", st->records, hx);
 }

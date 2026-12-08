@@ -16,8 +16,10 @@
  *   sitting.pchie                 the last sitting's number, final head and record count
  *   journal-sitting-NNNN.jsonl    every record of sitting NNNN (pchie_pet_write_jsonl)
  * Opening a self recomputes the previous sitting's journal file and refuses to link if it
- * does not reach the head sitting.pchie names. A missing journal file is allowed and
- * reported (prev_verified false), never hidden.
+ * does not reach the head sitting.pchie names, or if the file exists but cannot be read. A
+ * missing journal file is allowed but never trusted silently: the new chain first seals a
+ * PCHIE_META_EV_LINK_UNVERIFIED record (previous sitting, claimed head, reason), and the
+ * state reports prev_verified false.
  *
  * The session only DISPLAYS state. Mood and emotion come from the seat (Cortana's
  * state-from-the-seat step); nothing here derives, drifts or invents a value. "Needs" are

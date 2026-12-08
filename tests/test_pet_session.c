@@ -10,7 +10,8 @@
  *   - the JSON Lines journal replays to the live head, and a one-character change fails;
  *   - a restart is a new sitting whose 0x74 records carry the previous sitting's final
  *     head; a tampered previous journal or sitting file refuses the link; a missing
- *     previous journal links but says it is unchecked.
+ *     previous journal links but says it is unchecked, and seals a LINK_UNVERIFIED record
+ *     saying so before the linked loads.
  * Goldens are SHA-256 over the journal head and the canonical state text; they change
  * only when the record format or the turn sequence changes. (Dec 7, 2026: updated once
  * because the directed switch now verifies its pack and seals its outcome, code review C1.)
@@ -236,6 +237,26 @@ static void golden(const char *name, const char *got, const char *want) {
     check(want[0] && strcmp(got, want) == 0, what);
 }
 
+/* LINK_UNVERIFIED records naming sitting prev and head h, and whether the first one comes
+ * before every 0x74 (linked load) record. */
+static size_t count_unverified_links(const pchie_pet_session *ps, uint64_t prev, const uint8_t h[32], bool *before_loads) {
+    size_t n = 0;
+    bool seen_load = false;
+    *before_loads = false;
+    for (size_t i = 0; i < ps->log.n; ++i) {
+        const pchie_pet_rec *r = &ps->log.v[i];
+        if (r->kind != PCHIE_REC_CUSTOM || r->len < 1) continue;
+        if (r->payload[0] == 0x74) seen_load = true;
+        if (r->payload[0] != PCHIE_META_EV_LINK_UNVERIFIED || r->len < 1 + 8 + 32) continue;
+        uint64_t sit = 0;
+        for (int k = 0; k < 8; ++k) sit = sit << 8 | r->payload[1 + k];
+        if (sit == prev && memcmp(r->payload + 9, h, 32) == 0) {
+            if (n == 0) *before_loads = !seen_load;
+            ++n;
+        }
+    }
+    return n;
+}
 static size_t count_linked_loads(const pchie_pet_session *ps, const uint8_t prev[32]) {
     size_t n = 0;
     for (size_t i = 0; i < ps->log.n; ++i) {
@@ -385,6 +406,8 @@ int main(int argc, char **argv) {
     check(st->sitting == 2 && st->linked && st->prev_verified && memcmp(st->prev_head, sit1, 32) == 0,
           "sitting 2 is linked to sitting 1's head, and its journal file checked out");
     check(count_linked_loads(&c, sit1) == PCHIE_PILLAR_COUNT, "all five 0x74 records carry sitting 1's head");
+    bool before = false;
+    check(count_unverified_links(&c, 1, sit1, &before) == 0, "a checked link seals no unverified-link record");
     check(st->memory_entries == 2, "the memories came home");
     check(pchie_pet_session_turn(&c, PCHIE_IV_LEFT, "what did I ask you to remember?", NULL, &err), "sitting 2 turn");
     state_sha(st, sx);
@@ -420,6 +443,13 @@ int main(int argc, char **argv) {
     check(open_seated(&e, NULL, &err) && pchie_pet_session_load_self(&e, SELF, NULL, &err), "sitting 3 opens with the old journal missing");
     st = pchie_pet_session_shown(&e);
     check(st->sitting == 3 && st->linked && !st->prev_verified, "sitting 3 links but says the link is unchecked");
+    {
+        /* Code review H2 (Dec 7, 2026): the unchecked link is sealed in the chain, not only shown. */
+        bool before = false;
+        check(count_unverified_links(&e, 2, st->prev_head, &before) == 1 && before,
+              "sitting 3 seals one LINK_UNVERIFIED record (sitting 2, its claimed head) before the linked loads");
+        check(pchie_pet_session_verify(&e), "sitting 3's journal, unverified-link record included, recomputes to its head");
+    }
     check(st->memory_entries == 4, "all four memories came home");
     pchie_pet_session_close(&e);
 

@@ -152,6 +152,7 @@ enum {
     PCHIE_META_EV_VERIFY_REUSED = 19, /* u8 seat | u8 how (1 = streamed and verified earlier in this sitting, 2 = the verify cache) | u64be file bytes | u64be file mtime (nanoseconds since 1970) | identity digest[32] | lp(pack path) | lp(where it was verified) */
     PCHIE_META_EV_READING_SHARED = 20, /* u8 from side | u8 to side | reading digest[32] | lp(why): one hemisphere's reading was given to the other instead of a second identical engine run */
     PCHIE_META_EV_LOAD_PACK_DONE = 21, /* u8 side | u8 outcome (1 = bound, 0 = failed) | lp(pack path) | identity digest[32] | u64be generation | u64be total bytes | u32be tensors | u32be bits | u64be file bytes: how a directed pack load (event 12) ended */
+    PCHIE_META_EV_LINK_UNVERIFIED = 22, /* u64be previous sitting | claimed previous head[32] | lp(why): this sitting links to a previous one whose journal could not be replayed, so the link is asserted, not checked */
     PCHIE_META_EV_INTERVENTION = 17 /* u8 side | lp(intent): a mood-directed intervention issued by the metacognate to ONE hemisphere; carries an intent descriptor and nothing else, and changes no emotion value */
 };
 
@@ -383,6 +384,12 @@ bool pchie_metacognate_system_trust_verified(pchie_metacognate_system *s, const 
 const pchie_pack_verify_memo *pchie_metacognate_system_verify_memo(const pchie_metacognate_system *s);
 /* The file's size and modification time (nanoseconds since 1970), as the memo records them. */
 bool pchie_pack_file_stamp(const char *path, uint64_t *bytes, uint64_t *mtime_ns);
+/* Seal that the link this sitting is about to make to a previous sitting is NOT checked
+ * (PCHIE_META_EV_LINK_UNVERIFIED): the previous sitting's number, the head it claims, and a
+ * plain reason with no paths or clocks. Called before the linked load, so anyone reading the
+ * chain sees the link is asserted rather than replayed. */
+bool pchie_metacognate_system_note_unverified_link(pchie_metacognate_system *s, uint64_t prev_sitting,
+                                                   const uint8_t claimed_head[32], const char *why, pchie_err *err);
 /* Seal that side 'from''s reading was given to side 'to' instead of a second engine run. */
 bool pchie_metacognate_system_note_shared_reading(pchie_metacognate_system *s, int from, int to, const uint8_t digest[32],
                                                   const char *why, pchie_err *err);
