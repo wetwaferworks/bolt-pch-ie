@@ -5,6 +5,7 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #include "pchie_c/pillars.h"
 #include "pchie_c/sha256.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -371,9 +372,18 @@ static bool write_file_atomic(const char *path, const pchie_buf *b) {
     return true;
 }
 
-static uint8_t *read_file(const char *path, size_t *len_out) {
+/* Read a whole file. NULL with *missing true: there is no such file. NULL with *missing
+ * false: the file is there but could not be read (permissions, a folder in its place, an
+ * I/O error, or no memory), which a caller must not mistake for an empty pillar
+ * (code review M4, Dec 7, 2026). */
+static uint8_t *read_file(const char *path, size_t *len_out, bool *missing) {
+    *missing = false;
+    errno = 0;
     FILE *f = fopen(path, "rb");
-    if (!f) return NULL;
+    if (!f) {
+        *missing = errno == ENOENT;
+        return NULL;
+    }
     size_t cap = 4096, n = 0;
     uint8_t *buf = malloc(cap);
     if (!buf) {
@@ -395,7 +405,12 @@ static uint8_t *read_file(const char *path, size_t *len_out) {
         n += got;
         if (got == 0) break;
     }
+    const bool bad = ferror(f) != 0;
     fclose(f);
+    if (bad) {
+        free(buf);
+        return NULL;
+    }
     *len_out = n;
     return buf;
 }
@@ -587,7 +602,12 @@ static bool load_impl(pchie_pillars *pp, const char *dir, const uint8_t *link, p
             return false;
         }
         size_t len = 0;
-        uint8_t *data = read_file(path, &len);
+        bool missing = false;
+        uint8_t *data = read_file(path, &len, &missing);
+        if (!data && !missing) {
+            if (err) pchie_err_set(err, "pillars: %s is there but could not be read; refusing to load it as an empty pillar", path);
+            return false;
+        }
         if (!data) {
             /* A missing pillar file loads as an empty pillar. */
             for (size_t i = 0; i < pp->sets[k].n; ++i) {
@@ -647,7 +667,12 @@ bool pchie_pillars_emotion_file_verify(const pchie_pillars *pp, const char *dir,
         return false;
     }
     size_t len = 0;
-    uint8_t *data = read_file(path, &len);
+    bool missing = false;
+    uint8_t *data = read_file(path, &len, &missing);
+    if (!data && !missing) {
+        if (err) pchie_err_set(err, "pillars: the emotion file %s is there but could not be read", path);
+        return false;
+    }
     if (!data) {
         /* A missing emotion file is the persisted record of an untouched emotion
          * pillar: it verifies only against a live pillar that is likewise empty. */

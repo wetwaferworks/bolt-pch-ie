@@ -11,6 +11,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#if defined(_WIN32)
+#include <direct.h>
+#define rmdir _rmdir
+#else
+#include <unistd.h>
+#endif
 static int g_fail = 0;
 static void check(bool ok, const char *what) {
     printf("[PILLARS] %-72s %s\n", what, ok ? "PASS" : "FAIL");
@@ -396,6 +402,33 @@ int main(void) {
         pchie_pillars_free(gap);
         pchie_pillars_free(plain);
         pchie_chain_destroy(&refusing);
+    }
+    /* Code review M4 (Dec 7, 2026): a pillar file that is there but cannot be read (here a
+     * folder stands where personality.pchie should be) fails the load and the emotion
+     * verify instead of loading an empty pillar. */
+    {
+        char dir6[] = "/tmp/pchie-pillars-f-XXXXXX";
+        char blocker[256], emo_blocker[256];
+        check(mkdtemp(dir6) != NULL, "temp dir for the unreadable-file check");
+        snprintf(blocker, sizeof blocker, "%s/personality.pchie", dir6);
+        snprintf(emo_blocker, sizeof emo_blocker, "%s/emotion.pchie", dir6);
+#if defined(_WIN32)
+        const bool made = _mkdir(blocker) == 0 && _mkdir(emo_blocker) == 0;
+#else
+        const bool made = mkdir(blocker, 0700) == 0 && mkdir(emo_blocker, 0700) == 0;
+#endif
+        check(made, "folders stand where two pillar files should be");
+        pchie_pillars *victim6 = pchie_pillars_new();
+        pchie_err_clear(&err);
+        check(!pchie_pillars_load(victim6, dir6, &err) && strstr(err.msg, "could not be read"),
+              "an unreadable pillar file fails the load (not an empty pillar)");
+        pchie_err_clear(&err);
+        check(!pchie_pillars_emotion_file_verify(victim6, dir6, &err) && strstr(err.msg, "could not be read"),
+              "an unreadable emotion file fails the verify, even against an empty live pillar");
+        pchie_pillars_free(victim6);
+        rmdir(blocker);
+        rmdir(emo_blocker);
+        rmdir(dir6);
     }
     printf("[PILLARS] %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
