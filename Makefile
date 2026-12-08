@@ -179,24 +179,24 @@ endif
 # Thread-count hash gate: the same outputs must hash identically at 1, 4 and 8 threads.
 GATE_THREADS ?= 1 4 8
 thread-gate: $(BUILD)/test_harness_eval $(BUILD)/test_research $(BUILD)/test_mcts_search $(BUILD)/test_rollouts_at $(BUILD)/test_maze $(BUILD)/test_gauntlet $(BUILD)/test_injection $(BUILD)/test_budget $(BUILD)/test_retry $(BUILD)/test_maze_rl $(BUILD)/test_trace_curriculum $(BUILD)/g4_dump$(EXE) $(BUILD)/make_g4_fixture$(EXE) $(BUILD)/pchie_generate_c$(EXE) $(BUILD)/pchie_hemispheres_c$(EXE)
-	@mkdir -p $(BUILD)/tg/tern && $(BUILD)/make_g4_fixture $(BUILD)/tg/tiny.gguf > /dev/null && $(BUILD)/make_g4_fixture $(BUILD)/tg/hemi.gguf --hemi $(BUILD)/tg/tern > /dev/null
-	@rm -f $(BUILD)/tg/*.h; for t in $(GATE_THREADS); do \
-	  echo "$$($(BUILD)/g4_dump $(BUILD)/tg/tiny.gguf $$t | sha256sum | cut -c1-64) g4_dump" >> $(BUILD)/tg/$$t.h; \
-	  echo "$$($(BUILD)/pchie_generate_c $(BUILD)/tg/tiny.gguf $$t 40 chat 'hello <mask> world' 2>&1 | grep -o 'run hash=0x[0-9A-F]*') generate" >> $(BUILD)/tg/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_mcts_search 2>&1 | sha256sum | cut -c1-64) mcts_search" >> $(BUILD)/tg/$$t.h; \
-	  echo "$$($(BUILD)/test_rollouts_at $$t | sha256sum | cut -c1-64) rollouts" >> $(BUILD)/tg/$$t.h; \
-	  echo "$$($(BUILD)/test_harness_eval --workers $$t | sha256sum | cut -c1-64) harness_eval" >> $(BUILD)/tg/$$t.h; \
-	  echo "$$($(BUILD)/test_research --workers $$t | sha256sum | cut -c1-64) research" >> $(BUILD)/tg/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_maze 2>&1 | sha256sum | cut -c1-64) maze" >> $(BUILD)/tg/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_gauntlet 2>&1 | sha256sum | cut -c1-64) gauntlet" >> $(BUILD)/tg/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_injection 2>&1 | sha256sum | cut -c1-64) injection" >> $(BUILD)/tg/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_budget 2>&1 | sha256sum | cut -c1-64) budget" >> $(BUILD)/tg/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_trace_curriculum 2>&1 | sha256sum | cut -c1-64) trace_l1" >> $(BUILD)/tg/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_retry --dump 2>&1 | sha256sum | cut -c1-64) retry" >> $(BUILD)/tg/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_maze_rl --dump-fast 2>&1 | sha256sum | cut -c1-64) maze_rl" >> $(BUILD)/tg/$$t.h; \
-	  echo "$$($(BUILD)/pchie_hemispheres_c --backend c probe --gguf $(BUILD)/tg/hemi.gguf --ternary $(BUILD)/tg/tern --tail-from 3 --threads $$t | grep -v 'tok/s' | sha256sum | cut -c1-64) hemi_probe" >> $(BUILD)/tg/$$t.h; \
-	done; set -- $(GATE_THREADS); first=$$1; ok=1; for t in $(GATE_THREADS); do cmp -s $(BUILD)/tg/$$first.h $(BUILD)/tg/$$t.h || { echo "thread-gate MISMATCH at $$t threads"; diff $(BUILD)/tg/$$first.h $(BUILD)/tg/$$t.h; ok=0; }; done; \
-	cat $(BUILD)/tg/$$first.h; [ $$ok = 1 ] && echo "thread-gate: identical at $(GATE_THREADS) threads"
+	@mkdir -p $(BUILD)/tgate/tern && $(BUILD)/make_g4_fixture $(BUILD)/tgate/tiny.gguf > /dev/null && $(BUILD)/make_g4_fixture $(BUILD)/tgate/hemi.gguf --hemi $(BUILD)/tgate/tern > /dev/null
+	@rm -f $(BUILD)/tgate/*.h; for t in $(GATE_THREADS); do \
+	  echo "$$($(BUILD)/g4_dump $(BUILD)/tgate/tiny.gguf $$t | sha256sum | cut -c1-64) g4_dump" >> $(BUILD)/tgate/$$t.h; \
+	  echo "$$($(BUILD)/pchie_generate_c $(BUILD)/tgate/tiny.gguf $$t 40 chat 'hello <mask> world' 2>&1 | grep -o 'run hash=0x[0-9A-F]*') generate" >> $(BUILD)/tgate/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_mcts_search 2>&1 | sha256sum | cut -c1-64) mcts_search" >> $(BUILD)/tgate/$$t.h; \
+	  echo "$$($(BUILD)/test_rollouts_at $$t | sha256sum | cut -c1-64) rollouts" >> $(BUILD)/tgate/$$t.h; \
+	  echo "$$($(BUILD)/test_harness_eval --workers $$t | sha256sum | cut -c1-64) harness_eval" >> $(BUILD)/tgate/$$t.h; \
+	  echo "$$($(BUILD)/test_research --workers $$t | sha256sum | cut -c1-64) research" >> $(BUILD)/tgate/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_maze 2>&1 | sha256sum | cut -c1-64) maze" >> $(BUILD)/tgate/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_gauntlet 2>&1 | sha256sum | cut -c1-64) gauntlet" >> $(BUILD)/tgate/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_injection 2>&1 | sha256sum | cut -c1-64) injection" >> $(BUILD)/tgate/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_budget 2>&1 | sha256sum | cut -c1-64) budget" >> $(BUILD)/tgate/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_trace_curriculum 2>&1 | sha256sum | cut -c1-64) trace_l1" >> $(BUILD)/tgate/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_retry --dump 2>&1 | sha256sum | cut -c1-64) retry" >> $(BUILD)/tgate/$$t.h; \
+	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_maze_rl --dump-fast 2>&1 | sha256sum | cut -c1-64) maze_rl" >> $(BUILD)/tgate/$$t.h; \
+	  echo "$$($(BUILD)/pchie_hemispheres_c --backend c probe --gguf $(BUILD)/tgate/hemi.gguf --ternary $(BUILD)/tgate/tern --tail-from 3 --threads $$t | grep -v 'tok/s' | sha256sum | cut -c1-64) hemi_probe" >> $(BUILD)/tgate/$$t.h; \
+	done; set -- $(GATE_THREADS); first=$$1; ok=1; for t in $(GATE_THREADS); do cmp -s $(BUILD)/tgate/$$first.h $(BUILD)/tgate/$$t.h || { echo "thread-gate MISMATCH at $$t threads"; diff $(BUILD)/tgate/$$first.h $(BUILD)/tgate/$$t.h; ok=0; }; done; \
+	cat $(BUILD)/tgate/$$first.h; [ $$ok = 1 ] && echo "thread-gate: identical at $(GATE_THREADS) threads"
 
 # Model-backed tests against the C++ output on the tiny fixture (golden = the 7227c05 test binary's stdout+stderr).
 model-test: $(addprefix $(BUILD)/,$(MODEL_TESTS)) $(BUILD)/test_trace_grader $(BUILD)/test_stageb_door $(BUILD)/test_rl_contract $(BUILD)/test_rl_run_compare $(BUILD)/test_harness_eval $(BUILD)/test_research $(BUILD)/make_g4_fixture$(EXE)
