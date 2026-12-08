@@ -49,7 +49,12 @@ void pchie_bytes_put_u64be(pchie_bytebuf *b, uint64_t v) {
     pchie_bytes_put(b, t, 8);
 }
 void pchie_bytes_put_lp(pchie_bytebuf *b, const char *s) {
-    pchie_bytes_put_u32be(b, (uint32_t)strlen(s));
+    const size_t n = strlen(s);
+    if (n > UINT32_MAX) { /* the u32 length prefix cannot hold it; never write a wrapped length */
+        b->oom = true;
+        return;
+    }
+    pchie_bytes_put_u32be(b, (uint32_t)n);
     pchie_bytes_put_str(b, s);
 }
 
@@ -351,6 +356,12 @@ bool pchie_chain_append(pchie_hash_chain *c, const pchie_chain_record *r, const 
     return true;
 }
 static bool chain_append_inner(pchie_hash_chain *c, const pchie_chain_record *r, const char **err) {
+    /* The canonical record header holds a 32-bit payload length. A longer payload would be
+     * hashed with a wrapped length, so it is refused rather than sealed ambiguously. */
+    if (r->payload_len > UINT32_MAX) {
+        if (err) *err = "chain: record payload is 4 GiB or more; the record header holds a 32-bit length";
+        return false;
+    }
     if (c->type == PCHIE_CHAIN_FNV) {
         uint8_t hdr[8];
         pchie_record_header(r, hdr);

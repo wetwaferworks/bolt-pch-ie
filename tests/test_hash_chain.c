@@ -2,6 +2,7 @@
  * The two ForkSnapshotStore sections (fork/rollback round trip, 10k fork no-leak) need KVPagePool and
  * ForkSnapshotStore, which are not ported; they are listed as not yet ported in the inventory. */
 #include "pchie_c/chain.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 static int g_fail = 0;
@@ -86,7 +87,29 @@ static void test_chain_restore_head(void) {
     pchie_chain_restore_head(&c, head, hn, len);
     pchie_chain_head(&c, now); check(memcmp(now, head, hn) == 0 && pchie_chain_length(&c) == len, "FNV restore_head returns prior head/length");
 }
+/* Code review M6 (Dec 7, 2026): a record whose payload a 32-bit header length cannot hold is
+ * refused before anything is read or hashed, so no record is sealed under a wrapped length. */
+static void test_oversized_payload_refused(void) {
+#if SIZE_MAX > UINT32_MAX
+    pchie_hash_chain c;
+    pchie_chain_init_sha256(&c);
+    uint8_t before[32], after[32];
+    pchie_chain_head(&c, before);
+    const uint8_t tiny = 0;
+    pchie_chain_record r = {0};
+    r.kind = 1;
+    r.payload = &tiny; /* never read: the length check comes first */
+    r.payload_len = (size_t)UINT32_MAX + 1u;
+    const char *err = NULL;
+    check(!pchie_chain_append(&c, &r, &err) && err && strstr(err, "32-bit"), "a payload of 4 GiB or more is refused with a plain message");
+    pchie_chain_head(&c, after);
+    check(pchie_chain_length(&c) == 0 && memcmp(before, after, 32) == 0, "the refused record leaves the chain unchanged");
+#else
+    check(true, "a payload of 4 GiB or more cannot be expressed on this platform");
+#endif
+}
 int main(void) {
+    test_oversized_payload_refused();
     test_fnv_chain_append_changes_head();
     test_fnv_deterministic_and_tamper();
     test_sha256_known_vector_and_chain();

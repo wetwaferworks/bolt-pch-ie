@@ -89,14 +89,8 @@ static bool journal_event(pchie_pillars *pp, uint8_t code, pchie_pillar_kind kin
     pchie_bytes_init(&b);
     pchie_bytes_put_u8(&b, code);
     pchie_bytes_put_u8(&b, (uint8_t)kind);
-    if (key) {
-        pchie_bytes_put_u32be(&b, (uint32_t)strlen(key));
-        pchie_bytes_put_str(&b, key);
-    }
-    if (value) {
-        pchie_bytes_put_u32be(&b, (uint32_t)strlen(value));
-        pchie_bytes_put_str(&b, value);
-    }
+    if (key) pchie_bytes_put_lp(&b, key);     /* same bytes as before; refuses a length a u32 cannot hold */
+    if (value) pchie_bytes_put_lp(&b, value);
     if (b.oom) {
         pchie_bytes_free(&b);
         return false;

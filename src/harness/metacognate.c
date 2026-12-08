@@ -103,6 +103,10 @@ static bool seal(pchie_metacognate_system *s, pchie_bytebuf *payload, pchie_err 
 }
 
 static void put_lp_bytes(pchie_bytebuf *b, const void *data, size_t n) {
+    if (n > UINT32_MAX) { /* the u32 length prefix cannot hold it */
+        b->oom = true;
+        return;
+    }
     pchie_bytes_put_u32be(b, (uint32_t)n);
     if (n > 0) pchie_bytes_put(b, data, n);
 }
