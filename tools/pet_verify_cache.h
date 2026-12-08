@@ -39,7 +39,16 @@ static bool cache_read(const char *file, pchie_pack_verify_memo *m, uint8_t fsha
     when[0] = '\0';
     while (fgets(line, sizeof line, f)) {
         line[strcspn(line, "\r\n")] = '\0';
-        if (!strncmp(line, "path ", 5)) { snprintf(m->path, sizeof m->path, "%s", line + 5); ++got; }
+        if (!strncmp(line, "path ", 5)) {
+            /* A path longer than the memo holds would be cut short and then match a different
+             * file: such a cache is not used at all. */
+            const int pn = snprintf(m->path, sizeof m->path, "%s", line + 5);
+            if (pn < 0 || (size_t)pn >= sizeof m->path) {
+                fclose(f);
+                return false;
+            }
+            ++got;
+        }
         else if (sscanf(line, "file_bytes %llu", &fb) == 1) ++got;
         else if (sscanf(line, "mtime_ns %llu", &mt) == 1) ++got;
         else if (sscanf(line, "generation %llx", &gen) == 1) ++got;
@@ -48,7 +57,11 @@ static bool cache_read(const char *file, pchie_pack_verify_memo *m, uint8_t fsha
         else if (sscanf(line, "bits %d", &bits) == 1) ++got;
         else if (sscanf(line, "identity %64s", dig) == 1) ++got;
         else if (sscanf(line, "file_sha256 %64s", sha) == 1) ++got;
-        else if (!strncmp(line, "verified ", 9)) snprintf(when, wl, "%s", line + 9);
+        else if (!strncmp(line, "verified ", 9)) {
+            /* Display only (never a key): a date longer than the caller's buffer is cut short. */
+            const int wn = snprintf(when, wl, "%s", line + 9);
+            if (wn < 0) when[0] = '\0';
+        }
     }
     fclose(f);
     if (got != 9 || strlen(dig) != 64 || strlen(sha) != 64 || !cache_hex(dig, m->digest, 32) || !cache_hex(sha, fsha, 32)) return false;

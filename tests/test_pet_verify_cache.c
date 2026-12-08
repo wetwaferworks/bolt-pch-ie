@@ -35,6 +35,20 @@ int main(void) {
           "sitting 2: path, size, mtime, generation, bytes, tensors, bits and identity all equal");
     uint8_t want[32]; cache_hex(fhex, want, 32);
     check(got && !memcmp(fsha, want, 32) && r.valid && r.how == 2, "sitting 2: the file hash is reused and the memo is marked as the cache");
+    /* Code review M1 (Dec 7, 2026): a path too long for the memo is not cut short into a key. */
+    {
+        pchie_pack_verify_memo longp = m;
+        check(cache_write(file, &longp, fhex), "a cache is written for the long-path check");
+        FILE *lf = fopen(file, "wb");
+        if (lf) {
+            fputs("Tensor Pets verify cache\npath ", lf);
+            for (int i = 0; i < 1100; ++i) fputc('a', lf);
+            fprintf(lf, "\nfile_bytes 1\nmtime_ns 1\ngeneration 1\ntensor_bytes 1\ntensors 1\nbits 8\nidentity %s\nfile_sha256 %s\nverified now\n",
+                    fhex, fhex);
+            fclose(lf);
+        }
+        check(!cache_read(file, &r, fsha, when, sizeof when), "a cache whose path is longer than the memo holds is not used");
+    }
     FILE *f = fopen(file, "wb"); if (f) { fputs("path x\nfile_bytes 1\n", f); fclose(f); }
     check(!cache_read(file, &r, fsha, when, sizeof when), "a damaged cache file is not used");
     remove(file);
