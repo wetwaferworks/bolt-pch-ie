@@ -5,7 +5,8 @@
  * line. Everything goes through the harness's own seams and is sealed in its journal:
  *   1. load_hemisphere_pack   -> event 11 (pack identity: generation, bytes, tensors, bits)
  *   2. feed_tensor            -> event 3  (the pack FILE's SHA-256, computed here, in the source)
- *   3. switch_hemisphere_pack -> event 12 (the direction), then the adapter binds the pack
+ *   3. switch_hemisphere_pack -> the pack is verified again (or the reuse is sealed, event 19),
+ *      event 12 (the direction), the adapter binds the pack, event 21 (how the load ended)
  *   4. attach_pillars; persona and mood are PROPOSED (0x70); the persona is then ACCEPTED (0x71)
  *   5. remember("user: ...")  -> 0x72 into MEMORY
  *   6. sample_pillar(LEFT, MEMORY) -> event 5 (swap) and event 9 (sample + reading digests);

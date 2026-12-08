@@ -8,6 +8,7 @@
 #define _DEFAULT_SOURCE
 #include "pchie_c/metacognate.h"
 #include "pchie_c/sha256.h"
+#include "nq2_test_pack.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -233,6 +234,8 @@ static bool stub_compose_recon(void *self, const char *query, const pchie_rec_re
 }
 static const pchie_metacognate_ops stub_meta_recon_ops = {stub_compose_recon, stub_meta_name, stub_meta_destroy};
 
+#define SWITCH_PACK "metacognate-switch-u8.nq2"
+#define SWITCH_BAD_PACK "metacognate-switch-damaged-u8.nq2"
 #define IMG_W 24
 #define IMG_H 18
 
@@ -1163,6 +1166,8 @@ static void test_directed_switch(void) {
     pchie_iv_stream_init(&left, PCHIE_IV_LEFT);
     pchie_iv_stream_init(&right, PCHIE_IV_RIGHT);
     check(pchie_iv_generate(&p, &left, &right, &err), "directed switch: streams generated");
+    /* A switch streams and verifies the pack it names, so it needs a real one. */
+    check(nq2_test_pack_write(SWITCH_PACK, 8, 0, NULL), "directed switch: a small U8 pack is written");
 
     /* Contract-honoring adapters over one shared context. */
     ctx_cell cell = {{0}};
@@ -1180,13 +1185,17 @@ static void test_directed_switch(void) {
     check(pchie_metacognate_system_answer(&sys, "first?", &a1, &err), "directed switch: first query answered");
     check(strcmp(cell.marker, "right-context") == 0, "directed switch: the shared context holds residue to clear");
     const size_t j1 = pchie_metacognate_system_journal_length(&sys);
-    check(pchie_metacognate_system_switch_hemisphere_pack(&sys, PCHIE_IV_LEFT, "packs/nemotron-u8.nq2", &err),
+    check(pchie_metacognate_system_switch_hemisphere_pack(&sys, PCHIE_IV_LEFT, SWITCH_PACK, &err),
           "directed switch: the left hemisphere accepts the named pack");
-    check(cl->loads == 1 && strcmp(cl->loaded_pack, "packs/nemotron-u8.nq2") == 0,
+    check(cl->loads == 1 && strcmp(cl->loaded_pack, SWITCH_PACK) == 0,
           "directed switch: the named pack reached the named hemisphere");
     check(cr->loads == 0, "directed switch: the other hemisphere was not directed");
     check(cell.marker[0] == '\0', "directed switch: the load resets the context (P5 duty at the rebind)");
-    check(pchie_metacognate_system_journal_length(&sys) == j1 + 1, "directed switch: the direction seals exactly one record");
+    check(pchie_metacognate_system_journal_length(&sys) == j1 + 2,
+          "directed switch: the direction and its outcome seal exactly two records");
+    check(pchie_metacognate_system_hemisphere_pack(&sys, PCHIE_IV_LEFT)->loaded &&
+              pchie_metacognate_system_hemisphere_pack(&sys, PCHIE_IV_LEFT)->bits == 8,
+          "directed switch: the side's recorded identity is the pack it was switched to");
     pchie_buf a2;
     pchie_buf_init(&a2);
     check(pchie_metacognate_system_answer(&sys, "second?", &a2, &err) && cl->found_dirty == 0 && cr->found_dirty == 0,
@@ -1210,13 +1219,99 @@ static void test_directed_switch(void) {
     pchie_buf a3;
     pchie_buf_init(&a3);
     check(pchie_metacognate_system_answer(&sys2, "first?", &a3, &err), "directed switch: control query answered");
-    check(pchie_metacognate_system_switch_hemisphere_pack(&sys2, PCHIE_IV_LEFT, "packs/nemotron-u8.nq2", &err) &&
+    check(pchie_metacognate_system_switch_hemisphere_pack(&sys2, PCHIE_IV_LEFT, SWITCH_PACK, &err) &&
               bl->loads == 1 && strcmp(cell2.marker, "right-context") == 0,
           "directed switch: control proves the leak is visible when a load skips the reset");
     pchie_buf_free(&a3);
     pchie_metacognate_system_destroy(&sys2);
     pchie_iv_stream_free(&left);
     pchie_iv_stream_free(&right);
+    remove(SWITCH_PACK);
+}
+
+/* ---- the directed switch is transactional (code review C1, Dec 7, 2026) ----
+ * A pack that does not verify is refused before anything is sealed or bound; a bound switch
+ * seals its outcome and updates the side's identity; an adapter that fails seals a failed
+ * outcome and leaves the side's identity as it was. */
+typedef struct {
+    uint8_t last_event, last_outcome;
+    size_t records;
+} switch_watch;
+static void switch_observe(void *ctx, const pchie_hash_chain *c, const pchie_chain_record *r) {
+    (void)c;
+    switch_watch *w = ctx;
+    ++w->records;
+    w->last_event = r->payload_len > 0 ? r->payload[0] : 0;
+    w->last_outcome = r->payload_len > 2 ? r->payload[2] : 0xff;
+}
+static bool ctx_load_pack_fail(void *self, const char *pack_path, pchie_err *err) {
+    ctx_interp *ci = self;
+    (void)pack_path;
+    ++ci->loads; /* asked, but keeps the pack it had (loaded_pack is left alone) */
+    if (err) pchie_err_set(err, "stub: the engine could not take this pack");
+    return false;
+}
+static const pchie_rec_interp_ops ctx_ops_directed_failing = {ctx_swap_reset, ctx_interpret, NULL, ctx_name, ctx_destroy,
+                                                              ctx_load_pack_fail};
+static void test_directed_switch_transaction(void) {
+    pchie_err err;
+    pchie_err_clear(&err);
+    uint64_t coff = 0;
+    check(nq2_test_pack_write(SWITCH_PACK, 8, 0, NULL) && nq2_test_pack_write(SWITCH_BAD_PACK, 8, 0, &coff) &&
+              nq2_test_pack_damage(SWITCH_BAD_PACK, coff),
+          "switch transaction: a good pack and a damaged pack of the same size are written");
+    ctx_cell cell = {{0}};
+    pchie_rec_interpreter li = make_ctx_interp(&ctx_ops_directed, &cell, "left");
+    pchie_rec_interpreter ri = make_ctx_interp(&ctx_ops_directed_failing, &cell, "right");
+    ctx_interp *cl = li.self, *cr = ri.self;
+    stub_meta *sm = calloc(1, sizeof *sm);
+    pchie_iv_params_defaults(&sm->geom, IMG_W, IMG_H);
+    pchie_metacognate rec = {&stub_meta_ops, sm};
+    pchie_metacognate_system sys;
+    check(pchie_metacognate_system_init(&sys, li, ri, rec, &err), "switch transaction: system builds");
+    switch_watch w = {0, 0, 0};
+    sys.journal.observer = switch_observe;
+    sys.journal.observer_ctx = &w;
+
+    const size_t j0 = pchie_metacognate_system_journal_length(&sys);
+    check(!pchie_metacognate_system_switch_hemisphere_pack(&sys, PCHIE_IV_LEFT, SWITCH_BAD_PACK, &err),
+          "switch transaction: a pack that fails verification is refused");
+    check(pchie_metacognate_system_journal_length(&sys) == j0 && cl->loads == 0 &&
+              !pchie_metacognate_system_hemisphere_pack(&sys, PCHIE_IV_LEFT)->loaded,
+          "switch transaction: the refusal seals nothing, binds nothing and records no identity");
+
+    pchie_nq2_pack *hdr = NULL;
+    uint64_t gen = 0;
+    if (pchie_nq2_open(SWITCH_PACK, &hdr, &err)) {
+        gen = pchie_nq2_generation(hdr);
+        pchie_nq2_close(hdr);
+    }
+    check(pchie_metacognate_system_switch_hemisphere_pack(&sys, PCHIE_IV_LEFT, SWITCH_PACK, &err) && cl->loads == 1,
+          "switch transaction: a verified pack is bound on the left");
+    const pchie_metacognate_pack_identity *idl = pchie_metacognate_system_hemisphere_pack(&sys, PCHIE_IV_LEFT);
+    check(pchie_metacognate_system_journal_length(&sys) == j0 + 2 && w.last_event == PCHIE_META_EV_LOAD_PACK_DONE &&
+              w.last_outcome == 1,
+          "switch transaction: direction then outcome (bound) are sealed");
+    check(idl->loaded && idl->bits == 8 && gen != 0 && idl->generation == gen && idl->total_bytes == 8 * 16 + 2,
+          "switch transaction: the left side's identity is the verified pack, without a separate load");
+
+    /* The right side holds a pack, then a switch its adapter fails. */
+    check(pchie_metacognate_system_load_hemisphere_pack(&sys, PCHIE_IV_RIGHT, SWITCH_PACK, &err),
+          "switch transaction: the right side is seated by a plain load");
+    const pchie_metacognate_pack_identity before = *pchie_metacognate_system_hemisphere_pack(&sys, PCHIE_IV_RIGHT);
+    const size_t j1 = pchie_metacognate_system_journal_length(&sys);
+    pchie_err_clear(&err);
+    check(!pchie_metacognate_system_switch_hemisphere_pack(&sys, PCHIE_IV_RIGHT, SWITCH_PACK, &err) && cr->loads == 1 &&
+              strstr(err.msg, "could not take this pack") != NULL,
+          "switch transaction: the adapter's failure comes back with its own message");
+    check(pchie_metacognate_system_journal_length(&sys) == j1 + 2 && w.last_event == PCHIE_META_EV_LOAD_PACK_DONE &&
+              w.last_outcome == 0,
+          "switch transaction: the failed outcome is sealed, so a replay can tell it from a completed switch");
+    check(memcmp(&before, pchie_metacognate_system_hemisphere_pack(&sys, PCHIE_IV_RIGHT), sizeof before) == 0,
+          "switch transaction: a failed switch leaves the side's recorded identity as it was");
+    pchie_metacognate_system_destroy(&sys);
+    remove(SWITCH_PACK);
+    remove(SWITCH_BAD_PACK);
 }
 
 /* ---- live hemisphere replacement: the self persists, the journal continues ----
@@ -1356,6 +1451,7 @@ int main(void) {
     test_query_loop();
     test_swap_isolation();
     test_directed_switch();
+    test_directed_switch_transaction();
     test_replace_interpreter();
     test_determinism();
     test_text_feed();

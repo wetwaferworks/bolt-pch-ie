@@ -148,9 +148,10 @@ enum {
     PCHIE_META_EV_STATE_TABLE = 14, /* lp(name) | u32be states | u32be symbols | u32be initial | u32be sentinel pairs | table digest[32] */
     PCHIE_META_EV_STATE_TRANSITION = 15, /* u8 side | u32be symbol | u32be from state | u32be to state | u64be step (1-based ordinal of this transition) */
     PCHIE_META_EV_EMOTION_CONTRIB = 16, /* u8 side | u8 values[34]: a hemisphere's emotion contribution, sealed by the metacognate before it is recorded into the emotion pillar (the pillar journaling carries no side, so provenance lives here) */
-    PCHIE_META_EV_SEAT_REFUSED = 18,
+    PCHIE_META_EV_SEAT_REFUSED = 18, /* u8 seat | u8 required bits | u8 found bits (0 = header unreadable) | lp(pack path): a pack was refused a seat by the seat policy */
     PCHIE_META_EV_VERIFY_REUSED = 19, /* u8 seat | u8 how (1 = streamed and verified earlier in this sitting, 2 = the verify cache) | u64be file bytes | u64be file mtime (Unix seconds) | identity digest[32] | lp(pack path) | lp(where it was verified) */
-    PCHIE_META_EV_READING_SHARED = 20, /* u8 from side | u8 to side | reading digest[32] | lp(why): one hemisphere's reading was given to the other instead of a second identical engine run */ /* u8 seat | u8 required bits | u8 found bits (0 = header unreadable) | lp(pack path): a pack was refused a seat by the seat policy */
+    PCHIE_META_EV_READING_SHARED = 20, /* u8 from side | u8 to side | reading digest[32] | lp(why): one hemisphere's reading was given to the other instead of a second identical engine run */
+    PCHIE_META_EV_LOAD_PACK_DONE = 21, /* u8 side | u8 outcome (1 = bound, 0 = failed) | lp(pack path) | identity digest[32] | u64be generation | u64be total bytes | u32be tensors | u32be bits | u64be file bytes: how a directed pack load (event 12) ended */
     PCHIE_META_EV_INTERVENTION = 17 /* u8 side | lp(intent): a mood-directed intervention issued by the metacognate to ONE hemisphere; carries an intent descriptor and nothing else, and changes no emotion value */
 };
 
@@ -218,6 +219,9 @@ typedef struct pchie_rec_interp_ops {
      * call. DUTY: the P5 reset duty of swap applies in full: the rebind must reset the
      * interpreter's context, KV cache included, so the first interpretation under the
      * new pack starts clean and nothing from the old pack's consultations crosses over.
+     * FAILURE DUTY: on any failure (false), the interpreter must still hold the pack it
+     * had before the call, so the harness's record of the side stays true; check
+     * everything that can fail before letting go of the old pack.
      * An interpreter without this op refuses directed loads; the plain swap remains
      * the undirected rebind for adapters that manage their own pair of precisions. */
     bool (*load_pack)(void *self, const char *pack_path, pchie_err *err);
@@ -337,14 +341,22 @@ bool pchie_metacognate_system_load_hemisphere_pack(pchie_metacognate_system *s, 
  * a replacement's pack is unknown to the harness until it is named again). NULL for
  * a side that is not PCHIE_IV_LEFT or PCHIE_IV_RIGHT. */
 const pchie_metacognate_pack_identity *pchie_metacognate_system_hemisphere_pack(const pchie_metacognate_system *s, int side);
-/* DIRECT a hemisphere to bind the named pack: the harness journals the direction
- * (PCHIE_META_EV_LOAD_PACK: side + pack path) and then invokes the interpreter's
- * load_pack op, whose contract carries the P5 reset duty (the new pack's first
- * consultation starts clean). This replaces the undirected poke for seating: where
- * swap only says "rebind", this says "bind THIS pack, in THIS hemisphere". Refused,
- * with nothing journaled, if the interpreter has no load_pack op. If the op itself
- * fails, the sealed direction stands in the journal (as a sealed consultation stands
- * when interpret fails): the chain records what was asked, in order. */
+/* DIRECT a hemisphere to bind the named pack. The switch is transactional, in the same
+ * verify-then-seal-then-record order as load_hemisphere_pack:
+ *   1. the seat policy reads the header (a refusal seals PCHIE_META_EV_SEAT_REFUSED);
+ *   2. the pack is streamed and verified end to end (or a verify reuse whose content
+ *      check passed, sealed as PCHIE_META_EV_VERIFY_REUSED); a pack that fails here is
+ *      refused before the direction is sealed or the interpreter is touched;
+ *   3. the direction is sealed (PCHIE_META_EV_LOAD_PACK: side + pack path) and the
+ *      interpreter's load_pack op runs; its contract carries the P5 reset duty (the new
+ *      pack's first consultation starts clean) and, on failure, the duty to keep the pack
+ *      it had;
+ *   4. the outcome is sealed (PCHIE_META_EV_LOAD_PACK_DONE: bound or failed, with the
+ *      verified identity), so the journal records what happened, not only what was asked;
+ *   5. only a bound switch updates the side's recorded identity
+ *      (pchie_metacognate_system_hemisphere_pack). A failed load leaves it as it was; if
+ *      the outcome itself cannot be sealed the side's identity is cleared (unknown).
+ * Refused, with nothing journaled, if the interpreter has no load_pack op. */
 bool pchie_metacognate_system_switch_hemisphere_pack(pchie_metacognate_system *s, int side, const char *pack_path, pchie_err *err);
 /* Seat policy: allow only packs of one width (4, 6 or 8; 0 lifts the rule) into the two
  * hemisphere seats and the metacognate seat. With a width set, load_hemisphere_pack,

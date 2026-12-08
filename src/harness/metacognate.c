@@ -255,6 +255,29 @@ static bool seal_load_pack(pchie_metacognate_system *s, int side, const char *pa
     return ok;
 }
 
+/* How a directed load ended: u8 side | u8 outcome (1 = bound, 0 = failed) | lp(pack path) |
+ * identity digest[32] | u64be generation | u64be total bytes | u32be tensors | u32be bits |
+ * u64be file bytes. The identity is the verified pack the switch tried to bind. */
+static bool seal_load_pack_done_fields(pchie_metacognate_system *s, int side, const char *pack_path, bool bound,
+                                       const uint8_t digest[32], uint64_t generation, uint64_t total_bytes,
+                                       uint32_t tensors, int bits, uint64_t file_bytes, pchie_err *err) {
+    pchie_bytebuf b;
+    pchie_bytes_init(&b);
+    pchie_bytes_put_u8(&b, PCHIE_META_EV_LOAD_PACK_DONE);
+    pchie_bytes_put_u8(&b, (uint8_t)side);
+    pchie_bytes_put_u8(&b, bound ? 1 : 0);
+    pchie_bytes_put_lp(&b, pack_path);
+    pchie_bytes_put(&b, digest, 32);
+    pchie_bytes_put_u64be(&b, generation);
+    pchie_bytes_put_u64be(&b, total_bytes);
+    pchie_bytes_put_u32be(&b, tensors);
+    pchie_bytes_put_u32be(&b, (uint32_t)bits);
+    pchie_bytes_put_u64be(&b, file_bytes);
+    const bool ok = seal(s, &b, err);
+    pchie_bytes_free(&b);
+    return ok;
+}
+
 static bool seal_replace(pchie_metacognate_system *s, int side, const char *old_name, const char *new_name, pchie_err *err) {
     pchie_bytebuf b;
     pchie_bytes_init(&b);
@@ -464,6 +487,12 @@ typedef struct {
     int bits;
     uint8_t digest[32];
 } pack_feed_result;
+
+static bool seal_load_pack_done(pchie_metacognate_system *s, int side, const char *pack_path, bool bound,
+                                const pack_feed_result *r, pchie_err *err) {
+    return seal_load_pack_done_fields(s, side, pack_path, bound, r->digest, r->generation, r->total_bytes, r->tensors,
+                                      r->bits, r->file_bytes, err);
+}
 
 static bool stream_pack_verified(const char *pack_path, pack_feed_result *out, pchie_err *err) {
     pchie_nq2_pack *pack = NULL;
@@ -716,10 +745,39 @@ bool pchie_metacognate_system_switch_hemisphere_pack(pchie_metacognate_system *s
         return false;
     }
     if (pchie_metacognate_system_check_seat_pack(s, side, pack_path, err) != PCHIE_SEAT_OK) return false;
+    /* The same order as load_hemisphere_pack: verify the pack first (the whole stream, or a
+     * reuse whose content check passed), and only then seal and bind. A pack that does not
+     * verify is refused before the journal or the interpreter is touched. */
+    pack_feed_result r;
+    if (!verified_for_seat(s, side, pack_path, &r, err)) return false;
     /* The direction is sealed before the adapter is invoked (the same order as a
      * consultation, which is sealed before interpret runs). */
     if (!seal_load_pack(s, side, pack_path, err)) return false;
-    return it->ops->load_pack(it->self, pack_path, err);
+    pchie_err load_err;
+    pchie_err_clear(&load_err);
+    const bool bound = it->ops->load_pack(it->self, pack_path, &load_err);
+    /* The outcome is sealed too, success or failure, so a replay can tell a completed
+     * switch from a failed one. */
+    if (!seal_load_pack_done(s, side, pack_path, bound, &r, err)) {
+        /* The adapter acted but the journal could not say how it ended: the harness no
+         * longer knows what this side holds, so it records nothing rather than a guess. */
+        memset(&s->hemi_pack[side], 0, sizeof s->hemi_pack[side]);
+        return false;
+    }
+    if (!bound) {
+        /* The adapter refused or failed. Its contract is to keep the pack it had, so the
+         * side's recorded identity stays as it was. */
+        if (err) *err = load_err;
+        return false;
+    }
+    /* Only a bound and sealed switch changes the side's recorded identity. */
+    s->hemi_pack[side].generation = r.generation;
+    s->hemi_pack[side].total_bytes = r.total_bytes;
+    s->hemi_pack[side].file_bytes = r.file_bytes;
+    s->hemi_pack[side].tensors = r.tensors;
+    s->hemi_pack[side].bits = r.bits;
+    s->hemi_pack[side].loaded = true;
+    return true;
 }
 
 bool pchie_metacognate_system_replace_interpreter(pchie_metacognate_system *s, int side, pchie_rec_interpreter new_interp,
