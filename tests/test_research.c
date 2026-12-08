@@ -28,6 +28,9 @@
 #endif
 
 static int g_pass = 0, g_fail = 0;
+/* Where the test writes its side logs and ledgers. --dir lets two runs at once (core-test
+ * and model-test under make -j) use separate folders instead of racing on the same files. */
+static const char *g_dir = ".";
 static void check(bool ok, const char *what) {
     if (ok) ++g_pass;
     else { ++g_fail; printf("FAIL: %s\n", what); }
@@ -413,7 +416,8 @@ static void test_reflexion(void) {
     pchie_buf_init(&block);
     pchie_lesson_prompt_block(&lessons, 120, &block);
     check(block.len <= 120, "prompt block respects its cap");
-    const char *path = "research_lessons_test.jsonl";
+    char path[512];
+    snprintf(path, sizeof path, "%s/research_lessons_test.jsonl", g_dir);
     remove(path);
     pchie_buf err;
     pchie_buf_init(&err);
@@ -1328,7 +1332,8 @@ int main(int argc, char **argv) {
             pchie_tot_result_free(&r);
             tot_setup_free(&s);
             return 0;
-        } else if (!strncmp(argv[i], "--z3=", 5)) z3 = argv[i] + 5;
+        } else if (!strcmp(argv[i], "--dir") && i + 1 < argc) g_dir = argv[++i];
+        else if (!strncmp(argv[i], "--z3=", 5)) z3 = argv[i] + 5;
         else if (!strncmp(argv[i], "--z3-sha=", 9)) z3_sha = argv[i] + 9;
         else if (!strncmp(argv[i], "--z3-lib=", 9) && n_libs < 8) {
             libs[n_libs].path = argv[i] + 9;
@@ -1346,10 +1351,10 @@ int main(int argc, char **argv) {
     test_reflexion();
     test_frozen_dynamics();
     test_context_budget();
-    test_ascii_observation(".");
-    test_maze_wiring(".");
+    test_ascii_observation(g_dir);
+    test_maze_wiring(g_dir);
     test_own_graph();
-    test_plan_wiring(".", z3, z3_sha, libs, n_libs);
+    test_plan_wiring(g_dir, z3, z3_sha, libs, n_libs);
     printf("research: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }
