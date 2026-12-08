@@ -587,6 +587,13 @@ static void gl_destroy(void *self) {
     pchie_buf_free(&g->start_raw);
 }
 
+/* A directed rebind. Everything that can refuse the new pack is checked first, while the
+ * adapter still holds the old one: the path, the file, the header and its width. Only then
+ * does the adapter let go. With a resident engine already running on another pack, the new
+ * engine is started here rather than lazily at the next run, so a start failure is a load
+ * failure: the adapter goes back to the old pack (and restarts its engine) and the harness
+ * records the switch as failed. The harness has already streamed and verified the pack
+ * before calling this (pchie_metacognate_system_switch_hemisphere_pack). */
 static bool gl_load_pack(void *self, const char *pack_path, pchie_err *err) {
     pchie_glimmer_process *g = self;
     if (!pack_path || strlen(pack_path) >= sizeof g->pack) {
@@ -613,7 +620,35 @@ static bool gl_load_pack(void *self, const char *pack_path, pchie_err *err) {
                           pack_path, bits);
         return false;
     }
-    if (g->child_up && strcmp(g->pack, pack_path)) gl_child_stop(g); /* a new pack gets a new engine */
+    const bool changing = g->pack[0] != '\0' && strcmp(g->pack, pack_path) != 0;
+#if defined(_WIN32)
+    if (g->child_up && changing) {
+        /* A new pack gets a new engine. Start it now, so a failure can be undone. */
+        char old_pack[PCHIE_GLIMMER_PATH_CAP], old_mirror[PCHIE_GLIMMER_PATH_CAP];
+        snprintf(old_pack, sizeof old_pack, "%s", g->pack);
+        snprintf(old_mirror, sizeof old_mirror, "%s", g->mirror);
+        gl_child_stop(g);
+        snprintf(g->pack, sizeof g->pack, "%s", pack_path);
+        g->mirror[0] = '\0'; /* the mirror is a copy of the old pack, not of this one */
+        pchie_err start_err;
+        pchie_err_clear(&start_err);
+        if (!gl_child_start(g, &start_err)) {
+            snprintf(g->pack, sizeof g->pack, "%s", old_pack);
+            snprintf(g->mirror, sizeof g->mirror, "%s", old_mirror);
+            pchie_err again;
+            pchie_err_clear(&again);
+            const bool back = gl_child_start(g, &again); /* if this fails too, the next run starts it */
+            if (err)
+                pchie_err_set(err, "glimmer: the engine did not start on %s (%s); kept %s%s", pack_path, start_err.msg,
+                              old_pack, back ? " and restarted its engine" : ", whose engine starts at the next run");
+            return false;
+        }
+        ++g->resets; /* the P5 duty: a rebind starts with a clean context */
+        return true;
+    }
+#endif
+    /* A byte-identical mirror of the old pack is not a mirror of a different one. */
+    if (changing) g->mirror[0] = '\0';
     snprintf(g->pack, sizeof g->pack, "%s", pack_path);
     ++g->resets; /* the P5 duty: a rebind starts with a clean context */
     return true;

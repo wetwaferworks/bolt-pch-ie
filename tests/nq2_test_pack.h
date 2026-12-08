@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static uint64_t nq2tp_fnv1a(uint64_t h, const void *data, size_t n) {
+static inline uint64_t nq2tp_fnv1a(uint64_t h, const void *data, size_t n) {
     const uint8_t *b = data;
     for (size_t i = 0; i < n; ++i) {
         h ^= b[i];
@@ -19,24 +19,24 @@ static uint64_t nq2tp_fnv1a(uint64_t h, const void *data, size_t n) {
     }
     return h;
 }
-static uint64_t nq2tp_fnv_u32le(uint64_t h, uint32_t v) {
+static inline uint64_t nq2tp_fnv_u32le(uint64_t h, uint32_t v) {
     const uint8_t b[4] = {(uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24)};
     return nq2tp_fnv1a(h, b, 4);
 }
-static void nq2tp_w32(uint8_t *p, uint32_t v) {
+static inline void nq2tp_w32(uint8_t *p, uint32_t v) {
     p[0] = (uint8_t)v;
     p[1] = (uint8_t)(v >> 8);
     p[2] = (uint8_t)(v >> 16);
     p[3] = (uint8_t)(v >> 24);
 }
-static void nq2tp_w64(uint8_t *p, uint64_t v) {
+static inline void nq2tp_w64(uint8_t *p, uint64_t v) {
     nq2tp_w32(p, (uint32_t)v);
     nq2tp_w32(p + 4, (uint32_t)(v >> 32));
 }
-static uint64_t nq2tp_al256(uint64_t x) { return (x + 255) / 256 * 256; }
+static inline uint64_t nq2tp_al256(uint64_t x) { return (x + 255) / 256 * 256; }
 
 /* seed varies the code bytes, so two packs of the same width and size can differ in content. */
-static bool nq2_test_pack_write(const char *path, int bits, unsigned seed, uint64_t *codes_offset) {
+static inline bool nq2_test_pack_write(const char *path, int bits, unsigned seed, uint64_t *codes_offset) {
     static const char name[] = "w.weight";
     const uint32_t rows = 1, cols = 128;
     const size_t cbytes = (size_t)bits * 16, sbytes = 2;
@@ -112,7 +112,7 @@ static bool nq2_test_pack_write(const char *path, int bits, unsigned seed, uint6
 }
 
 /* Flip one byte of the codes in place: same size, same header, wrong content. */
-static bool nq2_test_pack_damage(const char *path, uint64_t offset) {
+static inline bool nq2_test_pack_damage(const char *path, uint64_t offset) {
     FILE *f = fopen(path, "r+b");
     if (!f) return false;
     bool ok = fseek(f, (long)offset, SEEK_SET) == 0;

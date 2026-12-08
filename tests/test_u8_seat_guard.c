@@ -14,6 +14,7 @@
 #define _DEFAULT_SOURCE
 #include "pchie_c/glimmer_process.h"
 #include "pchie_c/metacognate.h"
+#include "nq2_test_pack.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -216,6 +217,30 @@ int main(void) {
               pchie_metacognate_system_switch_hemisphere_pack(&sys, PCHIE_IV_RIGHT, p8, &err) &&
               strcmp(left.pack, p8) == 0 && strcmp(right.pack, p8) == 0,
           "both adapters bind the U8 pack when directed");
+    /* A failed directed load leaves the adapter and the harness on the pack they had
+     * (code review C2, Dec 7, 2026). With the width rule lifted, the harness verifies a U4
+     * pack and directs it, the Glimmer adapter refuses it, and nothing moves. */
+    {
+        const char *p8b = "u8seat-u8-second.nq2";
+        check(nq2_test_pack_write(p8b, 8, 1, NULL), "a second U8 pack with different content is written");
+        snprintf(left.mirror, sizeof left.mirror, "%s", "mirror-of-the-first-pack.nq2");
+        const pchie_metacognate_pack_identity before = *pchie_metacognate_system_hemisphere_pack(&sys, PCHIE_IV_LEFT);
+        pchie_err_clear(&err);
+        check(pchie_metacognate_system_require_pack_bits(&sys, 0, &err) &&
+                  !pchie_metacognate_system_switch_hemisphere_pack(&sys, PCHIE_IV_LEFT, p4, &err) && has(&err, "U8 packs only"),
+              "a directed switch the adapter refuses fails with the adapter's message");
+        check(strcmp(left.pack, p8) == 0 && strcmp(left.mirror, "mirror-of-the-first-pack.nq2") == 0,
+              "after the refusal the adapter still holds the U8 pack (and its mirror)");
+        check(memcmp(&before, pchie_metacognate_system_hemisphere_pack(&sys, PCHIE_IV_LEFT), sizeof before) == 0,
+              "after the refusal the harness still records the U8 pack for the left side");
+        check(pchie_metacognate_system_switch_hemisphere_pack(&sys, PCHIE_IV_LEFT, p8b, &err) && strcmp(left.pack, p8b) == 0,
+              "a switch to a different U8 pack binds it");
+        check(left.mirror[0] == '\0', "the old pack's mirror is dropped when the pack changes");
+        check(pchie_metacognate_system_hemisphere_pack(&sys, PCHIE_IV_LEFT)->generation != before.generation,
+              "the harness records the new pack's identity after the switch");
+        check(pchie_metacognate_system_require_pack_bits(&sys, 8, &err), "the U8 rule is set again");
+        remove(p8b);
+    }
     check(pchie_metacognate_system_require_pack_bits(&sys, 0, &err) &&
               pchie_metacognate_system_load_hemisphere_pack(&sys, PCHIE_IV_LEFT, p4, &err),
           "with the policy lifted the harness itself still takes any width (other tests rely on it)");

@@ -209,6 +209,13 @@ Q4 items 1-3 are implemented in `~/workspace/bolt-pchie/work-2026-12-05/`
    `PCHIE_REC_EV_LOAD_PACK` (12) first, then invokes the op; an interpreter
    without the op refuses with nothing journaled. The undirected `swap` is
    unchanged.
+   *Update, Dec 7, 2026 (code review C1/C2):* the switch is now
+   transactional. It streams and verifies the pack before sealing the
+   direction (12), seals how the load ended in a new event,
+   `PCHIE_META_EV_LOAD_PACK_DONE` (21: side, bound or failed, path, verified
+   identity), and records the side's pack identity only when the load was
+   bound. The Glimmer adapter checks everything before it lets go of its
+   old engine, so a failed load leaves it holding the pack it had.
 3. **Live hemisphere replacement.** New
    `pchie_rec_system_replace_interpreter(sys, side, new_interp)`: validates
    the incoming interpreter (swap + interpret, as at init), seals
