@@ -168,7 +168,7 @@ int main(int argc, char **argv) {
             if (pchie_metacognate_system_trust_verified(&sys, &cm, &ce)) {
                 so.cached_sha = cached_sha;
                 so.cache_path = vcache;
-                printf("verify cache: %s matches (same path, %llu bytes, same modification time; verified %s)\n", vcache,
+                printf("verify cache: %s matches (same path, %llu bytes, same modification time and pack header; verified %s)\n", vcache,
                        (unsigned long long)cm.file_bytes, when);
             } else
                 printf("verify cache: not used (%s)\n", ce.msg);

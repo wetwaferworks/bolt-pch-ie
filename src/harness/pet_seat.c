@@ -359,7 +359,7 @@ bool pchie_pet_seat_all_ex(pchie_metacognate_system *sys, const char *pack, FILE
     char source[1400];
     if (out->sha_from_cache)
         snprintf(source, sizeof source,
-                 "pack file sha256 %s (%llu bytes) %s, from the verify cache %s (file unchanged: same size and modification time)",
+                 "pack file sha256 %s (%llu bytes) %s, from the verify cache %s (file unchanged: same size, modification time and pack header)",
                  out->file_hex, out->file_bytes, pack, opts->cache_path ? opts->cache_path : "(unnamed)");
     else
         snprintf(source, sizeof source, "pack file sha256 %s (%llu bytes) %s", out->file_hex, out->file_bytes, pack);

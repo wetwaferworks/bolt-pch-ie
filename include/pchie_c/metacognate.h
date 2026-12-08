@@ -149,7 +149,7 @@ enum {
     PCHIE_META_EV_STATE_TRANSITION = 15, /* u8 side | u32be symbol | u32be from state | u32be to state | u64be step (1-based ordinal of this transition) */
     PCHIE_META_EV_EMOTION_CONTRIB = 16, /* u8 side | u8 values[34]: a hemisphere's emotion contribution, sealed by the metacognate before it is recorded into the emotion pillar (the pillar journaling carries no side, so provenance lives here) */
     PCHIE_META_EV_SEAT_REFUSED = 18, /* u8 seat | u8 required bits | u8 found bits (0 = header unreadable) | lp(pack path): a pack was refused a seat by the seat policy */
-    PCHIE_META_EV_VERIFY_REUSED = 19, /* u8 seat | u8 how (1 = streamed and verified earlier in this sitting, 2 = the verify cache) | u64be file bytes | u64be file mtime (Unix seconds) | identity digest[32] | lp(pack path) | lp(where it was verified) */
+    PCHIE_META_EV_VERIFY_REUSED = 19, /* u8 seat | u8 how (1 = streamed and verified earlier in this sitting, 2 = the verify cache) | u64be file bytes | u64be file mtime (nanoseconds since 1970) | identity digest[32] | lp(pack path) | lp(where it was verified) */
     PCHIE_META_EV_READING_SHARED = 20, /* u8 from side | u8 to side | reading digest[32] | lp(why): one hemisphere's reading was given to the other instead of a second identical engine run */
     PCHIE_META_EV_LOAD_PACK_DONE = 21, /* u8 side | u8 outcome (1 = bound, 0 = failed) | lp(pack path) | identity digest[32] | u64be generation | u64be total bytes | u32be tensors | u32be bits | u64be file bytes: how a directed pack load (event 12) ended */
     PCHIE_META_EV_INTERVENTION = 17 /* u8 side | lp(intent): a mood-directed intervention issued by the metacognate to ONE hemisphere; carries an intent descriptor and nothing else, and changes no emotion value */
@@ -257,12 +257,14 @@ typedef struct {
 } pchie_metacognate_pack_identity;
 
 /* A pack verification that later seats may reuse instead of streaming the whole pack
- * again. Valid only while the file keeps the same path, size and modification time. */
+ * again. Valid only while the file keeps the same path, size and modification time (to
+ * the nanosecond where the file system keeps it) AND its header still carries the verified
+ * identity: generation hash, width, tensor count, tensor bytes, and the identity digest. */
 typedef struct {
     bool valid;
     int how;                 /* 1 = streamed and verified in this sitting, 2 = taken from a verify cache */
     char path[1024];
-    uint64_t file_bytes, mtime;
+    uint64_t file_bytes, mtime_ns;  /* mtime_ns: modification time, nanoseconds since 1970 (100 ns steps on Windows) */
     uint64_t generation, total_bytes;
     uint32_t tensors;
     int bits;
@@ -368,16 +370,19 @@ bool pchie_metacognate_system_switch_hemisphere_pack(pchie_metacognate_system *s
 bool pchie_metacognate_system_require_pack_bits(pchie_metacognate_system *s, int bits, pchie_err *err);
 
 /* Verify once, seat many. With reuse on, the first seat streams and verifies the pack as
- * before; a later seat given the same path, while the file's size and modification time are
- * unchanged, takes that verified identity instead of streaming the whole pack again, and the
- * journal says so (PCHIE_META_EV_VERIFY_REUSED, then the seat's usual record). trust_verified
- * hands in a verification from an earlier sitting (a verify cache); it is refused unless the
- * file still has the size and modification time the cache recorded. */
+ * before; a later seat given the same path takes that verified identity instead of streaming
+ * the whole pack again only when the file's size and nanosecond modification time are
+ * unchanged AND the pack header read again carries the same identity (generation hash,
+ * width, tensor count, tensor bytes, identity digest). The journal says so
+ * (PCHIE_META_EV_VERIFY_REUSED, then the seat's usual record); anything else streams and
+ * verifies in full. trust_verified hands in a verification from an earlier sitting (a verify
+ * cache) and applies the same checks; it is refused otherwise. This is a check of the
+ * header's identity, not a full re-hash: --reverify (reuse off) streams every seat. */
 void pchie_metacognate_system_reuse_verification(pchie_metacognate_system *s, bool on);
 bool pchie_metacognate_system_trust_verified(pchie_metacognate_system *s, const pchie_pack_verify_memo *m, pchie_err *err);
 const pchie_pack_verify_memo *pchie_metacognate_system_verify_memo(const pchie_metacognate_system *s);
-/* The file's size and modification time, as the memo records them. */
-bool pchie_pack_file_stamp(const char *path, uint64_t *bytes, uint64_t *mtime);
+/* The file's size and modification time (nanoseconds since 1970), as the memo records them. */
+bool pchie_pack_file_stamp(const char *path, uint64_t *bytes, uint64_t *mtime_ns);
 /* Seal that side 'from''s reading was given to side 'to' instead of a second engine run. */
 bool pchie_metacognate_system_note_shared_reading(pchie_metacognate_system *s, int from, int to, const uint8_t digest[32],
                                                   const char *why, pchie_err *err);

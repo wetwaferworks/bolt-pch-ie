@@ -23,14 +23,14 @@ int main(void) {
     FILE *probe = fopen(file, "rb"); check(probe == NULL, "the self folder is fresh (no cache file yet)"); if (probe) fclose(probe);
     pchie_pack_verify_memo m; memset(&m, 0, sizeof m);
     snprintf(m.path, sizeof m.path, "%s", "C:/models-fast/glimmer30b-u8.nq2");
-    m.file_bytes = 28290000000ull; m.mtime = 1765000000ull; m.generation = 0x1234abcd5678ef90ull; m.total_bytes = 28280000000ull;
+    m.file_bytes = 28290000000ull; m.mtime_ns = 1765000000123456700ull; m.generation = 0x1234abcd5678ef90ull; m.total_bytes = 28280000000ull;
     m.tensors = 418; m.bits = 8; for (int i = 0; i < 32; ++i) m.digest[i] = (uint8_t)(i * 7 + 1);
     const char *fhex = "c4c96ac6000102030405060708090a0b0c0d0e0f101112131415161718191a1b";
     check(cache_write(file, &m, fhex), "sitting 1 on a fresh self: the cache is written (folder created)");
     pchie_pack_verify_memo r; uint8_t fsha[32]; char when[64];
     bool got = cache_read(file, &r, fsha, when, sizeof when);
     check(got, "sitting 2: the cache is read back");
-    check(got && !strcmp(r.path, m.path) && r.file_bytes == m.file_bytes && r.mtime == m.mtime && r.generation == m.generation &&
+    check(got && !strcmp(r.path, m.path) && r.file_bytes == m.file_bytes && r.mtime_ns == m.mtime_ns && r.generation == m.generation &&
           r.total_bytes == m.total_bytes && r.tensors == m.tensors && r.bits == m.bits && !memcmp(r.digest, m.digest, 32),
           "sitting 2: path, size, mtime, generation, bytes, tensors, bits and identity all equal");
     uint8_t want[32]; cache_hex(fhex, want, 32);

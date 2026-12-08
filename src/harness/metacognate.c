@@ -2,12 +2,19 @@
  * design and the independent-feed invariant. The flow is deliberately linear and sealed
  * step by step: nothing is answered that was not journaled first.
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
+#define _POSIX_C_SOURCE 200809L /* struct stat's st_mtim (nanosecond modification time) */
 #include "pchie_c/metacognate.h"
 #include "pchie_c/sha256.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 /* A feed port: the opaque binding of ONE hemisphere to ONE stream. Defined only here, so
  * no code outside this file can reach through a port to anything but its bound streams:
@@ -488,6 +495,17 @@ typedef struct {
     uint8_t digest[32];
 } pack_feed_result;
 
+/* The journaled identity of a verified stream: SHA-256 over the pack's generation hash,
+ * its byte total, and its bit width (20 bytes, big-endian). */
+static void pack_identity_digest(uint64_t generation, uint64_t total_bytes, int bits, uint8_t out[32]) {
+    uint8_t pre[20];
+    for (int i = 0; i < 8; ++i) pre[i] = (uint8_t)(generation >> (56 - 8 * i));
+    for (int i = 0; i < 8; ++i) pre[8 + i] = (uint8_t)(total_bytes >> (56 - 8 * i));
+    const uint32_t b = (uint32_t)bits;
+    for (int i = 0; i < 4; ++i) pre[16 + i] = (uint8_t)(b >> (24 - 8 * i));
+    pchie_sha256(pre, sizeof pre, out);
+}
+
 static bool seal_load_pack_done(pchie_metacognate_system *s, int side, const char *pack_path, bool bound,
                                 const pack_feed_result *r, pchie_err *err) {
     return seal_load_pack_done_fields(s, side, pack_path, bound, r->digest, r->generation, r->total_bytes, r->tensors,
@@ -517,35 +535,66 @@ static bool stream_pack_verified(const char *pack_path, pack_feed_result *out, p
     out->tensors = pchie_nq2_count(pack);
     out->bits = pchie_nq2_bits(pack);
     out->file_bytes = pchie_nq2_file_bytes(pack);
-    /* The journaled identity of the verified stream: SHA-256 over the pack's generation
-     * hash, its byte total, and its bit width. */
-    pchie_buf b;
-    pchie_buf_init(&b);
-    uint8_t tmp[8];
-    for (int i = 0; i < 8; ++i) tmp[i] = (uint8_t)(out->generation >> (56 - 8 * i));
-    pchie_buf_append(&b, tmp, 8);
-    for (int i = 0; i < 8; ++i) tmp[i] = (uint8_t)(out->total_bytes >> (56 - 8 * i));
-    pchie_buf_append(&b, tmp, 8);
-    const uint32_t bits = (uint32_t)out->bits;
-    for (int i = 0; i < 4; ++i) tmp[i] = (uint8_t)(bits >> (24 - 8 * i));
-    pchie_buf_append(&b, tmp, 4);
-    pchie_sha256(b.data, b.len, out->digest);
-    pchie_buf_free(&b);
+    pack_identity_digest(out->generation, out->total_bytes, out->bits, out->digest);
     pchie_nq2_close(pack);
     return true;
 }
 
 /* ---- verify once, seat many ---- */
-bool pchie_pack_file_stamp(const char *path, uint64_t *bytes, uint64_t *mtime) {
+bool pchie_pack_file_stamp(const char *path, uint64_t *bytes, uint64_t *mtime_ns) {
+    if (!path || !bytes || !mtime_ns) return false;
 #if defined(_WIN32)
-    struct _stat64 st;
-    if (!path || _stat64(path, &st) != 0) return false;
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (!GetFileAttributesExA(path, GetFileExInfoStandard, &fa)) return false;
+    if (fa.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) return false;
+    *bytes = ((uint64_t)fa.nFileSizeHigh << 32) | fa.nFileSizeLow;
+    /* FILETIME counts 100 ns ticks since 1601; the memo keeps nanoseconds since 1970. */
+    const uint64_t ticks = ((uint64_t)fa.ftLastWriteTime.dwHighDateTime << 32) | fa.ftLastWriteTime.dwLowDateTime;
+    const uint64_t epoch = 116444736000000000ull;
+    *mtime_ns = ticks >= epoch ? (ticks - epoch) * 100u : 0;
 #else
     struct stat st;
-    if (!path || stat(path, &st) != 0) return false;
-#endif
+    if (stat(path, &st) != 0) return false;
     *bytes = (uint64_t)st.st_size;
-    *mtime = (uint64_t)st.st_mtime;
+    *mtime_ns = (uint64_t)st.st_mtim.tv_sec * 1000000000ull + (uint64_t)st.st_mtim.tv_nsec;
+#endif
+    return true;
+}
+
+/* The content check behind every reuse (code review H1, Dec 7, 2026). Size and modification
+ * time only say the file was probably not rewritten; this reads the pack's header again and
+ * requires the identity it carries to be the identity that was verified: the same generation
+ * hash (which the full stream proved covers every tensor byte), the same bit width, tensor
+ * count, tensor byte total and file size, and an identity digest recomputed from those that
+ * equals the memo's. A pack whose bytes changed keeps none of that unless its header was
+ * forged to match, and that header would then fail the next full verification. */
+static bool memo_matches_pack(const pchie_pack_verify_memo *m, const char *path, const char **why) {
+    pchie_nq2_pack *pack = NULL;
+    pchie_err e;
+    pchie_err_clear(&e);
+    if (!pchie_nq2_open(path, &pack, &e)) {
+        *why = "its header no longer reads as a .nq2 pack";
+        return false;
+    }
+    uint64_t tensor_bytes = 0;
+    for (uint32_t i = 0; i < pchie_nq2_count(pack); ++i) {
+        const pchie_nq2_tensor *t = pchie_nq2_tensor_at(pack, i);
+        tensor_bytes += t->cbytes + t->sbytes;
+    }
+    const bool same = pchie_nq2_generation(pack) == m->generation && pchie_nq2_bits(pack) == m->bits &&
+                      pchie_nq2_count(pack) == m->tensors && tensor_bytes == m->total_bytes &&
+                      pchie_nq2_file_bytes(pack) == m->file_bytes;
+    pchie_nq2_close(pack);
+    if (!same) {
+        *why = "its header names a different pack (generation, width, tensors or bytes)";
+        return false;
+    }
+    uint8_t d[32];
+    pack_identity_digest(m->generation, m->total_bytes, m->bits, d);
+    if (memcmp(d, m->digest, 32) != 0) {
+        *why = "the recorded identity digest does not match the pack's header";
+        return false;
+    }
     return true;
 }
 void pchie_metacognate_system_reuse_verification(pchie_metacognate_system *s, bool on) {
@@ -562,8 +611,13 @@ bool pchie_metacognate_system_trust_verified(pchie_metacognate_system *s, const 
         if (err) pchie_err_set(err, "metacognate: no verification to trust");
         return false;
     }
-    if (!pchie_pack_file_stamp(m->path, &sz, &mt) || sz != m->file_bytes || mt != m->mtime) {
+    if (!pchie_pack_file_stamp(m->path, &sz, &mt) || sz != m->file_bytes || mt != m->mtime_ns) {
         if (err) pchie_err_set(err, "metacognate: %s changed since it was verified (size or modification time), so it is streamed again", m->path);
+        return false;
+    }
+    const char *why = NULL;
+    if (!memo_matches_pack(m, m->path, &why)) {
+        if (err) pchie_err_set(err, "metacognate: %s is not the pack that was verified (%s), so it is streamed again", m->path, why);
         return false;
     }
     s->verify_memo = *m;
@@ -578,7 +632,7 @@ static bool seal_verify_reused(pchie_metacognate_system *s, int seat, const pchi
     pchie_bytes_put_u8(&b, (uint8_t)seat);
     pchie_bytes_put_u8(&b, (uint8_t)m->how);
     pchie_bytes_put_u64be(&b, m->file_bytes);
-    pchie_bytes_put_u64be(&b, m->mtime);
+    pchie_bytes_put_u64be(&b, m->mtime_ns);
     pchie_bytes_put(&b, m->digest, 32);
     pchie_bytes_put_lp(&b, m->path);
     pchie_bytes_put_lp(&b, m->where);
@@ -609,7 +663,9 @@ static bool verified_for_seat(pchie_metacognate_system *s, int seat, const char 
     uint64_t sz = 0, mt = 0;
     const bool stamped = pchie_pack_file_stamp(pack_path, &sz, &mt);
     pchie_pack_verify_memo *m = &s->verify_memo;
-    if (s->reuse_verification && m->valid && stamped && !strcmp(m->path, pack_path) && m->file_bytes == sz && m->mtime == mt) {
+    const char *why = NULL;
+    if (s->reuse_verification && m->valid && stamped && !strcmp(m->path, pack_path) && m->file_bytes == sz &&
+        m->mtime_ns == mt && memo_matches_pack(m, pack_path, &why)) {
         r->generation = m->generation;
         r->total_bytes = m->total_bytes;
         r->file_bytes = m->file_bytes;
@@ -625,7 +681,7 @@ static bool verified_for_seat(pchie_metacognate_system *s, int seat, const char 
         m->how = 1;
         snprintf(m->path, sizeof m->path, "%s", pack_path);
         m->file_bytes = sz;
-        m->mtime = mt;
+        m->mtime_ns = mt;
         m->generation = r->generation;
         m->total_bytes = r->total_bytes;
         m->tensors = r->tensors;

@@ -236,6 +236,7 @@ static const pchie_metacognate_ops stub_meta_recon_ops = {stub_compose_recon, st
 
 #define SWITCH_PACK "metacognate-switch-u8.nq2"
 #define SWITCH_BAD_PACK "metacognate-switch-damaged-u8.nq2"
+#define REUSE_PACK "metacognate-reuse-u8.nq2"
 #define IMG_W 24
 #define IMG_H 18
 
@@ -1314,6 +1315,79 @@ static void test_directed_switch_transaction(void) {
     remove(SWITCH_BAD_PACK);
 }
 
+/* ---- verify reuse checks content, not only size and time (code review H1, Dec 7, 2026) ----
+ * A memo whose size and modification time match a file that now holds a different pack of
+ * the same size must not be reused: the header's identity no longer matches, so the seat
+ * streams and verifies in full and records the new pack, and a verify cache naming the old
+ * pack is refused. The unchanged file is still reused. */
+typedef struct {
+    size_t reused;
+} reuse_watch;
+static void reuse_observe(void *ctx, const pchie_hash_chain *c, const pchie_chain_record *r) {
+    (void)c;
+    if (r->payload_len > 0 && r->payload[0] == PCHIE_META_EV_VERIFY_REUSED) ++((reuse_watch *)ctx)->reused;
+}
+static void test_verify_reuse_content(void) {
+    pchie_err err;
+    pchie_err_clear(&err);
+    check(nq2_test_pack_write(REUSE_PACK, 8, 0, NULL), "verify reuse: a pack is written");
+    ctx_cell cell = {{0}};
+    stub_meta *sm = calloc(1, sizeof *sm);
+    pchie_iv_params_defaults(&sm->geom, IMG_W, IMG_H);
+    pchie_metacognate rec = {&stub_meta_ops, sm};
+    pchie_metacognate_system sys;
+    check(pchie_metacognate_system_init(&sys, make_ctx_interp(&ctx_ops_directed, &cell, "left"),
+                                        make_ctx_interp(&ctx_ops_directed, &cell, "right"), rec, &err),
+          "verify reuse: system builds");
+    reuse_watch w = {0};
+    sys.journal.observer = reuse_observe;
+    sys.journal.observer_ctx = &w;
+    pchie_metacognate_system_reuse_verification(&sys, true);
+    check(pchie_metacognate_system_load_hemisphere_pack(&sys, PCHIE_IV_LEFT, REUSE_PACK, &err) && w.reused == 0,
+          "verify reuse: the first seat streams and verifies");
+    check(pchie_metacognate_system_load_metacognate_pack(&sys, REUSE_PACK, &err) && w.reused == 1,
+          "verify reuse: an unchanged file is reused (one VERIFY_REUSED)");
+    const pchie_pack_verify_memo old = *pchie_metacognate_system_verify_memo(&sys);
+    check(old.mtime_ns != 0, "verify reuse: the memo keeps a modification time in nanoseconds");
+
+    /* Replace the file with a different pack of the same size, then make the memo's stamp
+     * agree with the new file, as a same-size rewrite inside one clock tick (or a restored
+     * mtime) would. Only the content check stands between the memo and a wrong identity. */
+    check(nq2_test_pack_write(REUSE_PACK, 8, 1, NULL), "verify reuse: the file is rewritten with a different pack of the same size");
+    uint64_t sz = 0, mt = 0;
+    check(pchie_pack_file_stamp(REUSE_PACK, &sz, &mt) && sz == old.file_bytes, "verify reuse: same size on disk");
+    sys.verify_memo.mtime_ns = mt;
+    pchie_nq2_pack *hdr = NULL;
+    uint64_t new_gen = 0;
+    if (pchie_nq2_open(REUSE_PACK, &hdr, &err)) {
+        new_gen = pchie_nq2_generation(hdr);
+        pchie_nq2_close(hdr);
+    }
+    check(new_gen != 0 && new_gen != old.generation, "verify reuse: the new pack has another generation hash");
+    check(pchie_metacognate_system_load_hemisphere_pack(&sys, PCHIE_IV_RIGHT, REUSE_PACK, &err) && w.reused == 1,
+          "verify reuse: the changed pack is streamed again, not reused");
+    check(pchie_metacognate_system_hemisphere_pack(&sys, PCHIE_IV_RIGHT)->generation == new_gen,
+          "verify reuse: the seat records the new pack's identity, not the memo's");
+
+    /* A verify cache from an earlier sitting that names the old pack is refused. */
+    pchie_metacognate_system sys2;
+    stub_meta *sm2 = calloc(1, sizeof *sm2);
+    pchie_iv_params_defaults(&sm2->geom, IMG_W, IMG_H);
+    pchie_metacognate rec2 = {&stub_meta_ops, sm2};
+    check(pchie_metacognate_system_init(&sys2, make_ctx_interp(&ctx_ops_directed, &cell, "left"),
+                                        make_ctx_interp(&ctx_ops_directed, &cell, "right"), rec2, &err),
+          "verify reuse: a second sitting builds");
+    pchie_pack_verify_memo cached = old;
+    cached.how = 2;
+    cached.mtime_ns = mt;
+    pchie_err_clear(&err);
+    check(!pchie_metacognate_system_trust_verified(&sys2, &cached, &err) && strstr(err.msg, "not the pack that was verified"),
+          "verify reuse: a verify cache naming the old pack is refused with a plain reason");
+    pchie_metacognate_system_destroy(&sys2);
+    pchie_metacognate_system_destroy(&sys);
+    remove(REUSE_PACK);
+}
+
 /* ---- live hemisphere replacement: the self persists, the journal continues ----
  * (Dec 6, 2026: the switching audit's gap 3.) The exchange is sealed first, then the
  * old interpreter is destroyed and the new one takes the slot; journal, pillars, feed
@@ -1452,6 +1526,7 @@ int main(void) {
     test_swap_isolation();
     test_directed_switch();
     test_directed_switch_transaction();
+    test_verify_reuse_content();
     test_replace_interpreter();
     test_determinism();
     test_text_feed();

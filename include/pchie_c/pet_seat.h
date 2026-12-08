@@ -75,8 +75,9 @@ typedef struct {
 /* Optional seating inputs (all may be NULL or zero). */
 typedef struct {
     /* The pack file's SHA-256 from a verify cache the CALLER already trusted (it called
-     * pchie_metacognate_system_trust_verified, which checked path, size and modification
-     * time). Then the file is not read again; its size comes from the seat. */
+     * pchie_metacognate_system_trust_verified, which checked path, size, modification
+     * time and the pack header's identity). Then the file is not read again; its size comes
+     * from the seat. */
     const uint8_t *cached_sha;
     const char *cache_path; /* named in the sealed source text, with the file-unchanged reason */
 } pchie_pet_seat_opts;
