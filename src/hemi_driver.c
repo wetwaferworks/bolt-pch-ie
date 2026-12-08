@@ -7,6 +7,7 @@
 #include "pchie_c/hemi_driver.h"
 #include "pchie/pchie_ternary_convert.h"
 #include "pchie_c/hemi_spawn.h"
+#include "pchie_c/pc_math.h"
 #include "pchie_c/sha256.h"
 #include "pchie_c/ternary_folder.h"
 #include <errno.h>
@@ -457,7 +458,7 @@ static double fit(const target_list *tg, const dist16 *t) {
         const target *x = &tg->v[i];
         const double q = (double)t[x->state][x->move];
         const double p = (q > 1.0 ? q : 1.0) / (double)PCHIE_HEMI_PROB_ONE;
-        sum += x->weight * log(p);
+        sum += x->weight * pc_log(p);
         wsum += fabs(x->weight);
     }
     return wsum > 0 ? sum / wsum : 0;

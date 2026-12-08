@@ -1,6 +1,7 @@
 /* Bolt PCHIE (C port) - deterministic libm. See pchie_c/pc_math.h. Pure C11, no platform libm, no FMA.
  * Original determinism analysis: Cortana. Architecture: Jaydee Wetwork. MIT License, (c) 2026 Wet Wafer Works. */
 #include "pchie_c/pc_math.h"
+#include <math.h> /* sqrt only: correctly rounded by IEEE-754 on every platform */
 #include <stdint.h>
 #include <string.h>
 
@@ -110,6 +111,42 @@ double pc_cos(double x) {
         default: return s;
     }
 }
+
+/* ---- sin ---- the same Cody-Waite reduction and polynomials as pc_cos, with the quadrant
+ * shifted by one: sin(x) = cos(x - pi/2). sin is odd. */
+double pc_sin(double x) {
+    if (is_nan(x) || is_inf(x)) return u2d(0x7ff8000000000000ULL);
+    double sign = 1.0;
+    if (x < 0) {
+        x = -x;
+        sign = -1.0;
+    }
+    const double M_2_PI_ = 0x1.45f306dc9c883p-1; /* 2/pi */
+    const double P1 = 0x1.921fb544p+0, P2 = 0x1.0b4611a600000p-34, P3 = 0x1.3198a2e037073p-69;
+    const double n = (double)(long long)(x * M_2_PI_ + 0.5);
+    const double r = ((x - n * P1) - n * P2) - n * P3; /* |r| <= pi/4 */
+    const int q = (int)((long long)(x * M_2_PI_ + 0.5) & 3);
+    const double r2 = r * r;
+    const double c = 1.0 + r2 * (-0x1p-1 + r2 * (0x1.5555555555555p-5 + r2 * (-0x1.6c16c16c16c17p-10 +
+                     r2 * (0x1.a01a01a01a01ap-16 + r2 * (-0x1.27e4fb7789f5dp-22 + r2 * (0x1.1eed8eff8d898p-29 +
+                     r2 * (-0x1.93974a8c07c9ep-37 + r2 * 0x1.ae7f3e733b82p-45)))))));
+    const double s = r * (1.0 + r2 * (-0x1.5555555555555p-3 + r2 * (0x1.1111111111111p-7 +
+                     r2 * (-0x1.a01a01a01a01ap-13 + r2 * (0x1.71de3a556c734p-19 + r2 * (-0x1.ae64567f544e4p-26 +
+                     r2 * (0x1.6124613a86d0ap-33 + r2 * (-0x1.ae7f3e733b82p-41 + r2 * 0x1.952c77030ad4bp-49))))))));
+    double v;
+    switch (q) {
+        case 0: v = s; break;
+        case 1: v = c; break;
+        case 2: v = -s; break;
+        default: v = -c; break;
+    }
+    return sign * v;
+}
+
+/* ---- sqrtf ---- IEEE-754 requires sqrt to be correctly rounded, and a double has more than
+ * twice float's precision plus two bits, so rounding the double root to float is the correctly
+ * rounded float root: the same bits as a correct sqrtf, on every platform. */
+float pc_sqrtf(float x) { return (float)sqrt((double)x); }
 
 /* ---- pow ---- */
 double pc_pow(double x, double y) {

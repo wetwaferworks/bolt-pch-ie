@@ -1,6 +1,7 @@
 /* Bolt PCHIE (C port) - rl::MazeRl (see maze_rl.h). MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #include "pchie_c/maze_rl.h"
 #include "pchie_c/gguf.h"
+#include "pchie_c/pc_math.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -248,7 +249,7 @@ static bool eval(pchie_maze_rl *r, const int32_t *rel, size_t n_rel, bool need_v
         for (int k = 0; k < 3; ++k)
             l[k] = (r->verdict_id[k] >= 0 && (size_t)r->verdict_id[k] < nl) ? (double)lg[r->verdict_id[k]] : -1.0e9;
         const double m = l[0] > l[1] ? (l[0] > l[2] ? l[0] : l[2]) : (l[1] > l[2] ? l[1] : l[2]);
-        const double e0 = exp(l[0] - m), e1 = exp(l[1] - m), e2 = exp(l[2] - m);
+        const double e0 = pc_exp(l[0] - m), e1 = pc_exp(l[1] - m), e2 = pc_exp(l[2] - m);
         e.vq = to_q20(e0 / (e0 + e1 + e2));
         e.has_value = true;
     }

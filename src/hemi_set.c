@@ -1,6 +1,7 @@
 /* Bolt PCHIE (C port) - MJHEMI2 sample sets and verdicts. Port of src/hemispheres/SampleSet.cpp.
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #include "pchie_c/hemi_set.h"
+#include "pchie_c/pc_math.h"
 #include "pchie_c/sha256.h"
 #include <math.h>
 #include <stdio.h>
@@ -91,7 +92,7 @@ bool pchie_hemi_to_q16(const float *logits, uint32_t n, uint32_t legal, uint16_t
     if (best == PCHIE_HEMI_MAX_ACTIONS) return false;
     double e[PCHIE_HEMI_MAX_ACTIONS] = {0}, sum = 0.0;
     for (uint32_t a = 0; a < n; ++a)
-        if (legal & (1u << a)) { e[a] = exp((double)logits[a] - mx); sum += e[a]; }
+        if (legal & (1u << a)) { e[a] = pc_exp((double)logits[a] - mx); sum += e[a]; }
     uint32_t total = 0;
     for (uint32_t a = 0; a < n; ++a)
         if (legal & (1u << a)) { out[a] = (uint16_t)floor(e[a] / sum * (double)PCHIE_HEMI_PROB_ONE); total += out[a]; }

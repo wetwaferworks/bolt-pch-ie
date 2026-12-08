@@ -6,6 +6,7 @@
 #endif
 #include "pchie_c/g4_kernels.h"
 #include "pchie_c/gemma4.h"
+#include "pchie_c/pc_math.h"
 #include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -497,16 +498,16 @@ void pchie_g4_rmsnorm(const pchie_g4_model *m, const float *x, const float *w, f
         ss = ss + p;
     }
     const float mean = ss / (float)n;
-    const float inv = 1.0f / sqrtf(mean + m->cfg.eps);
+    const float inv = 1.0f / pc_sqrtf(mean + m->cfg.eps);
     for (int i = 0; i < n; ++i) y[i] = w ? (x[i] * inv) * w[i] : x[i] * inv;
 }
 /* NeoX rotation over n_rot dims: pairs (i, i + n_rot/2), theta_i = pos * base^(-2i/n_rot) / ff[i]. */
 void pchie_g4_rope_table(int n_rot, float base, const float *ff, uint32_t pos, float *c, float *s) {
     for (int i = 0; i < n_rot / 2; ++i) {
-        double th = (double)pos * pow((double)base, -2.0 * (double)i / (double)n_rot);
+        double th = (double)pos * pc_pow((double)base, -2.0 * (double)i / (double)n_rot);
         if (ff) th /= (double)ff[i];
-        c[i] = (float)cos(th);
-        s[i] = (float)sin(th);
+        c[i] = (float)pc_cos(th);
+        s[i] = (float)pc_sin(th);
     }
 }
 static void rope(float *v, int heads, int hd, int n_rot, float base, const float *ff, uint32_t pos) {
@@ -610,7 +611,7 @@ bool pchie_g4_embed(const pchie_g4_model *m, int32_t token, float *x, float *ple
         return false;
     }
     pchie_dequant_q8_0_row((const pchie_block_q8_0w *)m->tok_embd.data + (size_t)token * (size_t)(D / 32), x, D);
-    const float emb_scale = sqrtf((float)D);
+    const float emb_scale = pc_sqrtf((float)D);
     for (int i = 0; i < D; ++i) x[i] = x[i] * emb_scale;
     pchie_dequant_q8_0_row((const pchie_block_q8_0w *)m->ple_embd.data + (size_t)token * (size_t)(NL * P / 32), ple_raw, NL * P);
     return true;
@@ -626,8 +627,8 @@ bool pchie_g4_ple_finish_batch(pchie_g4_model *m, const float *x, float *ple, in
         free(ctx);
         return false;
     }
-    const float ple_scale = sqrtf((float)P);
-    const float proj_scale = 1.0f / sqrtf((float)D), comb = sqrtf(0.5f);
+    const float ple_scale = pc_sqrtf((float)P);
+    const float proj_scale = 1.0f / pc_sqrtf((float)D), comb = pc_sqrtf(0.5f);
     for (int s = 0; s < NL * B; ++s) {
         float *c = ctx + (size_t)s * P;
         for (int i = 0; i < P; ++i) c[i] = c[i] * proj_scale;
