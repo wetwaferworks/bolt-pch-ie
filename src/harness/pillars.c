@@ -3,6 +3,9 @@
  * model, are proposed by the vendor and decided by the model, and every act on them
  * is journaled.
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L /* fileno and fsync */
+#endif
 #include "pchie_c/pillars.h"
 #include "pchie_c/sha256.h"
 #include <errno.h>
@@ -10,7 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 #if defined(_WIN32)
+#include <io.h>
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 typedef struct {
@@ -337,20 +344,60 @@ void pchie_pillars_digest(const pchie_pillars *pp, pchie_pillar_kind kind, uint8
     pchie_buf_free(&b);
 }
 
-static bool write_file(const char *path, const pchie_buf *b) {
+/* Write a file and push it to the disk before returning, so a rename that follows cannot
+ * reach the disk ahead of the data (code review M9, Dec 7, 2026). */
+static bool write_file_durable(const char *path, const pchie_buf *b) {
     FILE *f = fopen(path, "wb");
     if (!f) return false;
-    const bool ok = b->len == 0 || fwrite(b->data, 1, b->len, f) == b->len;
+    bool ok = b->len == 0 || fwrite(b->data, 1, b->len, f) == b->len;
+    ok = fflush(f) == 0 && ok;
+#if defined(_WIN32)
+    ok = ok && _commit(_fileno(f)) == 0;
+#else
+    ok = ok && fsync(fileno(f)) == 0;
+#endif
     return fclose(f) == 0 && ok;
 }
 
-/* Write via a sibling temp file, then rename over the target: a crash mid-save leaves
- * either the old pillar file or the new one, never a torn half of the self. */
+/* Push a folder's entries (here, a finished rename) to the disk. Best effort: some file
+ * systems cannot sync a folder. Windows has no such step; MOVEFILE_WRITE_THROUGH covers it. */
+static void sync_parent_folder(const char *path) {
+#if !defined(_WIN32)
+    char dir[1088];
+    const char *slash = strrchr(path, '/');
+    if (!slash) {
+        dir[0] = '.';
+        dir[1] = 0;
+    } else {
+        const size_t n = (size_t)(slash - path);
+        if (n == 0 || n >= sizeof dir) {
+            if (n != 0) return;
+            dir[0] = '/';
+            dir[1] = 0;
+        } else {
+            memcpy(dir, path, n);
+            dir[n] = 0;
+        }
+    }
+    const int fd = open(dir, O_RDONLY);
+    if (fd >= 0) {
+        if (fsync(fd) != 0) { /* best effort */ }
+        close(fd);
+    }
+#else
+    (void)path;
+#endif
+}
+
+/* Write via a sibling temp file pushed to the disk, then rename over the target and sync the
+ * folder: a crash or power loss mid-save leaves either the old pillar file or the new one,
+ * never a torn file. This is per file: a crash between two pillar files can still leave some
+ * pillars from the new save and some from the old one. */
 static bool write_file_atomic(const char *path, const pchie_buf *b) {
     char tmp[1088];
     const int n = snprintf(tmp, sizeof tmp, "%s.tmp", path);
     if (n <= 0 || (size_t)n >= sizeof tmp) return false;
-    if (!write_file(tmp, b)) {
+    if (!write_file_durable(tmp, b)) {
         remove(tmp);
         return false;
     }
@@ -363,6 +410,7 @@ static bool write_file_atomic(const char *path, const pchie_buf *b) {
         remove(tmp);
         return false;
     }
+    sync_parent_folder(path);
     return true;
 }
 
