@@ -3,6 +3,7 @@
  * match the C++ output line for line (wall_clock_s is compared after masking). The real Little Nemo section runs
  * when a model path resolves and --unit is not set.
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
+#define _POSIX_C_SOURCE 200809L /* clock_gettime and CLOCK_MONOTONIC under -std=c11 */
 #include "pchie_c/headless_maze.h"
 #include "pchie_c/kv_pool.h"
 #include "pchie_c/sha256.h"
