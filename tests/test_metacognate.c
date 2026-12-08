@@ -1388,6 +1388,42 @@ static void test_verify_reuse_content(void) {
     remove(REUSE_PACK);
 }
 
+/* ---- the verify-reuse journal holds no clock (code review M2, Dec 7, 2026) ----
+ * Two sittings seat the same pack bytes with reuse on; between them the file is saved again
+ * (same bytes, a new modification time). Both journals must reach the same head. */
+static bool reuse_sitting_head(uint8_t head[32], pchie_err *err) {
+    ctx_cell cell = {{0}};
+    stub_meta *sm = calloc(1, sizeof *sm);
+    pchie_iv_params_defaults(&sm->geom, IMG_W, IMG_H);
+    pchie_metacognate rec = {&stub_meta_ops, sm};
+    pchie_metacognate_system sys;
+    if (!pchie_metacognate_system_init(&sys, make_ctx_interp(&ctx_ops_directed, &cell, "left"),
+                                       make_ctx_interp(&ctx_ops_directed, &cell, "right"), rec, err))
+        return false;
+    pchie_metacognate_system_reuse_verification(&sys, true);
+    const bool ok = pchie_metacognate_system_load_hemisphere_pack(&sys, PCHIE_IV_LEFT, REUSE_PACK, err) &&
+                    pchie_metacognate_system_load_hemisphere_pack(&sys, PCHIE_IV_RIGHT, REUSE_PACK, err) &&
+                    pchie_metacognate_system_load_metacognate_pack(&sys, REUSE_PACK, err);
+    if (ok) memcpy(head, sys.journal.head, 32);
+    pchie_metacognate_system_destroy(&sys);
+    return ok;
+}
+static void test_verify_reuse_no_clock(void) {
+    pchie_err err;
+    pchie_err_clear(&err);
+    uint8_t h1[32], h2[32];
+    uint64_t sz = 0, t1 = 0, t2 = 0;
+    check(nq2_test_pack_write(REUSE_PACK, 8, 0, NULL) && pchie_pack_file_stamp(REUSE_PACK, &sz, &t1) && reuse_sitting_head(h1, &err),
+          "reuse journal: the first sitting seats the pack");
+    /* Save the same bytes again until the file system shows a new modification time. */
+    for (int tries = 0; tries < 100000; ++tries)
+        if (!nq2_test_pack_write(REUSE_PACK, 8, 0, NULL) || !pchie_pack_file_stamp(REUSE_PACK, &sz, &t2) || t2 != t1) break;
+    check(t2 != t1, "reuse journal: the same bytes were saved again with a new modification time");
+    check(reuse_sitting_head(h2, &err), "reuse journal: the second sitting seats the pack");
+    check(memcmp(h1, h2, 32) == 0, "reuse journal: both sittings reach the same journal head (no mtime is sealed)");
+    remove(REUSE_PACK);
+}
+
 /* ---- live hemisphere replacement: the self persists, the journal continues ----
  * (Dec 6, 2026: the switching audit's gap 3.) The exchange is sealed first, then the
  * old interpreter is destroyed and the new one takes the slot; journal, pillars, feed
@@ -1527,6 +1563,7 @@ int main(void) {
     test_directed_switch();
     test_directed_switch_transaction();
     test_verify_reuse_content();
+    test_verify_reuse_no_clock();
     test_replace_interpreter();
     test_determinism();
     test_text_feed();

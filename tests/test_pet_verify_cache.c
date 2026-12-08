@@ -35,6 +35,8 @@ int main(void) {
           "sitting 2: path, size, mtime, generation, bytes, tensors, bits and identity all equal");
     uint8_t want[32]; cache_hex(fhex, want, 32);
     check(got && !memcmp(fsha, want, 32) && r.valid && r.how == 2, "sitting 2: the file hash is reused and the memo is marked as the cache");
+    check(got && when[0] != '\0' && strstr(r.where, when) == NULL && strstr(r.where, "local time") == NULL,
+          "sitting 2: the sealed 'where' text names the cache but carries no date (the date is display only)");
     /* Code review M1 (Dec 7, 2026): a path too long for the memo is not cut short into a key. */
     {
         pchie_pack_verify_memo longp = m;

@@ -73,7 +73,9 @@ static bool cache_read(const char *file, pchie_pack_verify_memo *m, uint8_t fsha
     m->bits = bits;
     m->valid = true;
     m->how = 2;
-    snprintf(m->where, sizeof m->where, "the verify cache %s, written %s", file, when[0] ? when : "(no date)");
+    /* Sealed in the journal (VERIFY_REUSED), so no date: the time the cache was written is
+     * shown to the person (when) but is not part of the record (code review M2). */
+    snprintf(m->where, sizeof m->where, "the verify cache %s", file);
     return true;
 }
 static bool cache_write(const char *file, const pchie_pack_verify_memo *m, const char *fhex) {

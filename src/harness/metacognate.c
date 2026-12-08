@@ -632,7 +632,8 @@ static bool seal_verify_reused(pchie_metacognate_system *s, int seat, const pchi
     pchie_bytes_put_u8(&b, (uint8_t)seat);
     pchie_bytes_put_u8(&b, (uint8_t)m->how);
     pchie_bytes_put_u64be(&b, m->file_bytes);
-    pchie_bytes_put_u64be(&b, m->mtime_ns);
+    /* No modification time: a clock reading is not part of what was verified, and sealing
+     * it would make the journal depend on when the file was saved (code review M2). */
     pchie_bytes_put(&b, m->digest, 32);
     pchie_bytes_put_lp(&b, m->path);
     pchie_bytes_put_lp(&b, m->where);
