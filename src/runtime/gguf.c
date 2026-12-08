@@ -136,6 +136,19 @@ bool pchie_ggml_type_block(uint32_t t, uint64_t *be, uint64_t *bb) {
     case 27: e = 1; b = 8; break;     /* I64 */
     case 28: e = 1; b = 8; break;     /* F64 */
     case 30: e = 1; b = 2; break;     /* BF16 */
+    /* The importance and ternary quant blocks, so their tensors are size-checked too. */
+    case 16: e = 256; b = 66; break;  /* IQ2_XXS */
+    case 17: e = 256; b = 74; break;  /* IQ2_XS */
+    case 18: e = 256; b = 98; break;  /* IQ3_XXS */
+    case 19: e = 256; b = 50; break;  /* IQ1_S */
+    case 20: e = 32; b = 18; break;   /* IQ4_NL */
+    case 21: e = 256; b = 110; break; /* IQ3_S */
+    case 22: e = 256; b = 82; break;  /* IQ2_S */
+    case 23: e = 256; b = 136; break; /* IQ4_XS */
+    case 29: e = 256; b = 56; break;  /* IQ1_M */
+    case 34: e = 256; b = 54; break;  /* TQ1_0 */
+    case 35: e = 256; b = 66; break;  /* TQ2_0 */
+    case 39: e = 32; b = 17; break;   /* MXFP4 */
     default: *be = 0; *bb = 0; return false;
     }
     *be = e;
@@ -399,7 +412,13 @@ static bool open_impl(pchie_gguf *g, FILE *f, pchie_err *err) {
             return false;
         }
         uint64_t be = 0, bb = 0;
-        if (pchie_ggml_type_block(ti->type, &be, &bb)) {
+        /* A tensor whose size cannot be known could hide an overlap or run past the end of the
+         * file, so it is refused, as the ternary reader does (code review M7, Dec 7, 2026). */
+        if (!pchie_ggml_type_block(ti->type, &be, &bb)) {
+            pchie_err_set(err, "GGUF tensor %s: unknown ggml type %u, so its size cannot be checked", nm, (unsigned)ti->type);
+            return false;
+        }
+        {
             if (ti->dims[0] % be != 0) {
                 pchie_err_set(err, "GGUF tensor %s: row is not a whole number of blocks", nm);
                 return false;
