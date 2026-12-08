@@ -365,6 +365,38 @@ int main(void) {
     pchie_pillars_free(back);
     pchie_pillars_free(pp);
 
+    /* Code review M3 (Dec 7, 2026): with a journal bound that refuses appends, save and the
+     * plain load fail instead of succeeding with no record. */
+    {
+        char dir5[] = "/tmp/pchie-pillars-e-XXXXXX";
+        check(mkdtemp(dir5) != NULL, "temp dir for the refused-seal check");
+        /* A ratchet chain with a restored head refuses appends until it is re-rooted. */
+        pchie_ratchet_genesis g;
+        pchie_ratchet_genesis_init(&g);
+        g.weights_len = 32;
+        g.run_id = "pillars-m3";
+        g.harness_version = "test";
+        pchie_hash_chain refusing;
+        const char *cerr = NULL;
+        const uint8_t some_head[32] = {1};
+        check(pchie_chain_init_ratchet(&refusing, &g, &cerr), "a ratchet chain for the refused-seal check");
+        pchie_chain_restore_head(&refusing, some_head, 32, 3);
+        pchie_pillars *gap = pchie_pillars_new();
+        fill_self(gap);
+        pchie_pillars_bind_journal(gap, &refusing);
+        pchie_err_clear(&err);
+        check(!pchie_pillars_save(gap, dir5, &err) && strstr(err.msg, "could not be sealed"),
+              "a save whose record cannot be sealed fails with a plain message");
+        pchie_pillars *plain = pchie_pillars_new();
+        check(pchie_pillars_save(plain, dir5, &err), "an unbound self saves (no journal, nothing to seal)");
+        pchie_pillars_bind_journal(plain, &refusing);
+        pchie_err_clear(&err);
+        check(!pchie_pillars_load(plain, dir5, &err) && strstr(err.msg, "could not be sealed"),
+              "a plain load whose record cannot be sealed fails with a plain message");
+        pchie_pillars_free(gap);
+        pchie_pillars_free(plain);
+        pchie_chain_destroy(&refusing);
+    }
     printf("[PILLARS] %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
 }

@@ -543,8 +543,14 @@ bool pchie_pillars_save(pchie_pillars *pp, const char *dir, pchie_err *err) {
             pchie_bytes_put_u64be(&jb, (uint64_t)pp->sets[k].n);
             const pchie_chain_record rec = {PCHIE_REC_CUSTOM, jb.p, jb.n};
             const char *e2 = NULL;
-            (void)pchie_chain_append(pp->journal, &rec, &e2);
+            /* The file is written, but a save the journal cannot record is a gap in the
+             * self's history: fail the act, as every other pillar act does (code review M3). */
+            const bool sealed = !jb.oom && pchie_chain_append(pp->journal, &rec, &e2);
             pchie_bytes_free(&jb);
+            if (!sealed) {
+                if (err) pchie_err_set(err, "pillars: the save record could not be sealed (%s)", e2 ? e2 : "out of memory");
+                return false;
+            }
         }
     }
     return true;
@@ -605,8 +611,12 @@ static bool load_impl(pchie_pillars *pp, const char *dir, const uint8_t *link, p
             pchie_bytes_put_u64be(&jb, (uint64_t)pp->sets[k].n);
             const pchie_chain_record rec = {PCHIE_REC_CUSTOM, jb.p, jb.n};
             const char *e2 = NULL;
-            (void)pchie_chain_append(pp->journal, &rec, &e2);
+            const bool sealed = !jb.oom && pchie_chain_append(pp->journal, &rec, &e2);
             pchie_bytes_free(&jb);
+            if (!sealed) {
+                if (err) pchie_err_set(err, "pillars: the load record could not be sealed (%s)", e2 ? e2 : "out of memory");
+                return false;
+            }
         }
     }
     return true;

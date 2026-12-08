@@ -166,7 +166,8 @@ bool pchie_pillars_load(pchie_pillars *pp, const char *dir, pchie_err *err);
  * missing file included (count 0), and each record carries the previous sitting's final
  * journal head after the count: u8 kind | u64be entry count | prev head[32]. A fresh
  * chain therefore names the chain it continues, so sittings link like blocks. Requires a
- * bound journal; a seal failure fails the load (the plain load ignores it). */
+ * bound journal; a seal failure fails the load. (Since Dec 7, 2026 the plain load and the
+ * save also fail on a seal failure when a journal is bound; code review M3.) */
 bool pchie_pillars_load_linked(pchie_pillars *pp, const char *dir, const uint8_t prev_head[32], pchie_err *err);
 /* Verify the persisted EMOTION record (the top-level emotion file in dir) against the
  * live emotion pillar: the file is parsed fail-closed into a scratch pillar (an unknown
