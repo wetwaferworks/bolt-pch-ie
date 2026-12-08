@@ -59,10 +59,10 @@
  * handle at all).
  *
  * JOURNAL EVENT CODES: the reflective functions took 23..26 and the rest/dream
- * functions take 27..30 (allocated by that crew, Dec 8, 2026). This module
- * takes the next two: 31 BODY_STATE and 32 BODY_BOOTSTRAP. No OUTFIT_DECIDE
- * code is taken: outfits live in the avatar record and their decisions already
- * seal as 26.
+ * functions take 27..31 (27..30 plus 31 PONDER_OWED, ratified by the main desk,
+ * Dec 8, 2026). This module takes the next two: 32 BODY_STATE and 33
+ * BODY_BOOTSTRAP. No OUTFIT_DECIDE code is taken: outfits live in the avatar
+ * record and their decisions already seal as 26.
  *
  * Deterministic: no clocks, no randomness. Pure C11, existing conventions.
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. Architecture by
@@ -78,10 +78,10 @@
 #include <stdint.h>
 
 enum {
-    PCHIE_BODY_EV_STATE = 31,    /* u32be field mask | i32be pos_x | i32be pos_y | u8 facing | u8 posture |
+    PCHIE_BODY_EV_STATE = 32,    /* u32be field mask | i32be pos_x | i32be pos_y | u8 facing | u8 posture |
                                     u8 activity | u8 animation | u64be tick: the RESULTING state after a
                                     transition or a walking step */
-    PCHIE_BODY_EV_BOOTSTRAP = 32 /* i32be pos_x | i32be pos_y | u8 facing | u8 posture | u8 activity |
+    PCHIE_BODY_EV_BOOTSTRAP = 33 /* i32be pos_x | i32be pos_y | u8 facing | u8 posture | u8 activity |
                                     u8 animation: the harness-bootstrapped first AnimState */
 };
 
@@ -362,7 +362,7 @@ void pchie_body_bind_journal(pchie_body *b, pchie_hash_chain *chain);
 
 /* Session open: if the body has no state yet, the harness bootstraps the
  * neutral AnimState (standing idle at the home position, tick 0) and seals one
- * BODY_BOOTSTRAP event (32) into the bound journal: the body's first state is
+ * BODY_BOOTSTRAP event (33) into the bound journal: the body's first state is
  * a harness fact. If the body already has state (opened before, or restored),
  * open is a no-op: it seals nothing, changes nothing, and never re-bootstraps.
  * False only when the bootstrap seal fails (the body then stays unopened). */
@@ -397,7 +397,7 @@ void pchie_body_tick(pchie_body *b);
 /* One walking step of the harness's activity execution: advance one tick, move
  * by (dx, dy) environment units, face the way the step goes (the dominant
  * axis), and stand in the walking activity/clip. Each step seals one
- * BODY_STATE event (31) carrying the resulting state, when a journal is
+ * BODY_STATE event (32) carrying the resulting state, when a journal is
  * bound: walking is recorded at tick granularity. A (0, 0) step is refused:
  * standing still is a tick, not a step. False on a seal failure (the body
  * then does not move). */
@@ -423,7 +423,7 @@ typedef struct {
 /* Apply a transition driven by the harness's activity execution. Values are
  * range-validated (an out-of-range enum refuses, fail closed); when the clip
  * changes, its phase restarts (clip_tick 0, frame 0). When a journal is bound,
- * exactly one BODY_STATE event (31) carrying the RESULTING state (including
+ * exactly one BODY_STATE event (32) carrying the RESULTING state (including
  * the tick) is sealed before the body changes. */
 bool pchie_body_apply(pchie_body *b, const pchie_body_change *chg, pchie_err *err);
 /* Refresh the stored expression descriptor from an emotion vector (the arrays

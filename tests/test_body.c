@@ -127,7 +127,7 @@ int main(void) {
     check(!pchie_body_is_open(body), "a new body is not open yet");
     check(pchie_body_open(body, &err) && pchie_body_is_open(body), "first open bootstraps the body");
     check(log.n == 1 && count_code(&log, 0, PCHIE_BODY_EV_BOOTSTRAP) == 1 && log.len[0] == 13,
-          "the bootstrap sealed exactly one BODY_BOOTSTRAP event (32)");
+          "the bootstrap sealed exactly one BODY_BOOTSTRAP event (33)");
     pchie_body_state st;
     pchie_body_snapshot(body, &st);
     check(st.anim.position_x == PCHIE_BODY_HOME_X && st.anim.position_y == PCHIE_BODY_HOME_Y &&
@@ -212,7 +212,7 @@ int main(void) {
     chg.animation = PCHIE_CLIP_STUDY;
     check(pchie_body_apply(body, &chg, &err), "a transition applies (sit down to study)");
     check(log.n == logn0 + 1 && count_code(&log, logn0, PCHIE_BODY_EV_STATE) == 1 && log.len[logn0] == 25,
-          "the transition sealed exactly one BODY_STATE event (31), 25 bytes");
+          "the transition sealed exactly one BODY_STATE event (32), 25 bytes");
     check(log.payload[logn0][14] == PCHIE_POSTURE_SITTING && log.payload[logn0][15] == PCHIE_ACTIVITY_STUDYING &&
               log.payload[logn0][16] == PCHIE_CLIP_STUDY,
           "the sealed event carries the resulting posture, activity and clip");
