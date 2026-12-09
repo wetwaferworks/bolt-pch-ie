@@ -15,8 +15,10 @@
 static const char *const PART_VOCAB[] = {"head",      "face",     "body",      "arm_left",  "arm_right",
                                          "leg_left",  "leg_right", "hand_left", "hand_right", "foot_left",
                                          "foot_right", "eye_left", "eye_right", "hair"};
-static const char *const GARMENT_VOCAB[] = {"shirt", "tunic", "trousers", "dress", "robe",
-                                            "shoes", "boots", "gloves",   "hat",   "cloak"};
+static const char *const GARMENT_VOCAB[] = {"shirt",   "tunic",  "trousers", "dress",    "robe",     "shoes",
+                                            "boots",   "gloves", "hat",      "cloak",    "hoodie",   "overalls",
+                                            "skirt",   "apron",  "cap",      "sandals",  "scarf",    "necklace",
+                                            "glasses", "belt",   "backpack", "earrings", "bracelet", "watch"};
 
 size_t pchie_avatar_part_vocab_count(void) { return sizeof PART_VOCAB / sizeof PART_VOCAB[0]; }
 const char *pchie_avatar_part_vocab_name(size_t i) {
