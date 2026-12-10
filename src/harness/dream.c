@@ -42,6 +42,16 @@ struct pchie_dreamer {
     uint64_t current_sleep_id; /* valid while SLEEPING */
     uint64_t current_dream_id; /* the dream of the current sleep; valid when dreamt */
     bool dreamt;               /* a dream has occurred in the current sleep */
+    /* The wake transaction: a WAKE seal that has landed whose completion
+     * (the PONDER OWED citation, after a dreamt sleep) is still outstanding.
+     * The pending fields are the operation's stable identity: the sleep it
+     * wakes from and the dream it owes for. While a wake is pending, a retry
+     * of pchie_dreamer_wake resumes THIS operation at the citation instead
+     * of sealing WAKE a second time for the same waking. */
+    bool wake_pending;
+    uint64_t wake_pending_sleep_id;
+    uint64_t wake_pending_dream_id; /* valid when wake_pending_dreamt */
+    bool wake_pending_dreamt;
     dream_model models[PCHIE_DREAM_MAX_MODELS];
 };
 
@@ -385,35 +395,61 @@ bool pchie_dreamer_wake(pchie_dreamer *d, pchie_wake_result *out, pchie_err *err
     const uint64_t sleep_id = from_sleep ? d->current_sleep_id : 0;
     const bool dreamt = from_sleep && d->dreamt;
     const uint64_t dream_id = dreamt ? d->current_dream_id : 0;
-    pchie_bytebuf b;
-    pchie_bytes_init(&b);
-    pchie_bytes_put_u8(&b, PCHIE_DREAM_EV_WAKE);
-    pchie_bytes_put_u64be(&b, sleep_id);
-    pchie_bytes_put_u8(&b, dreamt ? 1 : 0);
-    bool ok = seal_record(d, &b, err, "wake");
-    pchie_bytes_free(&b);
-    if (!ok) return false;
+    if (d->wake_pending) {
+        /* A previous attempt sealed WAKE and failed afterwards. This call is
+         * that same operation resuming, identified by the sleep (and dream)
+         * it belongs to: fall through to the outstanding citation without
+         * sealing WAKE again. A pending wake for a different sleep cannot
+         * occur through this API (the state does not move while one is
+         * outstanding), but the identity is checked rather than assumed. */
+        if (d->wake_pending_sleep_id != sleep_id || d->wake_pending_dreamt != dreamt ||
+            (dreamt && d->wake_pending_dream_id != dream_id)) {
+            if (err)
+                pchie_err_set(err, "wake: a wake is already pending for a different sleep; complete it before "
+                                   "waking again");
+            return false;
+        }
+    } else {
+        pchie_bytebuf b;
+        pchie_bytes_init(&b);
+        pchie_bytes_put_u8(&b, PCHIE_DREAM_EV_WAKE);
+        pchie_bytes_put_u64be(&b, sleep_id);
+        pchie_bytes_put_u8(&b, dreamt ? 1 : 0);
+        const bool ok = seal_record(d, &b, err, "wake");
+        pchie_bytes_free(&b);
+        if (!ok) return false;
+        /* The WAKE seal has landed: from here the wake is a pending
+         * transaction, durable in the journal as the WAKE record itself
+         * (sleep id, dreamt flag) and held here by its identity, until the
+         * citation below completes it. */
+        d->wake_pending = true;
+        d->wake_pending_sleep_id = sleep_id;
+        d->wake_pending_dream_id = dream_id;
+        d->wake_pending_dreamt = dreamt;
+    }
     if (dreamt) {
         /* JD's amendment: the wake-ponder citation, sealed at the wake,
          * classified PONDER, citing the dream. ponder() itself is not a
          * native operation yet; this record is the honest debt, and the
          * header names it as such. If this seal fails the wake is reported
-         * failed and the state unmutated (the WAKE seal above stands as the
-         * record of the attempt); a retry completes the citation. */
+         * failed and the state unmutated; the pending transaction above is
+         * what a retry resumes, so the retry completes the citation without
+         * sealing WAKE again. */
         pchie_bytebuf c;
         pchie_bytes_init(&c);
         pchie_bytes_put_u8(&c, PCHIE_DREAM_EV_PONDER_OWED);
         pchie_bytes_put_u64be(&c, dream_id);
         pchie_bytes_put_u64be(&c, sleep_id);
-        ok = seal_record(d, &c, err, "wake-ponder citation");
+        const bool ok = seal_record(d, &c, err, "wake-ponder citation");
         pchie_bytes_free(&c);
         if (!ok) {
             if (err)
                 pchie_err_set(err, "wake: the WAKE seal landed but the wake-ponder citation failed to seal; the "
-                                   "wake is not complete and a retry will complete the citation");
+                                   "wake is pending and a retry will complete the citation");
             return false;
         }
     }
+    d->wake_pending = false;
     d->state = PCHIE_DREAM_STATE_AWAKE;
     d->current_sleep_id = 0;
     d->current_dream_id = 0;

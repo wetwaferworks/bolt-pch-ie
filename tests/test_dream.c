@@ -47,6 +47,24 @@ static size_t count_code(const journal_log *log, size_t from, uint8_t code) {
     return n;
 }
 
+/* ---- fault-injecting observer for the wake-transaction checks ----
+ * Logs like observe(), and, while armed, marks the chain detached the moment
+ * a WAKE record lands: the ratchet chain then refuses the next append (the
+ * citation) until a re-root, which is the chain's own documented failure
+ * mode for a restored head. */
+typedef struct {
+    journal_log log;
+    pchie_hash_chain *chain;
+    bool detach_on_wake;
+} fault_journal;
+static void observe_fault(void *ctx, const pchie_hash_chain *c, const pchie_chain_record *r) {
+    fault_journal *fj = ctx;
+    if (!r) return;
+    observe(&fj->log, c, r);
+    if (fj->detach_on_wake && r->payload_len >= 1 && r->payload[0] == PCHIE_DREAM_EV_WAKE)
+        fj->chain->detached = true;
+}
+
 /* Append one "experience" record directly (the test plays the harness): a
  * CUSTOM record whose payload is a code byte plus filler, of a chosen size. */
 static void append_experience(pchie_hash_chain *chain, uint8_t code, size_t payload_len) {
@@ -377,6 +395,75 @@ int main(void) {
         check(in_pool, "every mode 3 fragment comes from the eligible journal");
     }
     check(pchie_dreamer_wake(dA, &wres, &err) && wres.ponder_owed, "the mode 3 wake owes its ponder too");
+
+    /* ---- the wake transaction: a failed citation seal must never duplicate WAKE ----
+     * Fault injection through the chain's own documented failure mode. The
+     * journal here is a ratchet chain; a fault observer, fired the moment the
+     * WAKE seal lands, marks the chain detached (the state a restored ratchet
+     * head is in), in which pchie_chain_append refuses until a re-root. The
+     * PONDER OWED citation seal therefore fails after the WAKE seal has
+     * succeeded: the partial commit at the heart of the wake transaction. */
+    {
+        pchie_hash_chain chainR;
+        pchie_ratchet_genesis gen;
+        pchie_ratchet_genesis_init(&gen);
+        pchie_sha256((const uint8_t *)"wake-recovery-weights", 21, gen.weights_sha256);
+        gen.weights_len = 32;
+        gen.run_id = "dream-wake-recovery";
+        gen.harness_version = "test_dream";
+        const char *cerr = NULL;
+        check(pchie_chain_init_ratchet(&chainR, &gen, &cerr), "the recovery journal (a ratchet chain) initializes");
+        fault_journal fj;
+        memset(&fj, 0, sizeof fj);
+        fj.chain = &chainR;
+        chainR.observer = observe_fault;
+        chainR.observer_ctx = &fj;
+        pchie_dreamer *dR = pchie_dreamer_new();
+        pchie_dreamer_bind_journal(dR, &chainR);
+        for (int i = 0; i < 6; ++i) append_experience(&chainR, (uint8_t)(50 + i), 10 + (size_t)i * 3);
+        check(pchie_dreamer_rest(dR, &rest_cfg, &rres, &err) && pchie_dreamer_sleep(dR, &sleep_cfg, &sres, &err) &&
+                  sres.sleep_id == 1,
+              "the recovery dreamer rests and sleeps (sleep 1)");
+        pchie_episodic_fragment rfrags[96];
+        pchie_episodic_snapshot rsnap;
+        build_snapshot(&chainR, &fj.log, rfrags, &rsnap);
+        check(pchie_dreamer_dream(dR, &rsnap, &cfg2, 31337, &dres, &err) && dres.dream_id == 1,
+              "the recovery dreamer dreams (dream 1)");
+
+        fj.detach_on_wake = true;
+        const size_t lognR = fj.log.n;
+        check(!pchie_dreamer_wake(dR, &wres, &err), "a wake whose citation seal fails reports failure");
+        check(count_code(&fj.log, 0, PCHIE_DREAM_EV_WAKE) == 1 &&
+                  count_code(&fj.log, 0, PCHIE_DREAM_EV_PONDER_OWED) == 0 &&
+                  pchie_dreamer_state(dR) == PCHIE_DREAM_STATE_SLEEPING,
+              "the failed wake sealed WAKE once, no citation, and the dreamer still sleeps");
+        check(fj.log.n == lognR + 1 && fj.log.code[lognR] == PCHIE_DREAM_EV_WAKE &&
+                  rd_u64be(fj.log.payload[lognR] + 1) == 1 && fj.log.payload[lognR][9] == 1,
+              "the journal alone shows the debt: a dreamt WAKE for sleep 1 with no citation after it");
+        check(!pchie_dreamer_wake(dR, &wres, &err) && fj.log.n == lognR + 1 &&
+                  count_code(&fj.log, 0, PCHIE_DREAM_EV_WAKE) == 1,
+              "a retry while the journal still refuses seals nothing new");
+
+        uint8_t det[32];
+        pchie_sha256((const uint8_t *)"wake-recovery-resume", 20, det);
+        check(pchie_chain_reroot(&chainR, "resume", "dream-wake-recovery", det, 32, &cerr),
+              "the journal is re-rooted (the chain's own remedy for a detached head)");
+        fj.detach_on_wake = false;
+        check(pchie_dreamer_wake(dR, &wres, &err) && wres.ponder_owed && wres.dream_id == 1 && wres.sleep_id == 1 &&
+                  pchie_dreamer_state(dR) == PCHIE_DREAM_STATE_AWAKE,
+              "the retry completes the wake and reports the debt it discharged");
+        check(count_code(&fj.log, 0, PCHIE_DREAM_EV_WAKE) == 1,
+              "exactly one WAKE seal for the waking, however many retries it took");
+        check(count_code(&fj.log, 0, PCHIE_DREAM_EV_PONDER_OWED) == 1 &&
+                  fj.log.code[fj.log.n - 1] == PCHIE_DREAM_EV_PONDER_OWED &&
+                  rd_u64be(fj.log.payload[fj.log.n - 1] + 1) == 1,
+              "the retry sealed exactly the outstanding citation, citing dream 1, last in the journal");
+        const size_t logn_end = fj.log.n;
+        check(!pchie_dreamer_wake(dR, &wres, &err) && fj.log.n == logn_end,
+              "a further wake after completion fails closed and seals nothing");
+        pchie_dreamer_free(dR);
+        pchie_chain_destroy(&chainR);
+    }
 
     pchie_dreamer_free(dA);
     pchie_dreamer_free(dB);

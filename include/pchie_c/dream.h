@@ -36,11 +36,17 @@
  * journal is bound the snapshot must describe that journal exactly (length,
  * and head where the chain carries a 32-byte head) or the dream is refused.
  * Seal first, mutate second, the pillars module's order: an act that cannot
- * be journaled does not silently succeed. (One named wrinkle: wake seals its
- * WAKE record and then, after a dreamt sleep, its PONDER OWED citation; if
- * the citation seal fails the wake is reported failed and unmutated, the
- * landed WAKE seal stands as the honest record of the attempt, and a retry
- * completes the citation.)
+ * be journaled does not silently succeed. (One named transaction: wake seals
+ * its WAKE record and then, after a dreamt sleep, its PONDER OWED citation.
+ * The wake is a recoverable transaction: once the WAKE seal lands, the
+ * dreamer holds the pending operation, identified by the sleep and the dream
+ * it belongs to, and a retry of wake() resumes that operation at the
+ * outstanding citation instead of sealing WAKE again, so WAKE is sealed
+ * exactly once per waking however many attempts completion takes. If the
+ * citation seal fails the wake is reported failed and unmutated, and the
+ * landed WAKE seal stands as the honest record of the attempt and of the
+ * outstanding debt: the journal alone (a dreamt WAKE with no citation after
+ * it, and the DREAM record it belongs to) shows exactly what is owed.)
  *
  * NO PATH FROM DREAM TO ACTION exists by construction: this module declares
  * no callback into activity execution, holds no pillar pointer, and its one
