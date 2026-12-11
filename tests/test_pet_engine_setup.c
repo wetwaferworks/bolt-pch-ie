@@ -6,12 +6,16 @@
  *   - the live engine at the pet's defaults: resident, prompt room, twin, prefix KV path,
  *     and NO --no-gpu, --no-spec or --mirror on its command line;
  *   - --no-spec / --no-gpu / --mirror reach the command line only when given;
- *   - --bare leaves the adapter exactly as init left it.
+ *   - --bare leaves the adapter exactly as init left it;
+ *   - the hemisphere modes: --hemi-mode parsing, the unnamed defaults resolving to the
+ *     mode the historical command lines always ran, and a named mode overriding the
+ *     twin switch with the disagreement recorded and described, never silent.
  * Co-implementation: JD and Master Chief. MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #define _POSIX_C_SOURCE 200809L
 #define _DEFAULT_SOURCE
 #include "pchie_c/pet_engine_setup.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int g_fail = 0;
@@ -127,6 +131,63 @@ int main(void) {
         bool same = n == nb;
         for (int i = 0; same && i < n; ++i) same = !strcmp(argv_[i], copy[i]);
         check(same && !L.resident && L.kv[0] == '\0' && R.twin == NULL, "--bare: the adapter is exactly as init left it");
+    }
+
+    /* ---- the hemisphere modes (Gizmo's naming, Dec 9, 2026) ---- */
+    {
+        char *av[] = {"x", "--hemi-mode", "independent", "--hemi-mode", "bogus", "--hemi-mode"};
+        pchie_pet_engine_opts o;
+        pchie_pet_engine_opts_init(&o);
+        int i = 1;
+        check(pchie_pet_engine_opts_parse(&o, 6, av, &i) && i == 2 && o.mode == PCHIE_PET_HEMI_MODE_INDEPENDENT,
+              "--hemi-mode NAME takes its value");
+        i = 3;
+        check(!pchie_pet_engine_opts_parse(&o, 6, av, &i) && i == 3 && o.mode == PCHIE_PET_HEMI_MODE_INDEPENDENT,
+              "--hemi-mode with an unknown name is not consumed and changes nothing");
+        i = 5;
+        check(!pchie_pet_engine_opts_parse(&o, 6, av, &i) && i == 5, "--hemi-mode with no value is not consumed");
+    }
+    {
+        pchie_pet_engine_opts o;
+        pchie_pet_engine_opts_init(&o);
+        pchie_pet_engine_opts_resolve(&o, "e/nq2_glimmer_live.exe");
+        check(o.mode == PCHIE_PET_HEMI_MODE_TWIN && o.twin == 1 && !o.mode_conflict,
+              "unnamed, the historical defaults resolve to twin");
+    }
+    {
+        pchie_pet_engine_opts o;
+        pchie_pet_engine_opts_init(&o);
+        o.twin = 0; /* --right-own-read */
+        pchie_pet_engine_opts_resolve(&o, "e/nq2_glimmer_live.exe");
+        check(o.mode == PCHIE_PET_HEMI_MODE_INDEPENDENT && o.twin == 0, "unnamed, --right-own-read resolves to independent");
+    }
+    {
+        pchie_pet_engine_opts o;
+        pchie_pet_engine_opts_init(&o);
+        o.mode = PCHIE_PET_HEMI_MODE_TWIN;
+        o.twin = 0; /* --right-own-read, contradicting the named mode */
+        pchie_pet_engine_opts_resolve(&o, "e/nq2_glimmer_live.exe");
+        check(o.mode == PCHIE_PET_HEMI_MODE_TWIN && o.twin == 1 && o.mode_conflict == 1,
+              "a named twin overrides --right-own-read, and the disagreement is recorded");
+        char *txt = NULL;
+        size_t cap = 0;
+        FILE *ms = open_memstream(&txt, &cap);
+        pchie_pet_engine_describe(&o, ms);
+        fclose(ms);
+        check(txt && strstr(txt, "hemisphere mode twin") && strstr(txt, "overrode the twin switch"),
+              "describe names the mode and prints the override note");
+        free(txt);
+    }
+    {
+        pchie_pet_engine_opts o;
+        pchie_pet_engine_opts_init(&o);
+        o.mode = PCHIE_PET_HEMI_MODE_RECOMBINANT;
+        pchie_pet_engine_opts_resolve(&o, "e/nq2_glimmer_live.exe");
+        check(o.twin == 0, "recombinant settles the twin switch off: each hemisphere reads for itself");
+        pchie_pet_hemi_mode m;
+        check(pchie_pet_hemi_mode_from_name("recombinant", &m) && m == PCHIE_PET_HEMI_MODE_RECOMBINANT &&
+                  !pchie_pet_hemi_mode_from_name("unspecified", &m) && !pchie_pet_hemi_mode_from_name("twins", &m),
+              "mode names round-trip; unspecified is not a selectable name");
     }
 
     printf("[ENGINE-SETUP] %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);

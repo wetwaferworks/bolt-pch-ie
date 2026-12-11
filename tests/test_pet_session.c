@@ -2,7 +2,7 @@
  * engine, no real pack, no model. Tiny synthetic U8 and U4 .nq2 packs (the same writer as
  * test_u8_seat_guard) exercise the real seating path. Checked:
  *   - the U8 rule holds at the session (a U4 pack is refused, nothing seated);
- *   - a turn is remember(user) -> sample_pillar -> remember(pet) -> state reads, all inside
+ *   - a turn is remember(user) -> sample_pillar -> remember(being) -> state reads, all inside
  *     the journal, and the captured records recompute to the live head;
  *   - a refused line (too long, line breaks, empty) touches nothing;
  *   - a hemisphere refusal keeps the user's line and invents no pet line;
@@ -11,7 +11,12 @@
  *   - a restart is a new sitting whose 0x74 records carry the previous sitting's final
  *     head; a tampered previous journal or sitting file refuses the link; a missing
  *     previous journal links but says it is unchecked, and seals a LINK_UNVERIFIED record
- *     saying so before the linked loads.
+ *     saying so before the linked loads;
+ *   - generation checkpoints (Dec 9, 2026): a torn generation (journal and pillars ahead
+ *     of the commit) recovers the committed generation whole; a second live writer is
+ *     refused; a torn journal append is trimmed while a tampered record is not rescued;
+ *     an unreadable sitting file fails closed; a pre-checkpoint self loads as it used to,
+ *     including its own torn-journal crash window.
  * Goldens are SHA-256 over the journal head and the canonical state text; they change
  * only when the record format or the turn sequence changes. (Dec 7, 2026: updated once
  * because the directed switch now verifies its pack and seals its outcome, code review C1.)
@@ -24,6 +29,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 static int g_fail = 0;
 static void check(bool ok, const char *what) {
@@ -198,17 +204,24 @@ static const pchie_metacognate_ops meta_ops = {meta_compose, meta_name, NULL};
 /* ---- helpers ---- */
 static const char *PACK8 = "pet-session-u8.nq2", *PACK4 = "pet-session-u4.nq2", *SELF = "pet-session-self";
 
-static void clean_self(void) {
+static void clean_dir(const char *dir) {
     static const char *const files[] = {"personality.pchie", "preferences.pchie", "memory.pchie", "mood.pchie",
-                                        "emotion.pchie", "sitting.pchie", "journal-sitting-0001.jsonl",
-                                        "journal-sitting-0002.jsonl", "journal-sitting-0003.jsonl",
-                                        "journal-sitting-0004.jsonl"};
+                                        "emotion.pchie", "sitting.pchie", "checkpoint.pchie", "writer.lock",
+                                        "journal-sitting-0001.jsonl", "journal-sitting-0002.jsonl",
+                                        "journal-sitting-0003.jsonl", "journal-sitting-0004.jsonl",
+                                        "journal-sitting-0005.jsonl", "journal-sitting-0006.jsonl",
+                                        "prev-gen/personality.pchie", "prev-gen/preferences.pchie",
+                                        "prev-gen/memory.pchie", "prev-gen/mood.pchie", "prev-gen/emotion.pchie"};
     char p[256];
     for (size_t i = 0; i < sizeof files / sizeof files[0]; ++i) {
-        snprintf(p, sizeof p, "%s/%s", SELF, files[i]);
+        snprintf(p, sizeof p, "%s/%s", dir, files[i]);
         remove(p);
     }
+    snprintf(p, sizeof p, "%s/prev-gen", dir);
+    remove(p);
 }
+
+static void clean_self(void) { clean_dir(SELF); }
 
 static bool open_seated(pchie_pet_session *ps, stub_t **left, pchie_err *err) {
     pchie_metacognate meta = {&meta_ops, NULL};
@@ -294,12 +307,37 @@ static bool tamper_journal(const char *path) {
     return fclose(f) == 0 && ok;
 }
 
-/* Goldens, harvested from the first run of this sequence (Dec 6, 2026). */
-#define G_TURN1_HEAD "c90c0f6a7ad87e43361027811a506340952ab254b881ac9339343c7c03b17a0d"
-#define G_TURN1_STATE "a259d8f86b6730d91ff4da177b64f12bb2929e79c4e3d818aec3e077ef4c24cd"
-#define G_MEM_END_HEAD "ed49512963969b5d2ed6092b75b5113d8c37b811d43a6847f8422d51389bc12d"
-#define G_SIT1_HEAD "665521e4205e481b6aba8dc307e3bc3d02d09e0172d8cd9c9817cf022f49704a"
-#define G_SIT2_STATE "87a2a92ef06c5a0d044c5d1ebcf00bd0e3550aaf45f35e527062c5274428c870"
+static void dir_path(char *out, size_t cap, const char *dir, const char *name) { snprintf(out, cap, "%s/%s", dir, name); }
+
+static bool file_ends_with_newline(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    bool ok = fseek(f, 0, SEEK_END) == 0;
+    const long size = ok ? ftell(f) : 0;
+    ok = ok && size > 0 && fseek(f, size - 1, SEEK_SET) == 0 && fgetc(f) == '\n';
+    fclose(f);
+    return ok;
+}
+
+/* Append bytes with no trailing newline: the shape of a torn journal append. */
+static bool append_fragment(const char *path, const char *text) {
+    FILE *f = fopen(path, "ab");
+    if (!f) return false;
+    const bool ok = fputs(text, f) >= 0;
+    return fclose(f) == 0 && ok;
+}
+
+/* Goldens, harvested from the first run of this sequence (Dec 6, 2026).
+ * Updated once, Dec 11, 2026: the own-turn speaker tag was ratified as "being: "
+ * (disposition B10), so every MEMORY payload carrying a reply changed bytes, and
+ * every head and state digest over them moved. The pre-ratification values are
+ * preserved in tests/test_speaker_tag.c, whose historical fixture journal replays
+ * to the old G_MEM_END_HEAD (ed4951...) exactly. */
+#define G_TURN1_HEAD "7fcf3a42c331e0b62afbad4134a86479efe8ebd937e6553fa983e45f2e8166fa"
+#define G_TURN1_STATE "57bdefd6e08b24fdf99ae751555a409e7c7861fe5d6ff5dc65cb030bcd3428ab"
+#define G_MEM_END_HEAD "a41d15159dd486a7058fe0bba513aa9349c9f85fae6eb1b6effa046bcfbc0926"
+#define G_SIT1_HEAD "c612eb727060858dde8bdf8c3b4d51b8da81f27652fca31cafd8ed7051b9a27a"
+#define G_SIT2_STATE "e336fe85c485029fe0f9e7ea841b82f36ad67a576d65a4fe876849a4dbf08da7"
 
 int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "--write-pack") == 0) return write_pack(argv[2], 8) ? 0 : 1;
@@ -452,6 +490,193 @@ int main(int argc, char **argv) {
     }
     check(st->memory_entries == 4, "all four memories came home");
     pchie_pet_session_close(&e);
+
+    /* ---- generation checkpoints (code review H1, H2, M1; roadmap section 6, Dec 9, 2026):
+     * a torn generation recovers whole instead of bricking the load, one live writer owns a
+     * self, a torn journal append is trimmed but a tampered record is not rescued, an
+     * unreadable file fails closed, and a pre-checkpoint (legacy) self still loads, torn
+     * journal and all. ---- */
+    {
+        const char *SELF2 = "pet-session-self2";
+        char p1[256], p2[256], p3[256], p4[256];
+        clean_dir(SELF2);
+        static pchie_pet_session t1;
+        pchie_err_clear(&err);
+        check(open_seated(&t1, NULL, &err) && pchie_pet_session_load_self(&t1, SELF2, "a test persona", &err),
+              "checkpoint: sitting 1 opens in a second folder");
+        check(pchie_pet_session_turn(&t1, PCHIE_IV_LEFT, "alpha memory", NULL, &err), "checkpoint: sitting 1 turn");
+        uint8_t head1[32];
+        memcpy(head1, pchie_pet_session_shown(&t1)->head, 32);
+        pchie_pet_session_close(&t1);
+        dir_path(p1, sizeof p1, SELF2, "checkpoint.pchie");
+        FILE *cf = fopen(p1, "rb");
+        check(cf != NULL, "checkpoint: a commit manifest exists after sitting 1");
+        if (cf) fclose(cf);
+
+        static pchie_pet_session t2;
+        pchie_err_clear(&err);
+        check(open_seated(&t2, NULL, &err) && pchie_pet_session_load_self(&t2, SELF2, NULL, &err), "checkpoint: sitting 2 opens");
+        st = pchie_pet_session_shown(&t2);
+        check(st->sitting == 2 && st->linked && st->prev_verified && memcmp(st->prev_head, head1, 32) == 0,
+              "checkpoint: sitting 2 links to sitting 1 through the checkpoint");
+        uint8_t head0[32];
+        memcpy(head0, st->head, 32);
+        /* Keep this moment's committed files; after the turn, putting them back stages the
+         * torn state: journal and pillars ahead of the commit, exactly a crash mid-refresh. */
+        dir_path(p1, sizeof p1, SELF2, "checkpoint.pchie");
+        dir_path(p2, sizeof p2, SELF2, "checkpoint.keep");
+        dir_path(p3, sizeof p3, SELF2, "sitting.pchie");
+        dir_path(p4, sizeof p4, SELF2, "sitting.keep");
+        check(copy_file(p1, p2) && copy_file(p3, p4), "checkpoint: the committed files are set aside");
+        check(pchie_pet_session_turn(&t2, PCHIE_IV_LEFT, "beta memory", NULL, &err), "checkpoint: sitting 2 turn");
+        uint8_t head2[32];
+        memcpy(head2, pchie_pet_session_shown(&t2)->head, 32);
+        const size_t recs2 = pchie_pet_session_shown(&t2)->records;
+        pchie_pet_session_close(&t2);
+        dir_path(p1, sizeof p1, SELF2, "journal-sitting-0002.jsonl");
+        check(pchie_pet_journal_verify_file(p1, rh, &rn, &err) && rn == recs2 && memcmp(rh, head2, 32) == 0,
+              "checkpoint: the incrementally appended journal replays whole to sitting 2's head");
+        dir_path(p1, sizeof p1, SELF2, "checkpoint.pchie");
+        dir_path(p3, sizeof p3, SELF2, "sitting.pchie");
+        check(copy_file(p2, p1) && copy_file(p4, p3), "checkpoint: the commit is rolled back behind the journal and pillars");
+        remove(p2);
+        remove(p4);
+
+        static pchie_pet_session t3;
+        pchie_err_clear(&err);
+        check(open_seated(&t3, NULL, &err) && pchie_pet_session_load_self(&t3, SELF2, NULL, &err),
+              "torn generation: the next sitting opens instead of refusing a complete journal");
+        st = pchie_pet_session_shown(&t3);
+        check(st->sitting == 3 && st->linked && st->prev_verified && memcmp(st->prev_head, head0, 32) == 0,
+              "torn generation: the link adopts the committed prefix of the journal");
+        check(st->memory_entries == 2, "torn generation: the pillars rolled back with the commit (the torn turn is gone)");
+        check(pchie_pet_session_turn(&t3, PCHIE_IV_LEFT, "gamma memory", NULL, &err), "torn generation: the recovered self can talk");
+        pchie_pet_session_close(&t3);
+        static pchie_pet_session t4;
+        pchie_err_clear(&err);
+        check(open_seated(&t4, NULL, &err) && pchie_pet_session_load_self(&t4, SELF2, NULL, &err) &&
+                  pchie_pet_session_shown(&t4)->memory_entries == 4,
+              "torn generation: the sitting after recovery holds the kept memories");
+        pchie_pet_session_close(&t4);
+
+        /* One live writer per self (H2). */
+        static pchie_pet_session w1, w2, w3;
+        pchie_err_clear(&err);
+        check(open_seated(&w1, NULL, &err) && pchie_pet_session_load_self(&w1, SELF2, NULL, &err),
+              "writer lock: the first writer comes home");
+        check(open_seated(&w2, NULL, &err), "writer lock: a second session opens and seats");
+        pchie_err_clear(&err);
+        check(!pchie_pet_session_load_self(&w2, SELF2, NULL, &err) && strstr(err.msg, "owns"),
+              "writer lock: a second live writer is refused, by name");
+        pchie_pet_session_close(&w2);
+        check(pchie_pet_session_turn(&w1, PCHIE_IV_LEFT, "still mine", NULL, &err), "writer lock: the owner keeps talking");
+        pchie_pet_session_close(&w1);
+        pchie_err_clear(&err);
+        check(open_seated(&w3, NULL, &err) && pchie_pet_session_load_self(&w3, SELF2, NULL, &err),
+              "writer lock: once the owner closes, the self can come home again");
+        pchie_pet_session_close(&w3);
+    }
+    {
+        const char *SELF3 = "pet-session-self3";
+        char p1[256];
+        clean_dir(SELF3);
+        static pchie_pet_session u1;
+        pchie_err_clear(&err);
+        check(open_seated(&u1, NULL, &err) && pchie_pet_session_load_self(&u1, SELF3, "a test persona", &err) &&
+                  pchie_pet_session_turn(&u1, PCHIE_IV_LEFT, "delta memory", NULL, &err),
+              "torn append: sitting 1 opens, talks, closes");
+        pchie_pet_session_close(&u1);
+        dir_path(p1, sizeof p1, SELF3, "journal-sitting-0001.jsonl");
+        check(append_fragment(p1, "{\"seq\":999,\"kind\":1,\"head\":\"abc"), "torn append: a fragment is staged at the journal's tail");
+        static pchie_pet_session u2;
+        pchie_err_clear(&err);
+        check(open_seated(&u2, NULL, &err) && pchie_pet_session_load_self(&u2, SELF3, NULL, &err),
+              "torn append: the next sitting opens past the fragment");
+        st = pchie_pet_session_shown(&u2);
+        check(st->sitting == 2 && st->prev_verified, "torn append: the committed records still verify as the link");
+        check(file_ends_with_newline(p1), "torn append: the fragment was trimmed, the journal ends at a record");
+        pchie_pet_session_close(&u2);
+        dir_path(p1, sizeof p1, SELF3, "journal-sitting-0002.jsonl");
+        check(tamper_journal(p1), "torn append: a complete record of sitting 2 is tampered with instead");
+        static pchie_pet_session u3;
+        pchie_err_clear(&err);
+        check(open_seated(&u3, NULL, &err) && !pchie_pet_session_load_self(&u3, SELF3, NULL, &err),
+              "torn append: a tampered complete record still refuses the link (no rescue)");
+        pchie_pet_session_close(&u3);
+    }
+    {
+        const char *SELF4 = "pet-session-self4";
+        char p1[256], p2[256];
+        clean_dir(SELF4);
+        static pchie_pet_session v1;
+        pchie_err_clear(&err);
+        check(open_seated(&v1, NULL, &err) && pchie_pet_session_load_self(&v1, SELF4, "a test persona", &err) &&
+                  pchie_pet_session_turn(&v1, PCHIE_IV_LEFT, "epsilon memory", NULL, &err),
+              "fail closed: sitting 1 opens, talks, closes");
+        pchie_pet_session_close(&v1);
+        dir_path(p1, sizeof p1, SELF4, "sitting.pchie");
+        chmod(p1, 0);
+        FILE *probe = fopen(p1, "rb");
+        if (probe) {
+            fclose(probe);
+            chmod(p1, 0600);
+            printf("[PET-SESSION] %-74s SKIP (this user reads through mode 0)\n",
+                   "fail closed: an unreadable sitting file is not 'missing'");
+        } else {
+            static pchie_pet_session v2;
+            pchie_err_clear(&err);
+            check(open_seated(&v2, NULL, &err) && !pchie_pet_session_load_self(&v2, SELF4, NULL, &err),
+                  "fail closed: an unreadable sitting file is not 'missing' (no fresh start over a live self)");
+            pchie_pet_session_close(&v2);
+            chmod(p1, 0600);
+        }
+        static pchie_pet_session v3;
+        pchie_err_clear(&err);
+        check(open_seated(&v3, NULL, &err) && pchie_pet_session_load_self(&v3, SELF4, NULL, &err) &&
+                  pchie_pet_session_shown(&v3)->sitting == 2 && pchie_pet_session_shown(&v3)->linked,
+              "fail closed: with the file readable again the self links as sitting 2, untouched");
+        pchie_pet_session_close(&v3);
+
+        /* A self saved before checkpoints existed: no manifest, the sitting record alone. */
+        dir_path(p1, sizeof p1, SELF4, "checkpoint.pchie");
+        remove(p1);
+        static pchie_pet_session v4;
+        pchie_err_clear(&err);
+        check(open_seated(&v4, NULL, &err) && pchie_pet_session_load_self(&v4, SELF4, NULL, &err),
+              "legacy: a self with no checkpoint loads by its sitting record");
+        st = pchie_pet_session_shown(&v4);
+        check(st->sitting == 3 && st->linked && st->prev_verified, "legacy: sitting 3 links and verifies the old way");
+        pchie_pet_session_close(&v4);
+
+        /* The old code's own crash window, staged on a legacy self: the journal ahead of
+         * its sitting record, the state that used to brick the load. */
+        dir_path(p1, sizeof p1, SELF4, "checkpoint.pchie");
+        remove(p1); /* sitting 3's refresh wrote one; a legacy self has none */
+        static pchie_pet_session v5;
+        pchie_err_clear(&err);
+        check(open_seated(&v5, NULL, &err) && pchie_pet_session_load_self(&v5, SELF4, NULL, &err),
+              "legacy torn: sitting 4 opens without a checkpoint");
+        uint8_t head4[32];
+        memcpy(head4, pchie_pet_session_shown(&v5)->head, 32);
+        dir_path(p1, sizeof p1, SELF4, "sitting.pchie");
+        dir_path(p2, sizeof p2, SELF4, "sitting.keep");
+        check(copy_file(p1, p2), "legacy torn: sitting 4's committed record is set aside");
+        check(pchie_pet_session_turn(&v5, PCHIE_IV_LEFT, "zeta memory", NULL, &err), "legacy torn: sitting 4 turn");
+        pchie_pet_session_close(&v5);
+        dir_path(p1, sizeof p1, SELF4, "checkpoint.pchie");
+        remove(p1);
+        dir_path(p1, sizeof p1, SELF4, "sitting.pchie");
+        check(copy_file(p2, p1), "legacy torn: the sitting record is rolled back behind the journal");
+        remove(p2);
+        static pchie_pet_session v6;
+        pchie_err_clear(&err);
+        check(open_seated(&v6, NULL, &err) && pchie_pet_session_load_self(&v6, SELF4, NULL, &err),
+              "legacy torn: sitting 5 opens instead of refusing a complete journal");
+        st = pchie_pet_session_shown(&v6);
+        check(st->sitting == 5 && st->linked && st->prev_verified && memcmp(st->prev_head, head4, 32) == 0,
+              "legacy torn: the link adopts the sitting record's head from the journal's prefix");
+        pchie_pet_session_close(&v6);
+    }
 
     /* ---- a trusted verify cache: the seats reuse the verification and the file is not hashed again ---- */
     {

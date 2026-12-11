@@ -293,13 +293,8 @@ static bool step_failed(pchie_err *err, const char *step, const pchie_err *inner
     return false;
 }
 
-bool pchie_pet_seat_all(pchie_metacognate_system *sys, const char *pack, FILE *progress, pchie_pet_seating *out,
-                        pchie_err *err) {
-    return pchie_pet_seat_all_ex(sys, pack, progress, NULL, out, err);
-}
-
-bool pchie_pet_seat_all_ex(pchie_metacognate_system *sys, const char *pack, FILE *progress,
-                           const pchie_pet_seat_opts *opts, pchie_pet_seating *out, pchie_err *err) {
+static bool seat_one_pack(pchie_metacognate_system *sys, const char *pack, FILE *progress,
+                          const pchie_pet_seat_opts *opts, pchie_pet_seating *out, pchie_err *err) {
     if (!sys || !pack || !out) {
         if (err) pchie_err_set(err, "pet seat: a system, a pack and an output are required");
         return false;
@@ -357,6 +352,12 @@ bool pchie_pet_seat_all_ex(pchie_metacognate_system *sys, const char *pack, FILE
         return false;
     }
     pchie_pet_hex(out->file_sha256, 32, out->file_hex);
+    /* One pack in all three seats: each seat's own file is this file. */
+    memcpy(out->right_file_sha256, out->file_sha256, 32);
+    out->right_file_bytes = out->file_bytes;
+    memcpy(out->meta_file_sha256, out->file_sha256, 32);
+    out->meta_file_bytes = out->file_bytes;
+    out->mode = PCHIE_PET_HEMI_MODE_UNSPEC;
     char source[1400];
     if (out->sha_from_cache)
         snprintf(source, sizeof source,
@@ -372,5 +373,166 @@ bool pchie_pet_seat_all_ex(pchie_metacognate_system *sys, const char *pack, FILE
     for (int k = 0; k < 2; ++k)
         if (!pchie_metacognate_system_switch_hemisphere_pack(sys, sides[k], pack, &e))
             return step_failed(err, "switch_hemisphere_pack", &e);
+    return true;
+}
+
+bool pchie_pet_seat_all(pchie_metacognate_system *sys, const char *pack, FILE *progress, pchie_pet_seating *out,
+                        pchie_err *err) {
+    return seat_one_pack(sys, pack, progress, NULL, out, err);
+}
+
+bool pchie_pet_seat_all_ex(pchie_metacognate_system *sys, const char *pack, FILE *progress,
+                           const pchie_pet_seat_opts *opts, pchie_pet_seating *out, pchie_err *err) {
+    return seat_one_pack(sys, pack, progress, opts, out, err);
+}
+
+/* The mode record rides the tensor-feed seam, the one generic seal the harness offers
+ * this layer: the source is the mode line itself and the sealed data is that same line,
+ * so the record's digest is the line's SHA-256 and anyone holding the journal can
+ * recompute it. (A dedicated mode event, in the pattern of note_shared_reading, belongs
+ * to the harness proper and is reported as the seam's limit, not worked around here.) */
+static bool seal_mode_record(pchie_metacognate_system *sys, const char *line, pchie_err *err) {
+    pchie_err e;
+    pchie_err_clear(&e);
+    if (!pchie_metacognate_system_feed_tensor(sys, line, line, strlen(line), &e))
+        return step_failed(err, "seal the hemisphere mode record", &e);
+    return true;
+}
+
+bool pchie_pet_seat_all_mode(pchie_metacognate_system *sys, const char *pack, pchie_pet_hemi_mode mode,
+                             const pchie_pet_seat_opts *opts, FILE *progress, pchie_pet_seating *out, pchie_err *err) {
+    if (mode == PCHIE_PET_HEMI_MODE_RECOMBINANT) {
+        if (err)
+            pchie_err_set(err, "recombinant seating needs distinct parent packs; call pchie_pet_seat_recombinant");
+        return false;
+    }
+    if (!seat_one_pack(sys, pack, progress, opts, out, err)) return false;
+    if (mode == PCHIE_PET_HEMI_MODE_UNSPEC) return true;
+    const char *coupling = mode == PCHIE_PET_HEMI_MODE_TWIN
+                               ? "the right hemisphere takes the left's reading"
+                               : mode == PCHIE_PET_HEMI_MODE_STUB
+                                     ? "scripted placeholder interpreters; the pack is verified and bound, and no model reads it"
+                                     : "each hemisphere reads for itself";
+    char line[4096];
+    const int w = snprintf(line, sizeof line, "hemisphere mode %s: one pack in all three seats, %s; pack %s",
+                           pchie_pet_hemi_mode_name(mode), coupling, pack);
+    if (w < 0 || (size_t)w >= sizeof line) {
+        if (err)
+            pchie_err_set(err, "the hemisphere mode record for %s does not fit one line; the seating stands, the record does not",
+                          pack);
+        return false;
+    }
+    if (!seal_mode_record(sys, line, err)) return false;
+    out->mode = (int)mode;
+    return true;
+}
+
+bool pchie_pet_seat_recombinant(pchie_metacognate_system *sys, const char *left_pack, const char *right_pack,
+                                const char *meta_pack, const pchie_pet_seat_opts *opts, FILE *progress,
+                                pchie_pet_seating *out, pchie_err *err) {
+    if (!sys || !left_pack || !right_pack || !meta_pack || !out) {
+        if (err) pchie_err_set(err, "pet seat recombinant: a system, three packs and an output are required");
+        return false;
+    }
+    if (opts && opts->cached_sha) {
+        if (err)
+            pchie_err_set(err, "the verify-cache shortcut trusts one pack; recombinant seating verifies each parent itself");
+        return false;
+    }
+    memset(out, 0, sizeof *out);
+    pchie_err e;
+    pchie_err_clear(&e);
+
+    /* Before anything is sealed: the two parents must be different models. */
+    uint8_t fsha[3][32];
+    unsigned long long fbytes[3] = {0, 0, 0};
+    const char *const fpath[3] = {left_pack, right_pack, meta_pack};
+    static const char *const seat_names[3] = {"left hemisphere", "right hemisphere", "metacognate seat"};
+    const double t_hash = pet_now_s();
+    for (int k = 0; k < 3; ++k)
+        if (!pchie_pet_file_sha256(fpath[k], fsha[k], &fbytes[k])) {
+            if (err) pchie_err_set(err, "could not hash %s", fpath[k]);
+            return false;
+        }
+    out->seconds_sha = pet_now_s() - t_hash;
+    if (!memcmp(fsha[0], fsha[1], 32)) {
+        char hex[65];
+        pchie_pet_hex(fsha[0], 32, hex);
+        if (err)
+            pchie_err_set(err, "recombinant seating needs distinct parent packs, but %s and %s are the same bytes (sha256 %s)",
+                          left_pack, right_pack, hex);
+        return false;
+    }
+
+    /* 1. each pack in its own seat (the caller's width rule applies, as for one pack) */
+    static const int sides[2] = {PCHIE_IV_LEFT, PCHIE_IV_RIGHT};
+    const pchie_metacognate_pack_identity *seat_id[2] = {NULL, NULL};
+    for (int k = 0; k < 2; ++k) {
+        if (progress) {
+            fprintf(progress, "seating %s in the %s (harness stream + verify)...\n", fpath[k], seat_names[k]);
+            fflush(progress);
+        }
+        const double t = pet_now_s();
+        if (!pchie_metacognate_system_load_hemisphere_pack(sys, sides[k], fpath[k], &e))
+            return step_failed(err, "load_hemisphere_pack", &e);
+        out->seconds_seat[k] = pet_now_s() - t;
+        seat_id[k] = pchie_metacognate_system_hemisphere_pack(sys, sides[k]);
+        print_seat(progress, seat_id[k], out->seconds_seat[k]);
+    }
+    if (progress) {
+        fprintf(progress, "seating %s in the %s (harness stream + verify)...\n", meta_pack, seat_names[2]);
+        fflush(progress);
+    }
+    double t = pet_now_s();
+    if (!pchie_metacognate_system_load_metacognate_pack(sys, meta_pack, &e)) return step_failed(err, "load_metacognate_pack", &e);
+    out->seconds_seat[2] = pet_now_s() - t;
+    const pchie_metacognate_pack_identity *meta_id = pchie_metacognate_system_metacognate_pack(sys);
+    print_seat(progress, meta_id, out->seconds_seat[2]);
+    out->left = seat_id[0];
+    out->right = seat_id[1];
+    out->meta = meta_id;
+
+    /* 2. each file read here must be the file its seat recorded */
+    if (fbytes[0] != seat_id[0]->file_bytes || fbytes[1] != seat_id[1]->file_bytes || fbytes[2] != meta_id->file_bytes) {
+        if (err)
+            pchie_err_set(err, "the files read here are %llu, %llu and %llu bytes but the seats recorded %llu, %llu and %llu; refusing to go on",
+                          fbytes[0], fbytes[1], fbytes[2], (unsigned long long)seat_id[0]->file_bytes,
+                          (unsigned long long)seat_id[1]->file_bytes, (unsigned long long)meta_id->file_bytes);
+        return false;
+    }
+    memcpy(out->file_sha256, fsha[0], 32);
+    out->file_bytes = fbytes[0];
+    pchie_pet_hex(out->file_sha256, 32, out->file_hex);
+    memcpy(out->right_file_sha256, fsha[1], 32);
+    out->right_file_bytes = fbytes[1];
+    memcpy(out->meta_file_sha256, fsha[2], 32);
+    out->meta_file_bytes = fbytes[2];
+
+    /* 3. seal each file's hash for its own seat, in seat order */
+    for (int k = 0; k < 3; ++k) {
+        char hex[65], source[1400];
+        pchie_pet_hex(fsha[k], 32, hex);
+        snprintf(source, sizeof source, "pack file sha256 %s (%llu bytes) %s (%s)", hex, fbytes[k], fpath[k], seat_names[k]);
+        if (!pchie_metacognate_system_feed_tensor(sys, source, fsha[k], 32, &e)) return step_failed(err, "feed_tensor", &e);
+        if (progress) fprintf(progress, "  file sha256 %s (%s)\n", hex, seat_names[k]);
+    }
+
+    /* 4. direct each live interpreter to bind its own parent pack */
+    for (int k = 0; k < 2; ++k)
+        if (!pchie_metacognate_system_switch_hemisphere_pack(sys, sides[k], fpath[k], &e))
+            return step_failed(err, "switch_hemisphere_pack", &e);
+
+    /* 5. the mode record, last */
+    char line[4096];
+    const int w = snprintf(line, sizeof line,
+                           "hemisphere mode recombinant: distinct parent packs under metacognate integration, each hemisphere reads for itself; left pack %s; right pack %s; metacognate pack %s",
+                           left_pack, right_pack, meta_pack);
+    if (w < 0 || (size_t)w >= sizeof line) {
+        if (err)
+            pchie_err_set(err, "the hemisphere mode record does not fit one line; the seating stands, the record does not");
+        return false;
+    }
+    if (!seal_mode_record(sys, line, err)) return false;
+    out->mode = PCHIE_PET_HEMI_MODE_RECOMBINANT;
     return true;
 }
