@@ -356,6 +356,17 @@ bool pchie_dreamer_dream(pchie_dreamer *d, const pchie_episodic_snapshot *histor
     pchie_bytes_put_u64be(&b, 0); /* duration ms: no clock at this layer */
     const int termination = n_sel < wanted_eff ? PCHIE_DREAM_TERM_BUDGET : PCHIE_DREAM_TERM_COMPLETED;
     pchie_bytes_put_u8(&b, (uint8_t)termination);
+    /* The layout-2 derivation extension (PCHIE_DREAM_EXT_BYTES): the
+     * derivation inputs layout 1 never recorded, so a verifier can replay
+     * this dream's derivation from the journal alone (finding F-1, GZ-08).
+     * The wanted count is the one applied above... after the 0-default
+     * and the MAX_FRAGMENTS clamp, before any mode-3 alpha jitter... and
+     * the window floor is the absolute journal index eligibility used. */
+    pchie_bytes_put_u8(&b, PCHIE_DREAM_LAYOUT_VERSION);
+    pchie_bytes_put_u8(&b, PCHIE_DREAM_DERIVATION_VERSION);
+    pchie_bytes_put_u64be(&b, (uint64_t)cfg->max_fragment_len);
+    pchie_bytes_put_u64be(&b, (uint64_t)wanted);
+    pchie_bytes_put_u64be(&b, window_floor);
     d->state = PCHIE_DREAM_STATE_DREAMING; /* the pass through dreaming, inside this call */
     const bool ok = seal_record(d, &b, err, "dream");
     pchie_bytes_free(&b);

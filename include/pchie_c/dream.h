@@ -133,6 +133,43 @@ enum {
 /* The RNG algorithm recorded in every dream record, by name. */
 #define PCHIE_DREAM_RNG_NAME "mulberry32"
 
+/* The DREAM seal's layout versions. Layout 1 is the original layout
+ * documented at pchie_dreamer_dream below: it carries no layout byte, and
+ * a parser identifies it exactly... walking the layout-1 body lands on
+ * the payload's end. It is the layout of every DREAM record sealed before
+ * the layout-2 step, and those records are never rewritten. Layout 1 does
+ * not record the fragment-length ceiling (Crew B2's finding F-1), so a
+ * ceiling-filtered layout-1 dream's derivation cannot be re-verified from
+ * the journal alone; a verifier reports that as PARTIAL derivation
+ * coverage, naming the unrecorded ceiling, never as full coverage and
+ * never as a forgery. Layout 2 is layout 1's byte sequence followed by
+ * the derivation extension block below; new dreams are sealed in layout
+ * 2, and a parser accepts both. Any other remainder after the layout-1
+ * body is not a well-formed DREAM record. (The layout-2 step: Crew BL,
+ * Dec 11, 2026, on Gizmo's GZ-08; the constants are allocated here in
+ * bolt first, and the ports take them from bolt.) */
+#define PCHIE_DREAM_LAYOUT_ORIGINAL 1
+#define PCHIE_DREAM_LAYOUT_VERSION 2
+/* The derivation algorithm version the extension block records: the
+ * selection method a verifier replays (the mulberry32 stream and its
+ * seed fold, the eligibility filter, the three modes' semantics, all as
+ * documented in this header). Version 1 is the method as first sealed. A
+ * record naming any other derivation version is not auditable here: its
+ * method is undefined, and a verifier refuses it rather than guessing. */
+#define PCHIE_DREAM_DERIVATION_VERSION 1
+/* The derivation extension block, appended by layout 2 after the
+ * termination reason: u8 layout version (PCHIE_DREAM_LAYOUT_VERSION) |
+ * u8 derivation version (PCHIE_DREAM_DERIVATION_VERSION) | u64be max
+ * fragment length (the config's ceiling as applied; 0 = no ceiling) |
+ * u64be wanted fragment count (as applied: after the 0-default and the
+ * MAX_FRAGMENTS clamp, before any mode-3 alpha jitter) | u64be window
+ * floor (the window's lower boundary as an absolute journal index; the
+ * upper boundary is the snapshot journal length the body already
+ * carries). These are the derivation inputs layout 1 never recorded;
+ * with them a layout-2 dream's derivation re-verifies from the journal
+ * alone, ceiling-filtered dreams included. */
+enum { PCHIE_DREAM_EXT_BYTES = 26 };
+
 enum {
     PCHIE_DREAM_MAX_FRAGMENTS = 64, /* the most fragments one dream may select */
     PCHIE_DREAM_DEFAULT_FRAGMENTS = 6,
@@ -241,14 +278,21 @@ bool pchie_dreamer_sleep(pchie_dreamer *d, const pchie_sleep_config *cfg, pchie_
 /* dream(): SLEEPING -> DREAMING -> SLEEPING, at most once per sleep. Takes
  * the read-only snapshot, the config and the caller's seed; selects the
  * fragments reproducibly (same snapshot, same config, same seed: the same
- * selection, in the same order) and seals exactly one DREAM record (29):
+ * selection, in the same order) and seals exactly one DREAM record (29)
+ * in layout 2 (PCHIE_DREAM_LAYOUT_VERSION):
  *   code | u64be dream id | u64be sleep id | u8 mode | lp rng name |
  *   u64be seed | u64be window | u64be snapshot journal length |
  *   snapshot head[32] | u32be alpha milli | u8 excitation version |
  *   u8 model count, then per model lp name | digest[32] |
  *   u16be fragment count, then per fragment u64be journal index |
  *   u64be generated tokens (0 at this layer) | u64be duration ms (0: no
- *   clock at this layer) | u8 termination reason.
+ *   clock at this layer) | u8 termination reason |
+ *   the derivation extension block (PCHIE_DREAM_EXT_BYTES): u8 layout
+ *   version | u8 derivation version | u64be max fragment length |
+ *   u64be wanted fragment count | u64be window floor.
+ * Layout 1 (PCHIE_DREAM_LAYOUT_ORIGINAL) is the same record without the
+ * extension block; records sealed in it stand as sealed, and parsers
+ * accept both layouts.
  * Mode DREAM-00 refuses: rest without dream inference makes no dream.
  * Mode 1 takes the most recent eligible fragments chronologically; mode 2
  * draws without replacement from the seeded stream; mode 3 first jitters
