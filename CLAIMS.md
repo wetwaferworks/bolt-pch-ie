@@ -19,4 +19,3 @@ who holds it, since when, and why; remove the line when the work is merged.
 | src/harness/reflect.c (GARMENT_VOCAB table only) | Elfie | 2026-12-08 | extend the starter garment vocabulary with the body brief section 6 wardrobe dimensions (clothing + accessories); same branch/worktree as the body schema claim above. reflect.h untouched |
 | Makefile (CORE_TESTS line only, adding test_body) | Elfie | 2026-12-08 | register the body-schema test in the core suite; same branch/worktree as above |
 | include/pchie_c/event_ledger.h (new), tests/test_event_ledger.c (new) | Elfie (sync crew) | 2026-12-10 | ratify the web tree's journal event allocations (GENERATE 34, ART 48..55) in the canonical ledger, per JD's Dec 10 sync instruction; removed when merged |
-| Makefile (CORE_TESTS line only, adding test_event_ledger) | Elfie (sync crew) | 2026-12-10 | register the event-ledger test in the core suite; same step as above |
