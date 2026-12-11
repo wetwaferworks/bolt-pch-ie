@@ -260,7 +260,12 @@ typedef struct {
 /* A pack verification that later seats may reuse instead of streaming the whole pack
  * again. Valid only while the file keeps the same path, size and modification time (to
  * the nanosecond where the file system keeps it) AND its header still carries the verified
- * identity: generation hash, width, tensor count, tensor bytes, and the identity digest. */
+ * identity: generation hash, width, tensor count, tensor bytes, and the identity digest.
+ * The memo also carries a digest of the streamed tensor BODY. Reuse inside one sitting
+ * checks the header identity; trust handed in from an earlier sitting
+ * (pchie_metacognate_system_trust_verified) re-streams the body and requires that digest
+ * to match, so a body replaced under a preserved header is refused at that boundary
+ * (B13 repair, Dec 11, 2026). */
 typedef struct {
     bool valid;
     int how;                 /* 1 = streamed and verified in this sitting, 2 = taken from a verify cache */
@@ -270,6 +275,7 @@ typedef struct {
     uint32_t tensors;
     int bits;
     uint8_t digest[32];      /* the identity digest the stream produced */
+    uint8_t body_digest[32]; /* SHA-256 over every tensor byte the stream carried, in stream order */
     char where[200];         /* plain words: where and when it was verified */
 } pchie_pack_verify_memo;
 
@@ -377,8 +383,11 @@ bool pchie_metacognate_system_require_pack_bits(pchie_metacognate_system *s, int
  * width, tensor count, tensor bytes, identity digest). The journal says so
  * (PCHIE_META_EV_VERIFY_REUSED, then the seat's usual record); anything else streams and
  * verifies in full. trust_verified hands in a verification from an earlier sitting (a verify
- * cache) and applies the same checks; it is refused otherwise. This is a check of the
- * header's identity, not a full re-hash: --reverify (reuse off) streams every seat. */
+ * cache): it applies the same stamp and header checks and then re-streams the pack body,
+ * requiring the streamed generation, byte counts and body digest to match the memo; it is
+ * refused otherwise. Reuse within one sitting remains a header-identity check; the body
+ * is re-derived at the trust boundary where a verification crosses sittings. --reverify
+ * (reuse off) streams every seat. */
 void pchie_metacognate_system_reuse_verification(pchie_metacognate_system *s, bool on);
 bool pchie_metacognate_system_trust_verified(pchie_metacognate_system *s, const pchie_pack_verify_memo *m, pchie_err *err);
 const pchie_pack_verify_memo *pchie_metacognate_system_verify_memo(const pchie_metacognate_system *s);

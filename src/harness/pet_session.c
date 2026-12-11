@@ -224,6 +224,7 @@ typedef struct persist_slot {
     uint64_t flush_sitting;   /* the sitting the journal watermark belongs to */
     size_t flushed_records;   /* journal records known durable in that sitting's file */
     uint64_t flushed_bytes;   /* that file's size at the watermark */
+    bool pillars_staged;      /* the pillars on disk already hold this session's live pillar state for the next commit */
     struct persist_slot *next;
 } persist_slot;
 static persist_slot *g_slots = NULL;
@@ -535,7 +536,10 @@ static bool write_checkpoint(pchie_pet_session *ps, persist_slot *slot, pchie_er
     char text[512];
     checkpoint_text(text, sizeof text, generation, ps->sitting, ps->shown.head, ps->shown.records, digest);
     if (!write_atomic_text(path, text, err)) return false;
-    if (slot) slot->generation = generation;
+    if (slot) {
+        slot->generation = generation;
+        slot->pillars_staged = false; /* this commit consumed the staging; the next one stages afresh */
+    }
     return true;
 }
 
@@ -720,6 +724,93 @@ static bool repair_tail(const char *path) {
 #endif
 }
 
+static uint64_t get_u64be(const uint8_t *p) {
+    uint64_t v = 0;
+    for (int i = 0; i < 8; ++i) v = v << 8 | p[i];
+    return v;
+}
+
+/* The model a self was built under (B13 repair, Dec 11, 2026): the previous
+ * sitting's journal seals a FEED_HEMI record for every pack seated into a
+ * hemisphere, and that record carries the pack's generation. When this
+ * session has itself seated a pack, loading a self whose committed journal
+ * names a different generation for the same side is refused here, before the
+ * pillars are linked: a self may not silently change the model it belongs to.
+ * Only the committed prefix of the previous journal is consulted (the first
+ * 'records' lines), the last record for a side wins, and a side this session
+ * has not seated, or a previous journal that names no pack, carries no
+ * binding: the legacy surface stays exactly as open as it was. */
+static bool check_previous_pack_identity(pchie_pet_session *ps, const char *jp, size_t records, pchie_err *err) {
+    FILE *f = fopen(jp, "rb");
+    if (!f) {
+        if (err) pchie_err_set(err, "pet session: cannot read %s, so its pack identity cannot be checked; refusing to link", jp);
+        return false;
+    }
+    bool found[2] = {false, false};
+    uint64_t previous[2] = {0, 0};
+    char *line = NULL;
+    size_t cap = 0;
+    bool ok = true;
+    for (size_t at = 0; ok && at < records; ++at) {
+        if (read_line_dyn(f, &line, &cap) < 0) break;
+        const char *ph = strstr(line, "\"payload_hex\":\"");
+        if (!ph) continue;
+        const char *hx = ph + 15;
+        const char *q = strchr(hx, '"');
+        if (!q || ((size_t)(q - hx)) % 2 != 0) continue;
+        const size_t plen = (size_t)(q - hx) / 2;
+        if (plen < 1) continue;
+        uint8_t *payload = malloc(plen);
+        if (!payload) {
+            if (err) pchie_err_set(err, "pet session: out of memory");
+            ok = false;
+            break;
+        }
+        if (!parse_hex(hx, plen, payload)) {
+            free(payload);
+            continue;
+        }
+        if (payload[0] == PCHIE_META_EV_FEED_HEMI) {
+            if (plen < 6) {
+                if (err) pchie_err_set(err, "pet session: %s holds a malformed pack record; refusing to link", jp);
+                ok = false;
+            } else {
+                const int side = payload[1];
+                uint32_t source_len = 0;
+                for (int k = 0; k < 4; ++k) source_len = source_len << 8 | payload[2 + k];
+                const size_t gen_at = 6 + (size_t)source_len + 32;
+                if ((side != PCHIE_IV_LEFT && side != PCHIE_IV_RIGHT) || gen_at + 8 > plen) {
+                    if (err) pchie_err_set(err, "pet session: %s holds a malformed pack record; refusing to link", jp);
+                    ok = false;
+                } else {
+                    found[side] = true;
+                    previous[side] = get_u64be(payload + gen_at);
+                }
+            }
+        }
+        free(payload);
+    }
+    free(line);
+    fclose(f);
+    if (!ok) return false;
+    static const char *const SIDE_NAMES[2] = {"left", "right"};
+    for (int side = 0; side < 2; ++side) {
+        if (!found[side]) continue;
+        const pchie_metacognate_pack_identity *current = pchie_metacognate_system_hemisphere_pack(&ps->sys, side);
+        if (!current || !current->loaded) continue;
+        if (current->generation != previous[side]) {
+            if (err)
+                pchie_err_set(err,
+                              "pet session: the self in %s was built under a different model for the %s hemisphere (generation "
+                              "%016llx) than the pack now seated (generation %016llx); refusing to load it under a changed model",
+                              ps->self_dir, SIDE_NAMES[side], (unsigned long long)previous[side],
+                              (unsigned long long)current->generation);
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool verify_prev_journal(const char *jp, const uint8_t head[32], size_t records, bool repair_ok, pchie_err *err) {
     uint8_t replay[32];
     size_t n = 0;
@@ -758,6 +849,88 @@ static const char *find_last(const char *hay, const char *end, const char *needl
     for (const char *p = hay; p + nl <= end; ++p)
         if (memcmp(p, needle, nl) == 0) last = p;
     return last;
+}
+
+static const char *find_in_line(const char *hay, const char *end, const char *needle) {
+    const size_t nl = strlen(needle);
+    for (const char *p = hay; p + nl <= end; ++p)
+        if (memcmp(p, needle, nl) == 0) return p;
+    return NULL;
+}
+
+/* Compare a JSON string in the line with the plain text it must decode to.
+ * The writer escapes only quote, backslash, LF, CR, TAB and other control
+ * characters (the latter as \u00xx); a \u escape above ASCII is therefore not
+ * a line this writer can have produced. */
+static bool json_string_matches(const char *p, const char *end, const char *expected) {
+    size_t i = 0;
+    while (p < end) {
+        unsigned char c = (unsigned char)*p++;
+        if (c == '"') return expected[i] == '\0';
+        if (c == '\\') {
+            if (p >= end) return false;
+            const char esc = *p++;
+            if (esc == '"' || esc == '\\') c = (unsigned char)esc;
+            else if (esc == 'n') c = '\n';
+            else if (esc == 'r') c = '\r';
+            else if (esc == 't') c = '\t';
+            else if (esc == 'u') {
+                if (p + 4 > end) return false;
+                unsigned int code = 0;
+                for (int k = 0; k < 4; ++k) {
+                    const int v = hexval(p[k]);
+                    if (v < 0) return false;
+                    code = code << 4 | (unsigned int)v;
+                }
+                p += 4;
+                if (code > 0x7f) return false;
+                c = (unsigned char)code;
+            } else return false;
+        } else if (c < 0x20) return false;
+        if (expected[i] == '\0' || (unsigned char)expected[i] != c) return false;
+        ++i;
+    }
+    return false;
+}
+
+/* The display fields of a journal line (seq, event, what) are not covered by
+ * the chain hash, which is over kind and payload only. They are, however,
+ * deterministic functions of the line's position and hashed payload, and the
+ * line must end immediately after the payload field. Recomputing them here
+ * makes an edit to any of them detectable without changing the journal
+ * format, so journals written before this check still verify (B13 repair,
+ * Dec 11, 2026). */
+static bool journal_line_display_matches(const char *line, const char *end, size_t seq, const pchie_pet_rec *rec,
+                                         const char *payload_close) {
+    static const char SEQ_PREFIX[] = "{\"seq\":";
+    if ((size_t)(end - line) < sizeof SEQ_PREFIX - 1 || memcmp(line, SEQ_PREFIX, sizeof SEQ_PREFIX - 1) != 0)
+        return false;
+    const char *p = line + sizeof SEQ_PREFIX - 1;
+    if (p >= end || *p < '1' || *p > '9') return false;
+    size_t stated = 0;
+    while (p < end && *p >= '0' && *p <= '9') {
+        const size_t digit = (size_t)(*p - '0');
+        if (stated > (SIZE_MAX - digit) / 10) return false;
+        stated = stated * 10 + digit;
+        ++p;
+    }
+    if (stated != seq || p >= end || *p != ',') return false;
+
+    const char *event_key = find_in_line(line, end, "\"event\":\"");
+    if (!event_key) return false;
+    const char *event = event_key + 9;
+    const char *expected_event = pchie_pet_event_name(rec);
+    const size_t event_len = strlen(expected_event);
+    if ((size_t)(end - event) <= event_len || memcmp(event, expected_event, event_len) != 0 || event[event_len] != '"')
+        return false;
+
+    const char *what_key = find_in_line(line, end, "\"what\":\"");
+    if (!what_key) return false;
+    char desc[2048];
+    pchie_pet_describe(rec, desc, sizeof desc);
+    if (!json_string_matches(what_key + 8, end, desc)) return false;
+
+    return payload_close && payload_close + 1 < end && payload_close[1] == '}' && payload_close + 2 == end;
 }
 
 bool pchie_pet_journal_verify_file(const char *path, uint8_t head_out[32], size_t *records_out, pchie_err *err) {
@@ -813,6 +986,15 @@ bool pchie_pet_journal_verify_file(const char *path, uint8_t head_out[32], size_
             ++n;
             if (memcmp(h, claimed, 32) != 0) {
                 if (err) pchie_err_set(err, "journal replay: record %zu of %s does not reach the head it states", n, path);
+                free(payload);
+                free(buf);
+                return false;
+            }
+            const pchie_pet_rec rec = {(uint32_t)kind, payload, plen, {0}};
+            if (!journal_line_display_matches(line, end, n, &rec, q)) {
+                if (err)
+                    pchie_err_set(err, "journal replay: record %zu of %s does not match the display fields its payload requires", n,
+                                  path);
                 free(payload);
                 free(buf);
                 return false;
@@ -925,10 +1107,30 @@ bool pchie_pet_session_refresh(pchie_pet_session *ps, pchie_err *err) {
     }
     read_state(ps);
     if (!ps->self_dir[0]) return true;
-    /* Stage the generation, then commit it: the journal first, then the
-     * sitting record that points at it, then the checkpoint manifest LAST.
-     * A crash anywhere before the checkpoint lands recovers the previous
-     * committed generation whole (code review H1, Dec 9, 2026). */
+    /* Stage the generation, then commit it: the pillars (retained first), the
+     * journal, then the sitting record that points at it, then the checkpoint
+     * manifest LAST. A crash anywhere before the checkpoint lands recovers the
+     * previous committed generation whole (code review H1, Dec 9, 2026).
+     * The pillar staging lives here, not only in the turn (B13 repair,
+     * Dec 11, 2026): a pillar change made outside a turn (an emotion write,
+     * the load's own proposals) used to be committed by this refresh in the
+     * journal and the checkpoint while the pillar FILES still held the older
+     * bytes, and the checkpoint's pillar digest certified those older bytes,
+     * so the committed generation did not recover the state it named. A commit
+     * now stages every state file it names; the save is journaled like every
+     * pillar act, so the record of the save is part of the generation it
+     * commits. A turn stages the pillars itself before it refreshes and marks
+     * the slot, so the staging happens once per commit either way. */
+    persist_slot *slot = slot_for(ps, true);
+    if (!slot) {
+        if (err) pchie_err_set(err, "pet session: out of memory");
+        return false;
+    }
+    if (!slot->pillars_staged) {
+        if (!snapshot_pillars(ps, err)) return false;
+        if (!pchie_pillars_save(ps->pp, ps->self_dir, err)) return false;
+        slot->pillars_staged = true;
+    }
     char jp[1100], sp[1100], text[256];
     if (!journal_path(ps, ps->sitting, jp, sizeof jp) || !path_join(sp, sizeof sp, ps->self_dir, SITTING_FILE)) {
         if (err) pchie_err_set(err, "pet session: self folder path too long");
@@ -937,11 +1139,6 @@ bool pchie_pet_session_refresh(pchie_pet_session *ps, pchie_err *err) {
     if (!flush_journal(ps, jp, err)) return false;
     sitting_text(text, sizeof text, ps->sitting, ps->shown.head, ps->shown.records);
     if (!write_atomic_text(sp, text, err)) return false;
-    persist_slot *slot = slot_for(ps, true);
-    if (!slot) {
-        if (err) pchie_err_set(err, "pet session: out of memory");
-        return false;
-    }
     return write_checkpoint(ps, slot, err);
 }
 
@@ -1025,6 +1222,7 @@ bool pchie_pet_session_load_self(pchie_pet_session *ps, const char *self_dir, co
                 fclose(probe);
                 if (!verify_prev_journal(jp, head, prev_records, ck_present, err)) return false;
                 ps->prev_verified = true;
+                if (!check_previous_pack_identity(ps, jp, prev_records, err)) return false;
             }
             if (ck_present) {
                 /* The pillars must be the ones the checkpoint committed; a torn
@@ -1111,6 +1309,8 @@ bool pchie_pet_session_turn(pchie_pet_session *ps, int side, const char *line, p
          * before this turn's checkpoint lands can roll back to them. */
         if (!snapshot_pillars(ps, err)) return false;
         if (!pchie_pillars_save(ps->pp, ps->self_dir, err)) return false;
+        persist_slot *slot = slot_for(ps, false);
+        if (slot) slot->pillars_staged = true; /* refresh must not stage them a second time for this commit */
     }
     ++ps->turns;
     return pchie_pet_session_refresh(ps, err);
