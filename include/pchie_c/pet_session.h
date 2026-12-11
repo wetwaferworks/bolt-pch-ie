@@ -15,6 +15,20 @@
  * head (Cortana's ruling, Dec 6, 2026). The folder also holds:
  *   sitting.pchie                 the last sitting's number, final head and record count
  *   journal-sitting-NNNN.jsonl    every record of sitting NNNN (pchie_pet_write_jsonl)
+ *   checkpoint.pchie              the commit manifest of the last committed generation:
+ *                                 generation, sitting, head, record count and a SHA-256
+ *                                 over the five pillar files. Refresh stages the journal,
+ *                                 the sitting record and the pillars, then writes the
+ *                                 checkpoint LAST; a crash before it lands recovers the
+ *                                 previous committed generation whole (the journal's
+ *                                 uncommitted tail is left unlinked, torn pillars are
+ *                                 rolled back from prev-gen/). A self saved before
+ *                                 checkpoints existed has none and loads exactly as it
+ *                                 used to, by its sitting record alone.
+ *   prev-gen/                     the five pillar files of the previous committed
+ *                                 generation, retained for that rollback
+ *   writer.lock                   held (an OS file lock) by the one live session that
+ *                                 owns this self; a second writer is refused
  * Opening a self recomputes the previous sitting's journal file and refuses to link if it
  * does not reach the head sitting.pchie names, or if the file exists but cannot be read. A
  * missing journal file is allowed but never trusted silently: the new chain first seals a

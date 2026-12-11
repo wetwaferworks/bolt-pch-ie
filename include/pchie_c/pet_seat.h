@@ -2,8 +2,11 @@
  *
  * Extracted from tools/pchie_pet.c so that the one-shot pet (pchie_pet) and the live loop
  * (pchie_playground, over pchie_c/pet_session.h) seat a pack the same way and print and
- * write the journal the same way. Nothing here adds a journal event or changes a payload:
- * it calls the harness's own seams in the order pchie_pet always used.
+ * write the journal the same way. The historical helpers add no journal event and change
+ * no payload: they call the harness's own seams in the order pchie_pet always used. The
+ * mode entry points at the bottom are the one deliberate addition (Gizmo's hemisphere
+ * modes, Dec 9, 2026): they seat exactly as the historical helpers do and then seal one
+ * mode record, only when a mode was explicitly selected.
  *
  *   - a captured copy of every journal record (the chain's observer), with the running head
  *     after each record, and a recompute of the head from those records alone;
@@ -22,6 +25,7 @@
 #include "pchie_c/chain.h"
 #include "pchie_c/common.h"
 #include "pchie_c/metacognate.h"
+#include "pchie_c/pet_engine_setup.h" /* the hemisphere mode names */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -67,6 +71,14 @@ typedef struct {
     uint8_t file_sha256[32];
     char file_hex[65];
     unsigned long long file_bytes;
+    /* The right and metacognate seats' own files. In a one-pack seating all three seats
+     * hold the same file, so these equal file_sha256 and file_bytes; a recombinant
+     * seating fills each with the file that seat actually holds. */
+    uint8_t right_file_sha256[32];
+    unsigned long long right_file_bytes;
+    uint8_t meta_file_sha256[32];
+    unsigned long long meta_file_bytes;
+    int mode; /* the pchie_pet_hemi_mode sealed for this seating; UNSPEC when none was */
     double seconds_seat[3]; /* left, right, metacognate: stream + verify, real-world */
     double seconds_sha;     /* the file hash, real-world */
     bool sha_from_cache;    /* file_sha256 came from a verify cache, not from reading the file */
@@ -91,4 +103,25 @@ bool pchie_pet_seat_all(pchie_metacognate_system *sys, const char *pack, FILE *p
  * pchie_pet seals for it. */
 bool pchie_pet_seat_all_ex(pchie_metacognate_system *sys, const char *pack, FILE *progress,
                            const pchie_pet_seat_opts *opts, pchie_pet_seating *out, pchie_err *err);
+/* Seat one pack in all three seats, as pchie_pet_seat_all_ex, and then seal the sitting's
+ * hemisphere mode as the seating's last journal record (a tensor feed whose source is the
+ * mode line and whose sealed digest is that line's own SHA-256, so the record recomputes
+ * from the journal alone). The record states the mode the CALLER configured: this layer
+ * enforces what it can check (RECOMBINANT is refused here, because one pack is never two
+ * parents; the reading coupling itself is the caller's engine wiring, and the mode line
+ * names it). MODE_UNSPEC seals no record and behaves exactly as pchie_pet_seat_all_ex.
+ * On a false return the seats may already be bound; only the mode record is missing, and
+ * err says which step failed. */
+bool pchie_pet_seat_all_mode(pchie_metacognate_system *sys, const char *pack, pchie_pet_hemi_mode mode,
+                             const pchie_pet_seat_opts *opts, FILE *progress, pchie_pet_seating *out, pchie_err *err);
+/* RECOMBINANT seating: distinct parent packs in the left and right hemispheres, a third
+ * (or either parent) in the metacognate seat, each file's hash sealed for its own seat,
+ * and the recombinant mode line sealed last. The two parents must be different models:
+ * both files are hashed BEFORE anything is sealed, and identical bytes are refused with
+ * nothing journaled (two paths to one pack are one parent, however they are named). The
+ * verify-cache shortcut trusts a single pack, so a cached hash in opts is refused here;
+ * every parent is verified by its own seat. */
+bool pchie_pet_seat_recombinant(pchie_metacognate_system *sys, const char *left_pack, const char *right_pack,
+                                const char *meta_pack, const pchie_pet_seat_opts *opts, FILE *progress,
+                                pchie_pet_seating *out, pchie_err *err);
 #endif

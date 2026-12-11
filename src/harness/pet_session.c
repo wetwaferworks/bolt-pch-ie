@@ -11,9 +11,13 @@
 #include <string.h>
 #if defined(_WIN32)
 #include <direct.h>
+#include <io.h>
 #include <windows.h>
 #else
+#include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 static const char DEFAULT_PERSONA[] = "You are a small, friendly Tensor Pet. Reply in one short sentence.";
@@ -33,6 +37,56 @@ static void make_dir(const char *d) {
 #endif
 }
 
+/* Push a stream's bytes to the disk before returning (the standard pillars.c
+ * already holds its own writes to). Best effort on exotic filesystems: a flush
+ * failure is reported, a sync the OS refuses is not retried forever. */
+static bool flush_durable(FILE *f) {
+    if (fflush(f) != 0) return false;
+#if defined(_WIN32)
+    return _commit(_fileno(f)) == 0;
+#else
+    return fsync(fileno(f)) == 0;
+#endif
+}
+
+/* Push a folder itself to the disk after a rename inside it, so the rename is
+ * durable too. Best effort: some filesystems cannot sync a folder at all. */
+static void sync_parent_dir(const char *path) {
+#if !defined(_WIN32)
+    char dir[1100];
+    const int n = snprintf(dir, sizeof dir, "%s", path);
+    if (n <= 0 || (size_t)n >= sizeof dir) return;
+    char *slash = strrchr(dir, '/');
+    if (!slash) return;
+    if (slash == dir) slash[1] = '\0';
+    else *slash = '\0';
+    const int fd = open(dir, O_RDONLY);
+    if (fd >= 0) {
+        (void)fsync(fd);
+        close(fd);
+    }
+#else
+    (void)path;
+#endif
+}
+
+static unsigned long proc_id(void) {
+#if defined(_WIN32)
+    return (unsigned long)GetCurrentProcessId();
+#else
+    return (unsigned long)getpid();
+#endif
+}
+
+/* Staging names carry the process id and a per-process counter (code review
+ * H2, Dec 9, 2026): two writers can never collide on the same temp file, and
+ * a crashed writer's leftover is recognisably its own. */
+static unsigned g_tmp_seq = 0;
+static bool tmp_name(const char *path, char *out, size_t cap) {
+    const int n = snprintf(out, cap, "%s.tmp-%lu-%u", path, proc_id(), ++g_tmp_seq);
+    return n > 0 && (size_t)n < cap;
+}
+
 static bool replace_file(const char *tmp, const char *path) {
 #if defined(_WIN32)
     /* Windows rename() will not replace an existing file. */
@@ -42,12 +96,15 @@ static bool replace_file(const char *tmp, const char *path) {
 #endif
 }
 
-/* Whole small file into a NUL-terminated buffer; NULL if missing or over cap. */
+/* Whole small file into a NUL-terminated buffer; NULL if missing or over cap.
+ * Only ENOENT counts as missing (code review M1, Dec 9, 2026): a file that is
+ * there but unreadable is an error, never a fresh start. */
 static char *read_small(const char *path, size_t cap, size_t *len_out, bool *missing) {
     *missing = false;
+    errno = 0;
     FILE *f = fopen(path, "rb");
     if (!f) {
-        *missing = true;
+        *missing = errno == ENOENT;
         return NULL;
     }
     char *buf = malloc(cap + 1);
@@ -129,7 +186,7 @@ static bool read_sitting(const char *dir, bool *present, uint64_t *sitting, uint
 
 static bool write_atomic_text(const char *path, const char *text, pchie_err *err) {
     char tmp[1200];
-    if (snprintf(tmp, sizeof tmp, "%s.tmp", path) >= (int)sizeof tmp) {
+    if (!tmp_name(path, tmp, sizeof tmp)) {
         if (err) pchie_err_set(err, "pet session: path too long");
         return false;
     }
@@ -140,8 +197,11 @@ static bool write_atomic_text(const char *path, const char *text, pchie_err *err
     }
     const size_t n = strlen(text);
     bool ok = fwrite(text, 1, n, f) == n;
+    if (ok) ok = flush_durable(f);
     ok = fclose(f) == 0 && ok;
     if (ok) ok = replace_file(tmp, path);
+    if (ok) sync_parent_dir(path);
+    else remove(tmp);
     if (!ok && err) pchie_err_set(err, "pet session: could not replace %s", path);
     return ok;
 }
@@ -150,6 +210,545 @@ static bool journal_path(const pchie_pet_session *ps, uint64_t sitting, char *ou
     char name[64];
     snprintf(name, sizeof name, "journal-sitting-%04llu.jsonl", (unsigned long long)sitting);
     return path_join(out, cap, ps->self_dir, name);
+}
+
+/* ---- persistence state that has no home in the public struct ----
+ * The writer lock, the committed generation and the journal flush watermark,
+ * keyed by session pointer (a session must not move in memory anyway: the
+ * journal observer keeps a pointer into it). One slot per live session. */
+typedef struct persist_slot {
+    const pchie_pet_session *ps;
+    int lock_fd;       /* POSIX writer lock fd, -1 when none */
+    void *lock_handle; /* Windows writer lock HANDLE, NULL when none */
+    uint64_t generation;      /* the last generation this session committed (0: none) */
+    uint64_t flush_sitting;   /* the sitting the journal watermark belongs to */
+    size_t flushed_records;   /* journal records known durable in that sitting's file */
+    uint64_t flushed_bytes;   /* that file's size at the watermark */
+    struct persist_slot *next;
+} persist_slot;
+static persist_slot *g_slots = NULL;
+
+static persist_slot *slot_for(const pchie_pet_session *ps, bool create) {
+    for (persist_slot *s = g_slots; s; s = s->next)
+        if (s->ps == ps) return s;
+    if (!create) return NULL;
+    persist_slot *s = calloc(1, sizeof *s);
+    if (!s) return NULL;
+    s->ps = ps;
+    s->lock_fd = -1;
+    s->next = g_slots;
+    g_slots = s;
+    return s;
+}
+
+static void slot_release(const pchie_pet_session *ps) {
+    persist_slot **link = &g_slots;
+    while (*link && (*link)->ps != ps) link = &(*link)->next;
+    if (!*link) return;
+    persist_slot *s = *link;
+    *link = s->next;
+#if defined(_WIN32)
+    if (s->lock_handle) CloseHandle((HANDLE)s->lock_handle);
+#else
+    if (s->lock_fd >= 0) close(s->lock_fd);
+#endif
+    free(s);
+}
+
+/* One authorized writer per identity (code review H2, Dec 9, 2026): an
+ * OS-backed lock on writer.lock in the self folder, taken when the self comes
+ * home and held until the session closes. The OS releases it if the process
+ * dies, so a crashed writer never leaves a stale lock behind. Taking it again
+ * for the same session is a no-op, so a failed load_self may be retried. */
+static const char WRITER_FILE[] = "writer.lock";
+static bool acquire_writer(pchie_pet_session *ps, persist_slot *slot, pchie_err *err) {
+    if (slot->lock_fd >= 0 || slot->lock_handle) return true;
+    char path[1100];
+    if (!path_join(path, sizeof path, ps->self_dir, WRITER_FILE)) {
+        if (err) pchie_err_set(err, "pet session: self folder path too long");
+        return false;
+    }
+#if defined(_WIN32)
+    HANDLE h = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) {
+        if (err)
+            pchie_err_set(err, "pet session: another live session owns the self in %s, or its writer lock cannot be taken; refusing a second writer",
+                          ps->self_dir);
+        return false;
+    }
+    slot->lock_handle = (void *)h;
+#else
+    const int fd = open(path, O_CREAT | O_RDWR, 0600);
+    if (fd < 0) {
+        if (err) pchie_err_set(err, "pet session: cannot open the writer lock %s", path);
+        return false;
+    }
+    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        close(fd);
+        if (err)
+            pchie_err_set(err, "pet session: another live session owns the self in %s, or its writer lock cannot be taken; refusing a second writer",
+                          ps->self_dir);
+        return false;
+    }
+    slot->lock_fd = fd;
+#endif
+    return true;
+}
+
+/* ---- the pillars on disk: digest, snapshot, restore ----
+ * The five pillar files, in pillar order (pillars.h). The digest names the
+ * pillar state of one generation; the snapshot in prev-gen/ retains the
+ * previous committed generation so a torn later save can be rolled back. */
+static const char *const PILLAR_FILES[PCHIE_PILLAR_COUNT] = {"personality.pchie", "preferences.pchie", "memory.pchie",
+                                                             "mood.pchie", "emotion.pchie"};
+static const char PREV_GEN_DIR[] = "prev-gen";
+
+/* SHA-256 over the five pillar files of dir, each framed by its byte length
+ * (a missing file hashes as a sentinel length). A file that is there but
+ * unreadable fails closed, like every other read here. */
+static bool pillars_digest(const char *dir, uint8_t out[32], pchie_err *err) {
+    pchie_sha256_ctx s;
+    pchie_sha256_init(&s);
+    for (size_t i = 0; i < PCHIE_PILLAR_COUNT; ++i) {
+        char path[1100];
+        if (!path_join(path, sizeof path, dir, PILLAR_FILES[i])) {
+            if (err) pchie_err_set(err, "pet session: self folder path too long");
+            return false;
+        }
+        errno = 0;
+        FILE *f = fopen(path, "rb");
+        if (!f) {
+            if (errno != ENOENT) {
+                if (err) pchie_err_set(err, "pet session: %s could not be read", path);
+                return false;
+            }
+            const uint8_t missing[8] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+            pchie_sha256_update(&s, missing, 8);
+            continue;
+        }
+        bool ok = fseek(f, 0, SEEK_END) == 0;
+        const long size = ok ? ftell(f) : -1;
+        ok = ok && size >= 0 && fseek(f, 0, SEEK_SET) == 0;
+        if (ok) {
+            uint8_t frame[8];
+            const uint64_t v = (uint64_t)size;
+            for (int k = 0; k < 8; ++k) frame[k] = (uint8_t)(v >> (56 - 8 * k));
+            pchie_sha256_update(&s, frame, 8);
+            uint8_t buf[8192];
+            long left = size;
+            while (ok && left > 0) {
+                const size_t want = left > (long)sizeof buf ? sizeof buf : (size_t)left;
+                const size_t got = fread(buf, 1, want, f);
+                if (got == 0) ok = false;
+                else {
+                    pchie_sha256_update(&s, buf, got);
+                    left -= (long)got;
+                }
+            }
+        }
+        fclose(f);
+        if (!ok) {
+            if (err) pchie_err_set(err, "pet session: %s could not be read", path);
+            return false;
+        }
+    }
+    pchie_sha256_final(&s, out);
+    return true;
+}
+
+static bool copy_path(const char *from, const char *to) {
+    FILE *a = fopen(from, "rb");
+    if (!a) return false;
+    FILE *b = fopen(to, "wb");
+    if (!b) {
+        fclose(a);
+        return false;
+    }
+    bool ok = true;
+    uint8_t buf[8192];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, a)) > 0)
+        if (fwrite(buf, 1, n, b) != n) {
+            ok = false;
+            break;
+        }
+    if (ferror(a)) ok = false;
+    if (ok) ok = flush_durable(b);
+    ok = fclose(b) == 0 && ok;
+    fclose(a);
+    return ok;
+}
+
+/* Retain the pillars exactly as they stand (the last committed generation)
+ * in prev-gen/, before a turn saves over them. */
+static bool snapshot_pillars(pchie_pet_session *ps, pchie_err *err) {
+    char dir[1100];
+    if (!path_join(dir, sizeof dir, ps->self_dir, PREV_GEN_DIR)) {
+        if (err) pchie_err_set(err, "pet session: self folder path too long");
+        return false;
+    }
+    make_dir(dir);
+    for (size_t i = 0; i < PCHIE_PILLAR_COUNT; ++i) {
+        char src[1100], dst[1100];
+        if (!path_join(src, sizeof src, ps->self_dir, PILLAR_FILES[i]) || !path_join(dst, sizeof dst, dir, PILLAR_FILES[i])) {
+            if (err) pchie_err_set(err, "pet session: self folder path too long");
+            return false;
+        }
+        errno = 0;
+        FILE *probe = fopen(src, "rb");
+        if (!probe) {
+            if (errno == ENOENT) {
+                remove(dst); /* the retained generation has no such pillar either */
+                continue;
+            }
+            if (err) pchie_err_set(err, "pet session: %s could not be read", src);
+            return false;
+        }
+        fclose(probe);
+        if (!copy_path(src, dst)) {
+            if (err) pchie_err_set(err, "pet session: could not retain the current pillars in %s", dir);
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Roll the pillars back to the generation the checkpoint names, from the
+ * retained copy in prev-gen/. The retained copy is only trusted once its own
+ * digest matches the checkpoint. */
+static bool restore_pillars(pchie_pet_session *ps, const uint8_t want[32], pchie_err *err) {
+    char dir[1100];
+    if (!path_join(dir, sizeof dir, ps->self_dir, PREV_GEN_DIR)) {
+        if (err) pchie_err_set(err, "pet session: self folder path too long");
+        return false;
+    }
+    uint8_t kept[32];
+    if (!pillars_digest(dir, kept, err)) return false;
+    if (memcmp(kept, want, 32) != 0) {
+        if (err)
+            pchie_err_set(err, "pet session: the pillars in %s match neither the committed checkpoint nor the retained previous generation; refusing to load a mixed-generation self",
+                          ps->self_dir);
+        return false;
+    }
+    for (size_t i = 0; i < PCHIE_PILLAR_COUNT; ++i) {
+        char src[1100], dst[1100];
+        if (!path_join(src, sizeof src, dir, PILLAR_FILES[i]) || !path_join(dst, sizeof dst, ps->self_dir, PILLAR_FILES[i])) {
+            if (err) pchie_err_set(err, "pet session: self folder path too long");
+            return false;
+        }
+        errno = 0;
+        FILE *probe = fopen(src, "rb");
+        if (!probe) {
+            if (errno == ENOENT) {
+                remove(dst); /* the committed generation has no such pillar */
+                continue;
+            }
+            if (err) pchie_err_set(err, "pet session: %s could not be read", src);
+            return false;
+        }
+        fclose(probe);
+        if (!copy_path(src, dst)) {
+            if (err) pchie_err_set(err, "pet session: could not restore the pillars from %s", dir);
+            return false;
+        }
+    }
+    uint8_t now[32];
+    if (!pillars_digest(ps->self_dir, now, err)) return false;
+    if (memcmp(now, want, 32) != 0) {
+        if (err) pchie_err_set(err, "pet session: the restored pillars still do not match the committed checkpoint; refusing to load");
+        return false;
+    }
+    return true;
+}
+
+/* ---- the commit checkpoint (code review H1, Dec 9, 2026) ----
+ * checkpoint.pchie is the single commit manifest of a generation: refresh
+ * stages the journal, the sitting record and (in a turn, before it) the
+ * pillars, and writes the checkpoint LAST, atomically. A crash before it
+ * lands leaves the previous generation's checkpoint in place, and load
+ * recovers that generation whole. With no checkpoint (a self saved before
+ * checkpoints existed) load follows the sitting record exactly as it used
+ * to, so old saves keep working untouched. */
+static const char CHECKPOINT_FILE[] = "checkpoint.pchie";
+
+static void checkpoint_text(char *out, size_t cap, uint64_t generation, uint64_t sitting, const uint8_t head[32],
+                            size_t records, const uint8_t pillars[32]) {
+    char hx[65], px[65];
+    pchie_pet_hex(head, 32, hx);
+    pchie_pet_hex(pillars, 32, px);
+    snprintf(out, cap, "PCHIE-CHECKPOINT 1\ngeneration %llu\nsitting %llu\nhead %s\nrecords %llu\npillars %s\nEND\n",
+             (unsigned long long)generation, (unsigned long long)sitting, hx, (unsigned long long)records, px);
+}
+
+/* checkpoint.pchie: present or not; when present it must be byte-for-byte canonical. */
+static bool read_checkpoint(const char *dir, bool *present, uint64_t *generation, uint64_t *sitting, uint8_t head[32],
+                            size_t *records, uint8_t pillars[32], pchie_err *err) {
+    char path[1100];
+    *present = false;
+    if (!path_join(path, sizeof path, dir, CHECKPOINT_FILE)) {
+        if (err) pchie_err_set(err, "pet session: self folder path too long");
+        return false;
+    }
+    size_t len = 0;
+    bool missing = false;
+    char *buf = read_small(path, 1024, &len, &missing);
+    if (!buf) {
+        if (missing) return true;
+        if (err) pchie_err_set(err, "pet session: %s could not be read", path);
+        return false;
+    }
+    unsigned long long gn = 0, sn = 0, rc = 0;
+    char hx[65] = {0}, px[65] = {0};
+    const bool parsed = sscanf(buf, "PCHIE-CHECKPOINT 1 generation %llu sitting %llu head %64s records %llu pillars %64s",
+                               &gn, &sn, hx, &rc, px) == 5 &&
+                        strlen(hx) == 64 && strlen(px) == 64 && parse_hex(hx, 32, head) && parse_hex(px, 32, pillars) &&
+                        gn >= 1 && sn >= 1;
+    bool canonical = false;
+    if (parsed) {
+        char again[512];
+        checkpoint_text(again, sizeof again, gn, sn, head, (size_t)rc, pillars);
+        canonical = strlen(again) == len && memcmp(again, buf, len) == 0;
+    }
+    free(buf);
+    if (!canonical) {
+        if (err) pchie_err_set(err, "pet session: %s is not a canonical checkpoint; refusing to trust it", path);
+        return false;
+    }
+    *present = true;
+    *generation = gn;
+    *sitting = sn;
+    *records = (size_t)rc;
+    return true;
+}
+
+/* Write the commit manifest for the state just staged, and remember the new
+ * generation. The pillars are hashed as they stand on disk right now. */
+static bool write_checkpoint(pchie_pet_session *ps, persist_slot *slot, pchie_err *err) {
+    char path[1100];
+    if (!path_join(path, sizeof path, ps->self_dir, CHECKPOINT_FILE)) {
+        if (err) pchie_err_set(err, "pet session: self folder path too long");
+        return false;
+    }
+    uint8_t digest[32];
+    if (!pillars_digest(ps->self_dir, digest, err)) return false;
+    const uint64_t generation = (slot ? slot->generation : 0) + 1;
+    char text[512];
+    checkpoint_text(text, sizeof text, generation, ps->sitting, ps->shown.head, ps->shown.records, digest);
+    if (!write_atomic_text(path, text, err)) return false;
+    if (slot) slot->generation = generation;
+    return true;
+}
+
+/* ---- incremental journal writes (roadmap section 6, Dec 9, 2026) ----
+ * A refresh used to rewrite the sitting's whole journal file every time.
+ * Within a sitting the journal only grows, so refresh now APPENDS the records
+ * sealed since the last flush and leaves the rest of the file alone. The
+ * watermark (records + exact byte size) is trusted only while the file on
+ * disk is exactly as long as this session left it; any surprise (a torn
+ * append, an outside hand, a lost file) falls back to the full atomic
+ * rewrite, which replaces whatever is there. Appended lines are formatted
+ * with the very helpers pchie_pet_write_jsonl uses, so an appended file is
+ * byte-for-byte the file a full rewrite would have written. */
+static bool file_size(const char *path, uint64_t *size, bool *exists) {
+    *exists = false;
+    errno = 0;
+    FILE *f = fopen(path, "rb");
+    if (!f) return errno == ENOENT;
+    bool ok = fseek(f, 0, SEEK_END) == 0;
+    const long end = ok ? ftell(f) : -1;
+    ok = ok && end >= 0;
+    fclose(f);
+    if (!ok) return false;
+    *size = (uint64_t)end;
+    *exists = true;
+    return true;
+}
+
+static bool append_records(pchie_pet_session *ps, const char *jp, size_t from, pchie_err *err) {
+    FILE *f = fopen(jp, "ab");
+    if (!f) {
+        if (err) pchie_err_set(err, "pet session: cannot append to the journal %s", jp);
+        return false;
+    }
+    char desc[2048];
+    for (size_t i = from; i < ps->log.n; ++i) {
+        const pchie_pet_rec *r = &ps->log.v[i];
+        char rh[65];
+        pchie_pet_hex(r->head, 32, rh);
+        char *ph = malloc(r->len * 2 + 1);
+        if (!ph) {
+            fclose(f);
+            if (err) pchie_err_set(err, "pet session: out of memory");
+            return false;
+        }
+        pchie_pet_hex(r->payload, r->len, ph);
+        pchie_pet_describe(r, desc, sizeof desc);
+        fprintf(f, "{\"seq\":%zu,\"kind\":%u,\"event\":\"%s\",\"head\":\"%s\",\"what\":", i + 1, r->kind,
+                pchie_pet_event_name(r), rh);
+        pchie_pet_json_str(f, desc, strlen(desc));
+        fprintf(f, ",\"payload_hex\":\"%s\"}\n", ph);
+        free(ph);
+    }
+    bool ok = !ferror(f);
+    if (ok) ok = flush_durable(f);
+    ok = fclose(f) == 0 && ok;
+    if (!ok && err) pchie_err_set(err, "pet session: could not append to the journal %s", jp);
+    return ok;
+}
+
+static bool flush_journal(pchie_pet_session *ps, const char *jp, pchie_err *err) {
+    persist_slot *slot = slot_for(ps, true);
+    const size_t want = ps->log.n;
+    if (slot && !ps->log.oom && slot->flush_sitting == ps->sitting && slot->flushed_records <= want) {
+        uint64_t size = 0;
+        bool exists = false;
+        if (file_size(jp, &size, &exists) && exists && size == slot->flushed_bytes) {
+            if (slot->flushed_records == want) return true; /* nothing new to stage */
+            if (!append_records(ps, jp, slot->flushed_records, err)) return false;
+            uint64_t now = 0;
+            bool there = false;
+            if (file_size(jp, &now, &there) && there) {
+                slot->flushed_records = want;
+                slot->flushed_bytes = now;
+            } else {
+                slot->flush_sitting = 0; /* distrust the watermark; rewrite next time */
+            }
+            return true;
+        }
+    }
+    if (!pchie_pet_session_write_journal(ps, jp, err)) return false;
+    if (slot) {
+        uint64_t size = 0;
+        bool exists = false;
+        slot->flush_sitting = ps->sitting;
+        slot->flushed_records = want;
+        slot->flushed_bytes = 0;
+        if (file_size(jp, &size, &exists) && exists) slot->flushed_bytes = size;
+        else slot->flush_sitting = 0;
+    }
+    return true;
+}
+
+/* ---- adopting the previous sitting's journal at load ----
+ * The chain verifier below is the only judge: it recomputes every record.
+ * Load adds generation semantics around it (code review H1, Dec 9, 2026):
+ * the journal may stand AHEAD of the committed checkpoint (a crash between
+ * the journal write and the commit), in which case the committed prefix is
+ * adopted and the uncommitted tail is left unlinked; and a journal written
+ * by appends may end in a torn fragment (a crash mid-append), which is not a
+ * record at all and is trimmed before the verifier judges again. A complete
+ * line is never trimmed, and a journal that fails verification for any other
+ * reason refuses the link, exactly as before. */
+static long read_line_dyn(FILE *f, char **buf, size_t *cap) {
+    size_t n = 0;
+    for (;;) {
+        if (n + 1 >= *cap) {
+            const size_t bigger = *cap ? *cap * 2 : 256;
+            char *nb = realloc(*buf, bigger);
+            if (!nb) return -2;
+            *buf = nb;
+            *cap = bigger;
+        }
+        if (!fgets(*buf + n, (int)(*cap - n), f)) {
+            if (n == 0) return -1; /* EOF, nothing read */
+            break;                 /* EOF after an unterminated line */
+        }
+        n += strlen(*buf + n);
+        if (n && (*buf)[n - 1] == '\n') break;
+        if (feof(f)) break;
+    }
+    return (long)n;
+}
+
+/* The head a journal file states after its recno-th record (1-based). Only
+ * trusted because the caller runs the full verifier over the file first:
+ * the verifier recomputes every stated head, this only reads one back. */
+static bool stated_head_at(const char *path, size_t recno, uint8_t out[32], pchie_err *err) {
+    if (recno == 0) {
+        memset(out, 0, 32);
+        return true;
+    }
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        if (err) pchie_err_set(err, "pet session: cannot read %s", path);
+        return false;
+    }
+    char *line = NULL;
+    size_t cap = 0;
+    bool found = false;
+    for (size_t at = 1; at <= recno; ++at) {
+        const long n = read_line_dyn(f, &line, &cap);
+        if (n < 0) break;
+        if (at == recno) {
+            const char *hd = strstr(line, "\"head\":\"");
+            found = hd && parse_hex(hd + 8, 32, out);
+        }
+    }
+    free(line);
+    fclose(f);
+    if (!found && err) pchie_err_set(err, "pet session: %s does not state a head at record %zu", path, recno);
+    return found;
+}
+
+/* Trim a torn append fragment: the bytes after the file's last newline.
+ * False when there is nothing to trim (the file is whole lines throughout,
+ * or empty), in which case a verification failure is genuine corruption. */
+static bool repair_tail(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    uint64_t size = 0;
+    long long last_nl = -1;
+    uint8_t buf[8192];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, f)) > 0) {
+        for (size_t i = 0; i < n; ++i)
+            if (buf[i] == '\n') last_nl = (long long)(size + i);
+        size += n;
+    }
+    fclose(f);
+    if (last_nl < 0 || (uint64_t)(last_nl + 1) == size) return false;
+#if defined(_WIN32)
+    HANDLE h = CreateFileA(path, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER pos;
+    pos.QuadPart = last_nl + 1;
+    const bool ok = SetFilePointerEx(h, pos, NULL, FILE_BEGIN) && SetEndOfFile(h);
+    CloseHandle(h);
+    return ok;
+#else
+    return truncate(path, (off_t)(last_nl + 1)) == 0;
+#endif
+}
+
+static bool verify_prev_journal(const char *jp, const uint8_t head[32], size_t records, bool repair_ok, pchie_err *err) {
+    uint8_t replay[32];
+    size_t n = 0;
+    bool ok = pchie_pet_journal_verify_file(jp, replay, &n, err);
+    if (!ok && repair_ok && repair_tail(jp)) {
+        if (err) pchie_err_clear(err);
+        ok = pchie_pet_journal_verify_file(jp, replay, &n, err);
+    }
+    if (!ok) return false;
+    if (n < records) {
+        if (err)
+            pchie_err_set(err, "pet session: %s replays to %zu records, fewer than the %zu the commit names; refusing to link", jp, n, records);
+        return false;
+    }
+    if (n == records) {
+        if (memcmp(replay, head, 32) != 0) {
+            if (err) pchie_err_set(err, "pet session: %s replays to a different head than the commit names; refusing to link", jp);
+            return false;
+        }
+        return true;
+    }
+    uint8_t prefix[32];
+    if (!stated_head_at(jp, records, prefix, err)) return false;
+    if (memcmp(prefix, head, 32) != 0) {
+        if (err)
+            pchie_err_set(err, "pet session: %s replays past the committed head without passing through it; refusing to link", jp);
+        return false;
+    }
+    return true;
 }
 
 /* ---- replaying a journal file ---- */
@@ -300,7 +899,7 @@ static bool read_state(pchie_pet_session *ps) {
 
 bool pchie_pet_session_write_journal(const pchie_pet_session *ps, const char *path, pchie_err *err) {
     char tmp[1200];
-    if (!ps || !path || snprintf(tmp, sizeof tmp, "%s.tmp", path) >= (int)sizeof tmp) {
+    if (!ps || !path || !tmp_name(path, tmp, sizeof tmp)) {
         if (err) pchie_err_set(err, "pet session: bad journal path");
         return false;
     }
@@ -310,8 +909,11 @@ bool pchie_pet_session_write_journal(const pchie_pet_session *ps, const char *pa
         return false;
     }
     bool ok = pchie_pet_write_jsonl(f, &ps->log);
+    if (ok) ok = flush_durable(f);
     ok = fclose(f) == 0 && ok;
     if (ok) ok = replace_file(tmp, path);
+    if (ok) sync_parent_dir(path);
+    else remove(tmp);
     if (!ok && err) pchie_err_set(err, "pet session: could not write the journal %s", path);
     return ok;
 }
@@ -323,15 +925,24 @@ bool pchie_pet_session_refresh(pchie_pet_session *ps, pchie_err *err) {
     }
     read_state(ps);
     if (!ps->self_dir[0]) return true;
-    /* The journal file first, then the sitting record that points at it. */
+    /* Stage the generation, then commit it: the journal first, then the
+     * sitting record that points at it, then the checkpoint manifest LAST.
+     * A crash anywhere before the checkpoint lands recovers the previous
+     * committed generation whole (code review H1, Dec 9, 2026). */
     char jp[1100], sp[1100], text[256];
     if (!journal_path(ps, ps->sitting, jp, sizeof jp) || !path_join(sp, sizeof sp, ps->self_dir, SITTING_FILE)) {
         if (err) pchie_err_set(err, "pet session: self folder path too long");
         return false;
     }
-    if (!pchie_pet_session_write_journal(ps, jp, err)) return false;
+    if (!flush_journal(ps, jp, err)) return false;
     sitting_text(text, sizeof text, ps->sitting, ps->shown.head, ps->shown.records);
-    return write_atomic_text(sp, text, err);
+    if (!write_atomic_text(sp, text, err)) return false;
+    persist_slot *slot = slot_for(ps, true);
+    if (!slot) {
+        if (err) pchie_err_set(err, "pet session: out of memory");
+        return false;
+    }
+    return write_checkpoint(ps, slot, err);
 }
 
 bool pchie_pet_session_load_self(pchie_pet_session *ps, const char *self_dir, const char *persona, pchie_err *err) {
@@ -355,11 +966,39 @@ bool pchie_pet_session_load_self(pchie_pet_session *ps, const char *self_dir, co
     pchie_metacognate_system_attach_pillars(&ps->sys, ps->pp);
     ps->sitting = 1;
     if (ps->self_dir[0]) {
+        persist_slot *slot = slot_for(ps, true);
+        if (!slot) {
+            if (err) pchie_err_set(err, "pet session: out of memory");
+            return false;
+        }
+        if (!acquire_writer(ps, slot, err)) return false;
+        /* The committed generation, when a checkpoint exists, is the authority
+         * on the previous sitting: the sitting record may stand ahead of it
+         * (a crash between the two writes) but may not contradict it. With no
+         * checkpoint the sitting record rules exactly as it always has. */
+        bool ck_present = false;
+        uint64_t ck_sitting = 0;
+        size_t ck_records = 0;
+        uint8_t ck_head[32], ck_pillars[32];
+        if (!read_checkpoint(ps->self_dir, &ck_present, &slot->generation, &ck_sitting, ck_head, &ck_records, ck_pillars, err))
+            return false;
         bool present = false;
         uint64_t prev = 0;
         size_t prev_records = 0;
         uint8_t head[32];
         if (!read_sitting(ps->self_dir, &present, &prev, head, &prev_records, err)) return false;
+        if (ck_present) {
+            if (present && prev != ck_sitting) {
+                if (err)
+                    pchie_err_set(err, "pet session: %s names sitting %llu but the checkpoint names sitting %llu; refusing to link",
+                                  SITTING_FILE, (unsigned long long)prev, (unsigned long long)ck_sitting);
+                return false;
+            }
+            present = true;
+            prev = ck_sitting;
+            prev_records = ck_records;
+            memcpy(head, ck_head, 32);
+        }
         if (present) {
             char jp[1100];
             if (!journal_path(ps, prev, jp, sizeof jp)) {
@@ -384,16 +1023,15 @@ bool pchie_pet_session_load_self(pchie_pet_session *ps, const char *self_dir, co
                     return false;
             } else {
                 fclose(probe);
-                uint8_t replay[32];
-                size_t n = 0;
-                if (!pchie_pet_journal_verify_file(jp, replay, &n, err)) return false;
-                if (n != prev_records || memcmp(replay, head, 32) != 0) {
-                    if (err)
-                        pchie_err_set(err, "pet session: %s replays to %zu records and a different head than %s names; refusing to link",
-                                      jp, n, SITTING_FILE);
-                    return false;
-                }
+                if (!verify_prev_journal(jp, head, prev_records, ck_present, err)) return false;
                 ps->prev_verified = true;
+            }
+            if (ck_present) {
+                /* The pillars must be the ones the checkpoint committed; a torn
+                 * later save is rolled back from the retained generation. */
+                uint8_t digest[32];
+                if (!pillars_digest(ps->self_dir, digest, err)) return false;
+                if (memcmp(digest, ck_pillars, 32) != 0 && !restore_pillars(ps, ck_pillars, err)) return false;
             }
             if (!pchie_pillars_load_linked(ps->pp, ps->self_dir, head, err)) return false;
             memcpy(ps->prev_head, head, 32);
@@ -464,7 +1102,12 @@ bool pchie_pet_session_turn(pchie_pet_session *ps, int side, const char *line, p
     if (ok && reply) ok = pchie_buf_append(reply, text, tl);
     pchie_rec_reading_free(&rd);
     if (!ok) return false;
-    if (ps->self_dir[0] && !pchie_pillars_save(ps->pp, ps->self_dir, err)) return false;
+    if (ps->self_dir[0]) {
+        /* Retain the committed pillars before saving over them, so a crash
+         * before this turn's checkpoint lands can roll back to them. */
+        if (!snapshot_pillars(ps, err)) return false;
+        if (!pchie_pillars_save(ps->pp, ps->self_dir, err)) return false;
+    }
     ++ps->turns;
     return pchie_pet_session_refresh(ps, err);
 }
@@ -478,6 +1121,7 @@ void pchie_pet_session_close(pchie_pet_session *ps) {
     pchie_metacognate_system_destroy(&ps->sys);
     pchie_pillars_free(ps->pp);
     pchie_pet_rec_log_free(&ps->log);
+    slot_release(ps); /* the writer lock and the flush watermark go with the session */
     ps->pp = NULL;
     ps->open = ps->seated = ps->self_home = false;
 }
