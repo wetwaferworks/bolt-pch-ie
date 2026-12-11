@@ -2,7 +2,7 @@
  * engine, no real pack, no model. Tiny synthetic U8 and U4 .nq2 packs (the same writer as
  * test_u8_seat_guard) exercise the real seating path. Checked:
  *   - the U8 rule holds at the session (a U4 pack is refused, nothing seated);
- *   - a turn is remember(user) -> sample_pillar -> remember(pet) -> state reads, all inside
+ *   - a turn is remember(user) -> sample_pillar -> remember(being) -> state reads, all inside
  *     the journal, and the captured records recompute to the live head;
  *   - a refused line (too long, line breaks, empty) touches nothing;
  *   - a hemisphere refusal keeps the user's line and invents no pet line;
@@ -327,12 +327,17 @@ static bool append_fragment(const char *path, const char *text) {
     return fclose(f) == 0 && ok;
 }
 
-/* Goldens, harvested from the first run of this sequence (Dec 6, 2026). */
-#define G_TURN1_HEAD "c90c0f6a7ad87e43361027811a506340952ab254b881ac9339343c7c03b17a0d"
-#define G_TURN1_STATE "a259d8f86b6730d91ff4da177b64f12bb2929e79c4e3d818aec3e077ef4c24cd"
-#define G_MEM_END_HEAD "ed49512963969b5d2ed6092b75b5113d8c37b811d43a6847f8422d51389bc12d"
-#define G_SIT1_HEAD "665521e4205e481b6aba8dc307e3bc3d02d09e0172d8cd9c9817cf022f49704a"
-#define G_SIT2_STATE "87a2a92ef06c5a0d044c5d1ebcf00bd0e3550aaf45f35e527062c5274428c870"
+/* Goldens, harvested from the first run of this sequence (Dec 6, 2026).
+ * Updated once, Dec 11, 2026: the own-turn speaker tag was ratified as "being: "
+ * (disposition B10), so every MEMORY payload carrying a reply changed bytes, and
+ * every head and state digest over them moved. The pre-ratification values are
+ * preserved in tests/test_speaker_tag.c, whose historical fixture journal replays
+ * to the old G_MEM_END_HEAD (ed4951...) exactly. */
+#define G_TURN1_HEAD "7fcf3a42c331e0b62afbad4134a86479efe8ebd937e6553fa983e45f2e8166fa"
+#define G_TURN1_STATE "57bdefd6e08b24fdf99ae751555a409e7c7861fe5d6ff5dc65cb030bcd3428ab"
+#define G_MEM_END_HEAD "a41d15159dd486a7058fe0bba513aa9349c9f85fae6eb1b6effa046bcfbc0926"
+#define G_SIT1_HEAD "c612eb727060858dde8bdf8c3b4d51b8da81f27652fca31cafd8ed7051b9a27a"
+#define G_SIT2_STATE "e336fe85c485029fe0f9e7ea841b82f36ad67a576d65a4fe876849a4dbf08da7"
 
 int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "--write-pack") == 0) return write_pack(argv[2], 8) ? 0 : 1;

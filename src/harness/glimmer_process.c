@@ -285,6 +285,24 @@ int pchie_glimmer_kv_reused(const char *engine_output) {
     return n < 0 ? -1 : n;
 }
 
+/* The own-turn classification of one MEMORY entry (the speaker tag ratified in
+ * pchie_c/pet_session.h, Dec 11, 2026): the canonical tag is "being: " (7 bytes);
+ * the historical tag is "pet: " (5 bytes), carried by every entry sealed before
+ * the ratification and never rewritten. Both mark the being's own earlier turn.
+ * Anything else is not an own turn and *body is left untouched. */
+bool pchie_glimmer_entry_is_own(const char *entry, const char **body) {
+    if (!entry) return false;
+    if (strncmp(entry, "being: ", 7) == 0) {
+        if (body) *body = entry + 7;
+        return true;
+    }
+    if (strncmp(entry, "pet: ", 5) == 0) {
+        if (body) *body = entry + 5;
+        return true;
+    }
+    return false;
+}
+
 int pchie_glimmer_process_argv(const pchie_glimmer_process *g, const char **argv, char bufs[3][16]) {
     return gl_build_argv(g, argv, bufs[0], bufs[1], bufs[2]);
 }
@@ -492,8 +510,9 @@ static bool gl_interpret_sample(void *self, int pillar, const uint8_t *sample, s
         }
         memcpy(t, ent[i].val, ent[i].len);
         t[ent[i].len] = '\0';
-        const bool mine = strncmp(t, "pet: ", 5) == 0;
-        const char *body = mine ? t + 5 : (strncmp(t, "user: ", 6) == 0 ? t + 6 : t);
+        const char *own_body = NULL;
+        const bool mine = pchie_glimmer_entry_is_own(t, &own_body);
+        const char *body = mine ? own_body : (strncmp(t, "user: ", 6) == 0 ? t + 6 : t);
         ok = push_turn(g, &ids, mine ? "assistant to=user" : "user", body, err);
         free(t);
     }

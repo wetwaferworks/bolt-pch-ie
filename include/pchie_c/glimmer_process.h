@@ -7,8 +7,11 @@
  * engine reads its norms and tokenizer from.
  *
  * What it takes: a MEMORY pillar sample, the bytes the metacognate hands over through
- * pchie_metacognate_system_sample_pillar. Entries whose value starts with "pet: " are the
- * pet's own earlier turns; every other entry is something the pet was told. The last few
+ * pchie_metacognate_system_sample_pillar. Entries whose value starts with "being: " are
+ * the being's own earlier turns, and so are entries carrying the historical tag "pet: "
+ * (sealed before the Dec 11, 2026 ratification; sealed records are never rewritten, so
+ * both tags classify as own turns — pchie_glimmer_entry_is_own below). Every other entry
+ * is something the being was told. The last few
  * entries become one short chat (Glimmer's own chat format, see glimmer_process.c) and
  * the engine's greedy reply is the reading.
  *
@@ -94,6 +97,11 @@ void pchie_glimmer_process_free(pchie_glimmer_process *g);
  * arguments). bufs holds the number strings. Returns the count (at most 16). For tests and logs. */
 /* Prompt positions the engine reports reusing from its saved KV ("kv: reused N of M"), or -1. */
 int pchie_glimmer_kv_reused(const char *engine_output);
+/* The own-turn classification of one MEMORY entry, under the speaker tag ratified in
+ * pchie_c/pet_session.h (Dec 11, 2026): true when the entry starts with the canonical
+ * tag "being: " or the historical tag "pet: " (sealed before the ratification, never
+ * rewritten), with *body set just past the tag; false otherwise, *body untouched. */
+bool pchie_glimmer_entry_is_own(const char *entry, const char **body);
 int pchie_glimmer_process_argv(const pchie_glimmer_process *g, const char **argv, char bufs[3][16]);
 
 /* Run a program with an argument vector (no shell), capture its stdout into out, and

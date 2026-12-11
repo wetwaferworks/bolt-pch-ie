@@ -1089,11 +1089,15 @@ bool pchie_pet_session_turn(pchie_pet_session *ps, int side, const char *line, p
     const char *text = pchie_buf_cstr(&rd.text);
     if (!text) text = "";
     const size_t tl = strlen(text);
-    char *said = malloc(tl + 6);
+    /* The own-turn speaker tag is the canonical "being: " (7 bytes; ratified
+     * in bolt, Dec 11, 2026 — see include/pchie_c/pet_session.h). Entries
+     * sealed before the ratification carry the historical "pet: " and are
+     * never rewritten; readers classify both (glimmer_process.c). */
+    char *said = malloc(tl + 8);
     bool ok = said != NULL;
     if (ok) {
-        memcpy(said, "pet: ", 5);
-        memcpy(said + 5, text, tl + 1);
+        memcpy(said, "being: ", 7);
+        memcpy(said + 7, text, tl + 1);
         ok = pchie_pillars_remember(ps->pp, said, NULL, 0, err);
     } else if (err) {
         pchie_err_set(err, "pet session: out of memory");

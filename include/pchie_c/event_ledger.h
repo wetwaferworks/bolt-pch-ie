@@ -40,6 +40,17 @@
  * numbers from this ledger; they do not mint their own. An allocation made
  * anywhere else is provisional until it is ratified here.
  *
+ * A companion ratification, recorded here because this header is where the
+ * canonical tree records journal conventions (Dec 11, 2026; Gizmo's Morning
+ * Technical Disposition item B10, authorized by JD): the speaker tag of an
+ * own-turn MEMORY entry. The canonical tag is "being: "; the historical tag
+ * is "pet: ", carried by every entry sealed before the ratification.
+ * Effective from the ratification: writers write "being: " only, readers
+ * classify both tags as own turns, and no sealed record is rewritten. The
+ * owning contract lives in include/pchie_c/pet_session.h (THE SPEAKER TAG);
+ * the classification is pchie_glimmer_entry_is_own in
+ * include/pchie_c/glimmer_process.h.
+ *
  * The constants below are the ledger's own copy of the ratified web
  * allocations, so a native tool can name a code it meets in a web journal
  * without taking a dependency on a module it does not carry. The owning

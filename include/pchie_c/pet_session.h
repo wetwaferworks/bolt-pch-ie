@@ -4,7 +4,7 @@
  * Inside a sitting every turn goes through the harness's own seams, never answer():
  *   remember("user: LINE")            -> 0x72 into MEMORY
  *   sample_pillar(side, MEMORY, all)  -> event 5 (swap) and event 9 (sample + reading digests)
- *   remember("pet: REPLY")            -> 0x72
+ *   remember("being: REPLY")          -> 0x72
  *   save the five pillars             -> 0x75 x5 (when the self has a folder)
  *   read the shown state              -> 0x73 for each mood axis and emotion that is set
  * and only then is the head taken, so what the screen shows is inside the sealed record.
@@ -34,6 +34,17 @@
  * missing journal file is allowed but never trusted silently: the new chain first seals a
  * PCHIE_META_EV_LINK_UNVERIFIED record (previous sitting, claimed head, reason), and the
  * state reports prev_verified false.
+ *
+ * THE SPEAKER TAG (ratified in this tree, Dec 11, 2026; Gizmo's Morning Technical
+ * Disposition item B10, authorized by JD): the canonical own-turn tag written into
+ * MEMORY is "being: " (7 bytes). The historical tag is "pet: " (5 bytes): every
+ * entry sealed before this ratification carries it, and sealed records are NEVER
+ * rewritten, so both tags exist in the journal record permanently. Writers in this
+ * tree write only the canonical tag; every reader that classifies own turns must
+ * accept both (the Glimmer adapter does: pchie_glimmer_entry_is_own in
+ * pchie_c/glimmer_process.h). Ports and embodiments take the canonical tag from
+ * here, as they take event codes from the ledger. The user's own lines keep their
+ * "user: " tag, unchanged.
  *
  * The session only DISPLAYS state. Mood and emotion come from the seat (Cortana's
  * state-from-the-seat step); nothing here derives, drifts or invents a value. "Needs" are
