@@ -332,12 +332,18 @@ static bool append_fragment(const char *path, const char *text) {
  * (disposition B10), so every MEMORY payload carrying a reply changed bytes, and
  * every head and state digest over them moved. The pre-ratification values are
  * preserved in tests/test_speaker_tag.c, whose historical fixture journal replays
- * to the old G_MEM_END_HEAD (ed4951...) exactly. */
+ * to the old G_MEM_END_HEAD (ed4951...) exactly.
+ * Updated again, Dec 11, 2026 (B13): a refresh now stages the pillar files as
+ * part of the commit it makes, so a folder sitting's journal seals the five
+ * PILLAR_SAVE records of that staging (before, only a turn saved the pillars,
+ * and a refresh committed a state its pillar files did not hold). The two
+ * folder goldens moved; the in-memory goldens above did not. The values they
+ * replace are c612eb72... (sitting 1 head) and e336fe85... (sitting 2 state). */
 #define G_TURN1_HEAD "7fcf3a42c331e0b62afbad4134a86479efe8ebd937e6553fa983e45f2e8166fa"
 #define G_TURN1_STATE "57bdefd6e08b24fdf99ae751555a409e7c7861fe5d6ff5dc65cb030bcd3428ab"
 #define G_MEM_END_HEAD "a41d15159dd486a7058fe0bba513aa9349c9f85fae6eb1b6effa046bcfbc0926"
-#define G_SIT1_HEAD "c612eb727060858dde8bdf8c3b4d51b8da81f27652fca31cafd8ed7051b9a27a"
-#define G_SIT2_STATE "e336fe85c485029fe0f9e7ea841b82f36ad67a576d65a4fe876849a4dbf08da7"
+#define G_SIT1_HEAD "1c31e84b5747c6327fc5b3699fb5af0b84ea4b15a7d0164a6037aff464a38eaf"
+#define G_SIT2_STATE "de11bd2a8cb239405c0e515e3795457f9e2acf9ec6cb7279e2d1e92c901dd21f"
 
 int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "--write-pack") == 0) return write_pack(argv[2], 8) ? 0 : 1;

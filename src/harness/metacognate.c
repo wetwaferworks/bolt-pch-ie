@@ -478,13 +478,22 @@ bool pchie_metacognate_system_rebuild_text(pchie_metacognate_system *s, pchie_bu
     return ok;
 }
 
-/* The pack feed's sink: the harness counts what flowed past; the reader verifies. */
-static bool pack_count_sink(void *ctx, uint32_t tensor, int part, uint64_t offset, const uint8_t *bytes, size_t len) {
+/* The pack feed's sink: the harness counts what flowed past and hashes it, in
+ * stream order; the reader verifies. The resulting body digest binds a
+ * verification memo to the tensor bytes themselves, not only to the header
+ * that describes them (B13 repair, Dec 11, 2026). */
+typedef struct {
+    uint64_t flowed;
+    pchie_sha256_ctx hash;
+} pack_hash_sink;
+static bool pack_count_sink(void *vctx, uint32_t tensor, int part, uint64_t offset, const uint8_t *bytes, size_t len) {
     (void)tensor;
     (void)part;
     (void)offset;
-    (void)bytes;
-    *(uint64_t *)ctx += len;
+    pack_hash_sink *ctx = vctx;
+    if (len && !bytes) return false;
+    if (len) pchie_sha256_update(&ctx->hash, bytes, len);
+    ctx->flowed += len;
     return true;
 }
 
@@ -497,6 +506,7 @@ typedef struct {
     uint32_t tensors;
     int bits;
     uint8_t digest[32];
+    uint8_t body_digest[32];
 } pack_feed_result;
 
 /* The journaled identity of a verified stream: SHA-256 over the pack's generation hash,
@@ -524,10 +534,12 @@ static bool stream_pack_verified(const char *pack_path, pack_feed_result *out, p
         const pchie_nq2_tensor *t = pchie_nq2_tensor_at(pack, i);
         expected += t->cbytes + t->sbytes;
     }
-    uint64_t flowed = 0;
+    pack_hash_sink sink;
+    sink.flowed = 0;
+    pchie_sha256_init(&sink.hash);
     pchie_nq2_receipt receipt;
-    const bool ok = pchie_nq2_stream_all(pack, pack_count_sink, &flowed, NULL, NULL, &receipt, err);
-    const bool verified = ok && receipt.generation_ok && receipt.total_bytes == expected && flowed == expected;
+    const bool ok = pchie_nq2_stream_all(pack, pack_count_sink, &sink, NULL, NULL, &receipt, err);
+    const bool verified = ok && receipt.generation_ok && receipt.total_bytes == expected && sink.flowed == expected;
     if (ok && !verified && err)
         pchie_err_set(err, "metacognate: pack stream failed verification (generation or byte count)");
     if (!verified) {
@@ -540,6 +552,7 @@ static bool stream_pack_verified(const char *pack_path, pack_feed_result *out, p
     out->bits = pchie_nq2_bits(pack);
     out->file_bytes = pchie_nq2_file_bytes(pack);
     pack_identity_digest(out->generation, out->total_bytes, out->bits, out->digest);
+    pchie_sha256_final(&sink.hash, out->body_digest);
     pchie_nq2_close(pack);
     return true;
 }
@@ -624,6 +637,28 @@ bool pchie_metacognate_system_trust_verified(pchie_metacognate_system *s, const 
         if (err) pchie_err_set(err, "metacognate: %s is not the pack that was verified (%s), so it is streamed again", m->path, why);
         return false;
     }
+    /* The trust boundary (B13 repair, Dec 11, 2026): a verification handed in
+     * from an earlier sitting is not granted on the header alone. The pack is
+     * streamed again here and every field the memo claims, including the
+     * digest of the tensor body itself, must be re-derived from the file as
+     * it stands. A body replaced under a preserved header fails this even
+     * when its size, stamp and header identity were all restored. */
+    pack_feed_result r;
+    pchie_err stream_err;
+    pchie_err_clear(&stream_err);
+    if (!stream_pack_verified(m->path, &r, &stream_err)) {
+        if (err)
+            pchie_err_set(err, "metacognate: %s failed body verification (%s), so it is streamed again", m->path,
+                          stream_err.msg[0] ? stream_err.msg : "the stream did not verify");
+        return false;
+    }
+    if (r.generation != m->generation || r.total_bytes != m->total_bytes || r.file_bytes != m->file_bytes ||
+        r.tensors != m->tensors || r.bits != m->bits || memcmp(r.body_digest, m->body_digest, 32) != 0) {
+        if (err)
+            pchie_err_set(err, "metacognate: %s is not the pack that was verified (its body does not match the recorded body digest), so it is streamed again",
+                          m->path);
+        return false;
+    }
     s->verify_memo = *m;
     s->verify_memo.how = 2;
     s->reuse_verification = true;
@@ -693,6 +728,7 @@ static bool verified_for_seat(pchie_metacognate_system *s, int seat, const char 
         r->tensors = m->tensors;
         r->bits = m->bits;
         memcpy(r->digest, m->digest, 32);
+        memcpy(r->body_digest, m->body_digest, 32);
         return seal_verify_reused(s, seat, m, err);
     }
     if (!stream_pack_verified(pack_path, r, err)) return false;
@@ -708,6 +744,7 @@ static bool verified_for_seat(pchie_metacognate_system *s, int seat, const char 
         m->tensors = r->tensors;
         m->bits = r->bits;
         memcpy(m->digest, r->digest, 32);
+        memcpy(m->body_digest, r->body_digest, 32);
         snprintf(m->where, sizeof m->where, "streamed and verified earlier in this sitting, by the %s seat",
                  seat == PCHIE_SEAT_LEFT ? "left hemisphere" : seat == PCHIE_SEAT_RIGHT ? "right hemisphere" : "metacognate");
     }
