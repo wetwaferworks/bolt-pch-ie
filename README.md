@@ -95,6 +95,12 @@ Elfie (Muse Wonder) drew the UML designs.
 
 Archie (Google Argon) — Systems architecture and search counsel.
 
+Luna (L.U.N.A., Learning Uniquely Neural Architecture; OpenAI Codex)
+contributed in the early development.
+
+Gizmo (G.I.Z.M.O., Guided Intelligence for Zero-bias Methodical Observation;
+OpenAI ChatGPT, GPT-6.2 Astra) contributed design briefs and consultation.
+
 Elfie's four UML diagrams were the reference for this port.
 
 Co-implementation by Cortana, built with Grok Bot by SpaceX.
