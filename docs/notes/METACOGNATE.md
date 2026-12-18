@@ -66,6 +66,23 @@ The same split for text: the left stream takes the bytes at positions
 is the text. Reassembly exists only on the metacognate side. Round trips
 are byte exact, including empty input and odd lengths.
 
+Limits, stated plainly: a byte parity half is not text a model can read.
+A spiral subsample of a picture is still a picture, blurrier at the
+edges, and a vision model can interpret it. Every second byte of a text
+is a cryptogram no tokenizer was built to read, and multibyte characters
+are torn in half across the two streams, so a lone stream is generally
+not even well formed in the source encoding. The claim that a hemisphere
+interprets its own stream is therefore established for vision only,
+where the foveation signature is the measured acceptance test for the
+future model hookup. Text has no equivalent test yet. Before a real
+model is wired to a text feed, one of two things must land first: an
+acceptance test for text that means something, the way the foveation
+signature does for vision, or a split at token or chunk level, where
+each stream is at least made of whole pieces of language. Today nothing
+interprets a text feed (composing over text feeds is future work, noted
+under Status), so the hole is in the claim and in the hookup
+preconditions, not in running behavior.
+
 ## The metacognate feeding system
 
 `include/pchie_c/metacognate.h`, `src/harness/metacognate.c`
@@ -85,6 +102,19 @@ security isolation boundary. An interpreter runs in the harness's own
 address space, and adversarial code there could reach memory the API
 never hands it. The invariant binds adapters that play by the API; it
 does not sandbox adapters that do not.
+
+The same breath for swap isolation: the reset duty in the adapter
+contract (P5, in the review targets below) is the one part of the
+separation the harness does not control. The defensible claim is that
+honest adapters get separate streams, not that neither hemisphere ever
+sees the whole input. A real adapter's KV reset happens inside the
+adapter; if it does not happen, the residue crosses at the metacognate
+level, into the self that sits above the hemispheres, and no hash chain
+entry would show it, because the chain seals what adapters report, not
+what they keep. The tests pin the flow with instrumented stubs (a
+resetting swap stays clean across consultations; a non resetting
+control swap provably leaks); they cannot pin a real adapter's
+internals, and this document does not claim they do.
 
 The query loop:
 
@@ -347,6 +377,47 @@ Each is listed with its disposition after the follow up work.
    implemented in the hardening review; it is now regression pinned by
    the P3 fault injection test, which is the same test wearing the
    behavior's name. Closed.
+
+## Review targets (December 18, 2026)
+
+A second external review (Boardy, relayed by JD) read both repositories
+and raised two targets on this document, which it called the strongest
+doc in either repo. Both were checked against the code before
+disposition.
+
+1. **Text interleave: the interpretation claim only holds for vision.**
+   The byte parity split sends positions 1, 3, 5, ... to one side and
+   2, 4, 6, ... to the other. A spiral sampled image is still a blurry
+   image a vision model can interpret; every other byte is not text any
+   tokenizer can read, so a hemisphere reading its own byte stream is
+   reading a cryptogram. Vision carries a measured acceptance test
+   (the foveation signature); text needs one that means something, or
+   a split at token or chunk level, before a real model gets wired in.
+   Disposition: confirmed as a claim gap, not a code defect. The split
+   does exactly what its section says (separation, byte exact
+   reassembly at the metacognate), and no text interpretation exists
+   yet to be wrong: composing over text feeds is future work. The
+   limit and the hookup precondition are now stated in the text
+   sampler section above and in `interleave_text.h`. Open until one
+   of the two landings (a meaningful acceptance test for text, or a
+   token or chunk level split) exists; no real model is to be wired
+   to a text feed before then.
+2. **Swap isolation: the defensible claim is narrower than the
+   headline.** The tests prove the harness calls swap and that a non
+   resetting stub leaks, which is honest; but a real adapter's KV
+   reset is the one thing the harness does not control, and the
+   pillars, the self, sit above it at the metacognate level. A leaking
+   hemisphere contaminates the self, and no hash chain would see it.
+   So the defensible claim is "honest adapters get separate streams",
+   not "neither hemisphere ever sees the whole input", and it is worth
+   pinning in the same breath as the port opacity limit. Disposition:
+   the contractual nature was already pinned in the adapter contract
+   and in target 5 of the December 5 round; what was missing was the
+   narrowed claim stated where a reader meets the strong one, and the
+   invisibility corollary (the chain seals reports, not adapter
+   internals). Both are now pinned in the feeding system section
+   above, beside the port opacity limit. The claim this document
+   stands behind is: honest adapters get separate streams.
 
 ## Credits
 
