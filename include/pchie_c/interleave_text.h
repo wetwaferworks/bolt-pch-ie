@@ -12,6 +12,15 @@
  *
  * Bytes, not glyphs: the split is over raw bytes, so any encoding (ASCII, UTF-8, binary)
  * round-trips byte-exactly. Deterministic: identical input gives identical streams.
+ *
+ * Readability limit (Dec 18, 2026 review): the split guarantees separation and
+ * byte-exact reassembly, nothing more. A lone stream is not readable text: no
+ * tokenizer reads every second byte, and multibyte characters are torn across the
+ * two streams. Vision has a measured acceptance test for model hookup (the
+ * foveation signature); text has none yet. A real model is not to be wired to a
+ * text feed until a meaningful acceptance test for text exists, or the split
+ * moves to token or chunk level. See docs/notes/METACOGNATE.md, review targets
+ * (December 18, 2026).
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. Architecture by Jaydee Wetwork. */
 #ifndef PCHIE_C_INTERLEAVE_TEXT_H
 #define PCHIE_C_INTERLEAVE_TEXT_H

@@ -5,6 +5,7 @@ who holds it, since when, and why; remove the line when the work is merged.
 
 | File | Held by | Since | For |
 |------|---------|-------|-----|
+| docs/notes/METACOGNATE.md, include/pchie_c/interleave_text.h, CLAIMS.md | Elfie (Boardy review crew) | 2026-12-18 | pin Boardy's two external-review findings (text interleave readability limit; swap isolation claim narrowed beside the port-opacity limit) as a December 18, 2026 review round; branch boardy-pchie-findings-2026-12-18 in clone ~/workspace/bolt-pchie/boardy-review-2026-12-18, not edited in any other tree |
 | include/pchie_c/metacognate.h, src/harness/metacognate.c | Cortana | 2026-12-06 6:58 PM ET (edited earlier the same evening, before this file existed) | verify a pack once per sitting and reuse it (VERIFY_REUSED), shared readings (READING_SHARED) |
 | include/pchie_c/glimmer_process.h, src/harness/glimmer_process.c | Cortana | 2026-12-06 | the resident Glimmer engine, mirror/KV/GPU/draft switches, right hemisphere reusing the left's reading |
 | tools/pchie_pet.c | Cortana | 2026-12-06 | the speed-up switches, verify cache, timing report |
