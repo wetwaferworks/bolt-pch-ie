@@ -408,3 +408,179 @@ Full text and evidence: the crew findings file held by the coordinator; summary 
 - **Token statement:** No tokenizer measurement was available to this crew and none is claimed; whitespace is not equated with tokens anywhere in this workstream. Tokenizer-specific token counts: NOT RUN.
 - **Proposed correction:** None.
 - **Acceptance test:** None (measurements).
+
+## Crew E findings: verification, recovery and authorization (landed 2026-12-24)
+
+Full text and evidence: the crew findings and report files held by the coordinator. Count: 19 findings, 17 Confirmed, 2 Suspected. Critical 0, High 2, Medium 7 (1 Suspected), Low 6 (1 Suspected), Informational 4. Method: manual source inspection only. No builds were run and no tests were executed by this crew; this tree's own verification suites are NOT RUN in this workstream (see E-019). Process corrections recorded by the crew and accepted by the coordinator: the VSR reference documents named in the crew brief under bolt-vsr/vsr/ do not exist at that path; the crew read them read-only from the Stage 5 run record's vsr/ folder and touched nothing there. The crew also records that the six-class recovery classification does not exist in this tree (it is the bolt-vsr worktree's campaign_inspect module, absent here); this tree has the five-state anchor recovery machine, which audits sound. No autonomous restart, exact mid-task recovery, or expanded execution privilege exists anywhere in the territory, as the directive requires.
+
+### E-001: Durable write cannot replace an existing file on Windows
+
+- **Classification:** High
+- **Status:** Confirmed (code inspection; no Windows host test exists, see E-002)
+- **Location:** src/anchor/anchor_fs.c:91, bare `rename(tmp, path)` at the end of pchie_anchor_durable_write
+- **Affected behavior:** The single durable-write primitive under the whole lifecycle: source capture publication (src/core/source_capture.c:189), signing key advance (src/anchor/anchor.c:1846 to 1861), STH latest pointer (src/anchor/anchor.c:2032), CURRENT recording (src/core/run_close.c:576 to 585 and 700 to 710), incumbent registry advance (src/core/promotion.c:308 to 325). On Windows the C runtime rename does not replace an existing destination and fails; the tree itself states this rule in a sibling module (src/harness/pet_session.c:99 to 107, replace_file, using MoveFileExA with MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH), and no such call exists in src/anchor/, src/core/, or the verification tools. Consequence at this commit: on Windows the first durable write to a path succeeds and every later write to the same path fails. The signing key can never advance past its first save, CURRENT can be recorded once and never updated, and the incumbent registry can never advance.
+- **Proposed correction:** Give anchor_fs.c a platform replace step with the semantics pet_session.c already uses (MoveFileExA with MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH under _WIN32), keeping the POSIX path byte-identical.
+- **Acceptance test:** On a Windows host, two consecutive durable writes to one path both succeed and the second payload is what a reader sees; same sequence for key save, CURRENT update, and incumbent advance. Until a Windows host runs it, the platform case stays BLOCKED, matching battery case S-08 (CITED).
+
+### E-002: Windows durability limitation stands unresolved at this commit (named revisit)
+
+- **Classification:** High
+- **Status:** Confirmed
+- **Locations:** src/core/run_close.c:61 to 71 (fsync_dir); src/anchor/anchor_fs.c:111 to 118 (directory sync after rename); include/pchie_c/posix_compat.h:21 (fsync mapped to _commit); src/core/receipt.c:642 to 652 (key file write, Windows branch); tools/pchie_receipt.c:148 to 154 (tool durable_write, Windows branch); src/core/run_close.c:714 to 730 (orphan accounting unavailable under _WIN32)
+- **Affected behavior:** Every durability claim the publication path makes on Windows. Directory sync is a no-op off POSIX, so the syncs after staging, after the generations rename, after the CURRENT write, and in adoption do nothing on Windows; the directory sync inside the durable write silently skips on Windows; file fsync reaches Windows only as _commit and only via posix_compat.h; two Windows branches bypass even that (the Ed25519 key file write has no commit call at all, and the receipt tool's durable_write is a plain overwrite with no temp file, rename, or commit, so a crash mid-write leaves a torn file); orphan accounting returns unknown on Windows. The prior-state reference agrees (STORAGE-SEMANTICS.md, CITED: directory-entry durability on Windows UNKNOWN).
+- **Verdict on the revisit:** The limitation is real, present at 3b55247, and unresolved. Nothing in this tree certifies Windows durability, and the code, read strictly, does not claim to.
+- **Proposed correction:** A Windows durability pass over the five locations (directory handle sync via FlushFileBuffers on a directory handle, or an explicit documented non-guarantee surfaced in the publish report), plus the E-001 fix, verified on a real Windows host.
+- **Acceptance test:** Battery Storage group Windows case (S-08, CITED as BLOCKED) executed on a Windows host, including crash interruption between rename and CURRENT write, with post-restart classification by pchie_bundle_resolve_current.
+
+### E-003: Ignored synchronization return values (named revisit)
+
+- **Classification:** Medium
+- **Status:** Confirmed
+- **Locations:** src/anchor/anchor_fs.c:113 to 115 (fsync failure branch is an empty block commented "best-effort dir sync"; the durable write returns true regardless); src/anchor/anchor_fs.c:193 ((void)fsync on the lock stamp write); src/core/run_close.c:67 ((void)fsync inside fsync_dir, inherited by the sync points at :529, 571, 582, 710); src/anchor/anchor_recovery.c:446 ((void)fsync in fsync_parent_dir); src/anchor/anchor_recovery.c:576 ((void)fsync after torn-tail truncation); src/core/receipt.c:633 to 635 (fsync failure in the key file write explicitly ignored); tools/pchie_receipt.c:140 to 142 (fsync failure ignored in the tool's durable_write); src/harness/pet_session.c:72 ((void)fsync in sync_parent_dir); src/harness/pillars.c:450 (fsync failure branch an empty "best effort" block)
+- **Affected behavior:** Durability reporting accuracy. The current state is precise: payload fsyncs are checked everywhere in the territory (anchor_fs.c:89 and :135; pet_session.c:45 to 53, honored at :226, 433, 701, 1299; pillars.c:406 to 417); directory-entry and post-truncate syncs are best-effort, and their failure is indistinguishable from success in every return value and report the code produces.
+- **Proposed correction:** Record a durability-degraded flag in pchie_publish_report and the anchor report when a directory sync fails, and return it through the receipt tool's durable_write; keep the best-effort policy, stop reporting it as indistinguishable from full durability.
+- **Acceptance test:** Fault injection making directory fsync fail shows the degraded flag set and named in the operation's report, on publish, adopt, recover, and key write paths.
+
+### E-004: The ratchet journal writer never syncs, and its stdio results are unchecked
+
+- **Classification:** Medium
+- **Status:** Confirmed
+- **Locations:** src/anchor/anchor.c:1538 (writer open); :1557, 1594, 1615 (unchecked fprintf calls); :1620 to 1627 (writer close: fclose unchecked, no fsync anywhere in the writer)
+- **Affected behavior:** Journal durability at run close. pchie_run_session_close (src/core/run_close.c:373 to 380) appends the PCLOSE/1 terminal record through this writer and closes it under the comment "the file is complete on disk before the receipt producer re-reads it". In-process verification is internally consistent through the OS page cache, but no fsync ever touches the chain file in the session lifecycle, so a power loss after a reported close can lose journal bytes the receipt was signed over. Bundle publication stages the journal durably later (run_close.c:545 to 560), bounding the exposure to runs that crash between close and publication. The ratchet writer is the only journal writer in the lifecycle with no sync call at all (contrast pet_session.c:684 to 706 and anchor_fs.c:124 to 143).
+- **Proposed correction:** Check fprintf and fclose results in the writer, and fsync the chain file at writer close (or in session close before receipt production), reporting failure through the existing err channel.
+- **Acceptance test:** A close run under an fsync-counting shim shows exactly one file sync of the chain file before receipt production; a shim failing the sync makes close return false with the journal left in the documented closed-without-receipt state.
+
+### E-005: Journal analysis reads an unbounded journal into memory
+
+- **Classification:** Medium
+- **Status:** Confirmed
+- **Location:** src/core/receipt.c:1166 to 1193 (pchie_receipt_analyze_journal line loop)
+- **Affected behavior:** Verifier and receipt producer robustness against a malformed or hostile bundle. The loop getline()s the entire chain file and strdup()s every line with no cap on line count, line length, or total bytes, while bundle members are size-capped elsewhere (receipt read 262144 bytes at :1668, signature 4096 at :1699, staging members 67108864 at run_close.c:551). The bolt-vsr work added exactly these caps (CONF-3, CITED); a grep for PCHIE_RECEIPT_JOURNAL_MAX in this tree returns nothing: the caps are not here.
+- **Proposed correction:** Adopt caps of the same kind in analyze_journal, failing with a named error past the cap.
+- **Acceptance test:** A synthetic journal past each cap is refused with the cap named in the error; the Stage 4 bundle journal (CITED fixture identity) still analyzes cleanly.
+
+### E-006: Torn-tail truncation discards the torn bytes without preservation
+
+- **Classification:** Medium
+- **Status:** Confirmed
+- **Locations:** src/anchor/anchor_recovery.c:569 (truncate in pchie_anchor_recover); src/harness/pet_session.c:819 to 848 (repair_tail), called from the journal load path at :963
+- **Affected behavior:** Preservation of interrupted evidence. Both paths cut the file at the last complete record and keep no copy of the removed bytes; after truncation no later inspection can distinguish a torn write from a deliberate shortening. The bolt-vsr work fixed exactly this, backup-first, as CONF-1 and CONF-2 (CITED); that fix is not in this tree.
+- **Proposed correction:** Preserve the removed tail (or the full original) under a named sidecar path before truncating, and refuse when preservation fails, mirroring the CITED fix.
+- **Acceptance test:** Fault-injected torn tails in both journals recover to the same classification as today, with the removed bytes present byte-for-byte in the preservation file; a forced preservation failure leaves the journal byte-identical and recovery refused.
+
+### E-007: Anchor certification status: self-signed STH implemented, integrated certification withheld (named revisit)
+
+- **Classification:** Medium
+- **Status:** Confirmed (implementation half, by inspection) and CITED (withheld half, from the Stage 5 acceptance report)
+- **Locations:** src/anchor/anchor.c:1984 to 2040 (pchie_anchor_make_sth); src/anchor/anchor_cli.c:281 to 475 (witness_cosign); intake region :1517 to 1640; verify --policy via check_policy :594 to 690; plain verify :1721 to 1900
+- **Affected behavior:** What an anchor STH proves to a third party. An STH is signed by the log's own HBS key, so by itself it proves the log operator's consistency claim, nothing external. The independent attestation machinery exists and is well built (witness cosigning with pinned keys, held-head consistency proofs and rollback refusal, cosignature intake, threshold policy checking) but is optional at the point of use: pchie_anchor verify without --witness-pub and without --policy passes on the self-signature and internal checks alone. The Stage 5 acceptance report records the standing disposition: P1-ANCHOR-EMIT FAIL stands, integrated anchor certification withheld (CITED). Nothing in this tree changes that status; no code path here certifies an anchor log, and none claims to.
+- **Proposed correction:** None in code; documentary discipline. Reports generated from this tree should describe anchor output as "self-signed STH, witness cosignatures where collected", never as certified.
+- **Acceptance test:** Not applicable to code; the acceptance evidence would be JD and Gizmo disposition of P1-ANCHOR-EMIT, outside this audit.
+
+### E-008: Anchor verify trusts sth_latest.txt alone; an older genuine STH rolls the verified tree back silently
+
+- **Classification:** Medium
+- **Status:** Suspected (behavior derived from code reading; not executed by this crew)
+- **Location:** src/anchor/anchor_cli.c:1733 to 1760 (verify takes its STH exclusively from sth_latest.txt)
+- **Affected behavior:** Rollback detection by the standalone anchor verifier. Verify never opens sth/sth_<tree_size>.txt for comparison and never compares the latest STH's size against the largest STH present, so substituting an older, genuine, validly signed STH yields PASS for every record inside the smaller tree: each check is honestly recomputed against a rolled-back head. The recovery inspector is not fooled this way (src/anchor/anchor_recovery.c:300 to 390 scans the plausible STH range and credits coverage from the largest verified STH); the standalone verify command is the weak surface.
+- **Proposed correction:** In verify, cross-check sth_latest against sth/sth_<tree_size>.txt for byte equality and report the largest verified STH size in the directory alongside the one used.
+- **Acceptance test:** A fixture log with STHs at sizes 3 and 5 whose sth_latest is replaced by the size 3 STH: verify must report the rollback (FAIL or an explicit rolled-back notice) instead of PASS.
+
+### E-009: Present-day authorization is caller discipline, not code enforcement, on the promotion and publication paths
+
+- **Classification:** Medium
+- **Status:** Confirmed
+- **Locations:** src/core/receipt.c:2121 to 2134 (pchie_verify_bundle passes current_pol NULL); src/core/promotion.c:177 (promotion calls pchie_verify_bundle); src/core/run_close.c:533 (publication), :678 and :688 (adoption); tools/pchie_verify.c:76 and :124 to 125 (the only current-policy entry point, optional)
+- **Affected behavior:** The distinction between verified historical evidence and authorization for new execution. The distinction is correctly implemented inside the verifier: when a current policy is supplied, pchie_verify_bundle2 judges present-day authorization under it alone, fails the overall verdict when the current check fails, and reports historical_authorization and current_authorization separately (src/core/receipt.c:1825 to 1874; contract include/pchie_c/receipt.h:310 to 345). No path lets a historical signature substitute when the current policy is actually supplied. But no library path supplies it: promotion, publication, and adoption all call pchie_verify_bundle, whose signature has no current-policy parameter, so a key revoked after its receipts were issued still passes those paths whenever the caller hands them the archived policy, and their reports do not record that only historical authorization was judged. Only the standalone pchie_verify tool can judge current authorization, and only with --current-trust (absent the flag, current_authorization reports NOT_APPLICABLE).
+- **Proposed correction:** Add current-policy parameters to the promotion and publication entry points (a bundle3-style variant, as the bolt-vsr tree later did for the verifier, CITED), or at minimum record in the promotion and publish reports that authorization was judged historically only.
+- **Acceptance test:** A fixture whose signer is revoked in the current policy but valid in the archived policy: promotion and publication must refuse (or report the historical-only basis) while pchie_verify --current-trust already refuses today.
+
+### E-010: Promotion header claims a four-way binding the code does not check
+
+- **Classification:** Low
+- **Status:** Confirmed
+- **Locations:** include/pchie_c/promotion.h:158 to 166 (contract text); src/core/promotion.c:206 to 214 (promotion_verify_and_bind)
+- **Affected behavior:** Accuracy of the authorization binding claim. The header states the request binds authorization to one parent, one candidate, one trust policy, and one generation, re-checked against the manifest and the live incumbent. The code re-checks three (parent digest, candidate digest, trust policy id); no manifest field carries a generation id, none is compared, and req->generation_id serves only as publication label and registry record (promotion.c:479). Generation uniqueness is enforced separately by publication's duplicate refusal (run_close.c:476 to 481), a real control but a different one.
+- **Proposed correction:** Correct the header to name the three checked bindings and the separate duplicate-generation control, or add a generation field to the manifest and check it.
+- **Acceptance test:** Documentation review against promotion.c, or a mismatched-generation fixture refused at commit if the field is added.
+
+### E-011: Witness pin and held-head writes are allowed to fail silently inside witness_cosign
+
+- **Classification:** Low
+- **Status:** Confirmed
+- **Locations:** src/anchor/anchor_cli.c:433 ((void) cast on the trusted log pub pin write); src/anchor/anchor_cli.c:456 ((void) cast on the held-head write)
+- **Affected behavior:** Witness state durability. A failed pin write silently returns the witness to trust-on-first-use at the next cosign, weakening the LOG KEY CHANGED refusal that is the pin's purpose. A failed held-head write leaves the rollback baseline stale (that direction fails safer, but the witness has issued a cosignature its own records do not reflect). The neighboring witness-trust command does check its pin write (anchor_cli.c:879), so the discipline exists in the same file.
+- **Proposed correction:** Check both writes and refuse the cosignature when either fails, as witness-trust already does.
+- **Acceptance test:** A witness directory made unwritable after key load: cosign refuses and issues no cosignature line.
+
+### E-012: Receipt keygen's git-tree refusal is compiled out on Windows
+
+- **Classification:** Low
+- **Status:** Confirmed
+- **Location:** tools/pchie_receipt.c:54 to 81 (path_in_git_tree; the _WIN32 branch at :61 to 65 returns false unconditionally)
+- **Affected behavior:** The key discipline that secret keys live outside repositories. On POSIX the function walks ancestors for a .git entry and keygen refuses inside a tree; on Windows the check always answers "not in a tree", so the refusal can never fire. The key write itself refuses to overwrite, so the exposure is placement, not clobbering: a Windows operator can keygen into a repository and later commit the secret by accident, with no warning.
+- **Proposed correction:** Implement the ancestor walk for Windows paths (backslash separators) instead of returning false.
+- **Acceptance test:** On Windows, keygen --out inside a directory containing a .git entry refuses with the same message as POSIX.
+
+### E-013: Ed25519 secret key file on Windows: no restrictive permissions, no sync
+
+- **Classification:** Low
+- **Status:** Confirmed
+- **Location:** src/core/receipt.c:642 to 652 (Windows branch of write_text_excl), contrasted with :616 to 640 (POSIX branch)
+- **Affected behavior:** Secret key file protection at creation. The POSIX branch creates the file mode 0600 via open O_EXCL and fsyncs before close; the Windows branch uses fopen "wx", inherits default ACLs, and never calls _commit. The header contract (include/pchie_c/receipt.h:171 to 174) states only "The secret file is written mode 0600", a POSIX-only truth at this commit.
+- **Proposed correction:** Create the Windows file with an explicit restrictive ACL, or document the POSIX-only scope of the 0600 claim in receipt.h.
+- **Acceptance test:** On Windows, a generated secret key file's ACL grants the owner only; the header text matches the implemented guarantee on both platforms.
+
+### E-014: Signing key loader accepts an out-of-range next_q without complaint
+
+- **Classification:** Low
+- **Status:** Suspected (downstream effects are fail-closed; the gap is classification, not safety of signing)
+- **Locations:** src/anchor/anchor.c:1836 (strtoul into pchie_hbs_key_from_seed); src/anchor/anchor.c:590 to 608 (from_seed, no range check against PCHIE_HBS_LEAVES)
+- **Affected behavior:** Recovery classification of a corrupted or hand-edited key file. Signing itself is protected (sign_persist refuses at next_q >= PCHIE_HBS_LEAVES, anchor.c:1880 to 1886; hbs_sign likewise, :617 to 622), and inspection flags next_q at or below a used leaf as INCONSISTENT (anchor_recovery.c:410 to 414). But a key file whose next_q was rolled forward past every used leaf is not flagged as an integrity event in itself, and the burned-leaf accounting is bounded by PCHIE_HBS_LEAVES (:415 to 417): a rolled-forward key is indistinguishable from honest leaf burning.
+- **Proposed correction:** Refuse next_q > PCHIE_HBS_LEAVES at load, and have inspection flag next_q values inconsistent with the persisted STH set as their own condition.
+- **Acceptance test:** Key files with next_q of 1025 and of 4294967295 are refused at load with a named error; the recovery battery gains a case for each.
+
+### E-015: Anchor emit accepts a caller-asserted chain head with no re-derivation
+
+- **Classification:** Informational
+- **Status:** Confirmed
+- **Location:** src/anchor/anchor_cli.c:1041 to 1063 (the --chain-head / --chain-length fallback in emit)
+- **Affected behavior:** Provenance strength of anchor records created in manual mode. With --chain-file, emit re-derives the chain and cross-checks run id, genesis weights, and an optional expected head (:958 to 1030); with only --chain-head and --chain-length, the record commits to whatever head the caller typed, and the two forms produce identical record shapes. A documented usage mode, not a hidden path.
+- **Proposed correction:** None required; optionally mark manual-mode records in the emit output. The record format should not change (v1 and v2 canonical forms are frozen).
+- **Acceptance test:** Not applicable; observation only.
+
+### E-016: TESLA watcher tool discards the finish result; outcome is still fail-closed
+
+- **Classification:** Informational
+- **Status:** Confirmed
+- **Location:** tools/pchie_tesla_watcher.c:190 ((void)pchie_tesla_watcher_finish)
+- **Affected behavior:** None adverse. If finish fails, the output result stays at its initialized value whose all_verified is false, so the tool exits 1 rather than 0. Recorded so this ignored return is a known, judged instance in the E-003 landscape: benign by construction.
+- **Proposed correction:** None.
+- **Acceptance test:** Not applicable.
+
+### E-017: Attestation in src/auth is simulated, and is labeled and fenced as simulated
+
+- **Classification:** Informational
+- **Status:** Confirmed
+- **Locations:** include/pchie_c/stream_auth.h:1 to 4 ("simulated attestation"); src/auth/stream_auth.c:439 to 447 (quote signing is HMAC-SHA256 under a shared attestation key); :462 to 507 (appraisal); :790 to 804 (pchie_stream_auth_set_appraisal)
+- **Affected behavior:** None adverse. The quote mechanism is an HMAC under a shared key, not a hardware quote, and the code says so in its header and type names. Two fences are recorded as correct: appraisal requires nonce freshness, signature validity, measurement-set equality, and known-good registry membership before ATTESTED (:475 to 506), and a caller-supplied ATTESTED verdict is downgraded to REJECTED with a stated reason (:797 to 802). No path in src/auth lets an unverified attestation be upgraded.
+- **Proposed correction:** None.
+- **Acceptance test:** Not applicable.
+
+### E-018: Declare-then-memset census, Crew E territory (JD's rule)
+
+- **Classification:** Low
+- **Status:** Confirmed (all 9 instances are inside Crew F's tree-wide census, Appendix A of the audit report; this entry is the territory view)
+- **Locations:** src/anchor/anchor.c:1250, 1251; src/anchor/anchor.c:1874, 1875; src/anchor/anchor_recovery.c:255, 256; src/anchor/anchor_cli.c:1171, 1172; src/anchor/anchor_cli.c:1282, 1283; src/anchor/anchor_cli.c:1369, 1370; src/auth/stream_auth.c:521, 522; src/auth/stream_auth.c:779, 780; src/auth/stream_auth.c:782, 783. Adjacent harness instances found while scanning (recorded for the census): src/harness/body.c:328, 329; src/harness/body.c:762, 763; src/harness/reflect.c:388, 389. Tools and the harness lifecycle files (pillars.c, pet_session.c) contain no direct instances; the five verification tools contain no memset call at all. Parameter and pointed-to memsets are a different pattern and are recorded in the crew findings as leads, not violations.
+- **Proposed correction:** Rewrite the 9 direct instances as declaration initializers in the exemplar's form.
+- **Acceptance test:** A grep census of the territory returns zero direct instances; compilation and the anchor and auth suites (execution NOT RUN by this crew) pass unchanged.
+
+### E-019: The bolt-vsr acceptance battery does not transfer to this tree as PASS
+
+- **Classification:** Informational
+- **Status:** Confirmed (by file comparison and by the acceptance report's own tree identity section)
+- **Locations:** Comparison over 21 territory files (src/anchor 4, src/auth 2, src/core 6, tools 5, include/pchie_c 4)
+- **Affected behavior:** Any claim made about this tree on the strength of the Stage 5 VSR battery (72 cases: 63 PASS, 0 FAIL, 7 BLOCKED, 1 NOT RUN, 1 CITED). The battery ran against the bolt-vsr post-fix tree (build-id SHA-256 f7fcded27503928d64c498a299c6be98362c780cee251242c81a7f2c63fe4067). Every one of the 21 compared territory files differs between that tree and this tree at 3b55247 (whitespace-insensitive diffs also nonzero: src/core/receipt.c 1444 changed lines, src/core/run_close.c 439, src/anchor/anchor_fs.c 116, tools/pchie_verify.c 179). Whole modules the battery exercised do not exist in this tree (no campaign_inspect, stop_grant, worker_watch, temporal, durability, or verify_bundle3 code), so the battery groups resting on those modules have no counterpart code to transfer to; the remaining groups ran on code that differs from this tree in the very files under audit.
+- **Ruling applied by Crew E throughout:** battery results are CITED when they describe the shared C1 substrate's design intent or a fix whose presence or absence was verified independently in this tree (see E-005 and E-006, where the bolt-vsr fixes are absent here), and are never restated as PASS for this tree. This tree's own verification test files (tests/test_receipt.c, tests/test_c1_integration.c, tests/test_c1_refinements.c, tests/test_anchor_recovery.c, tests/test_anchor_verifier.c, tests/test_anchor_unit.c, tests/test_gate1_crash_recovery.c, tests/test_gate3_journal_tampering.c) exist but were not executed by this crew: NOT RUN.
+- **Proposed correction:** None. This entry exists so no later report converts the battery into a claim about main.
+- **Acceptance test:** None (informational).
