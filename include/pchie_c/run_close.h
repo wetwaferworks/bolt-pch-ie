@@ -64,34 +64,38 @@
 #include <stdint.h>
 
 #define PCHIE_PCLOSE_MAGIC "PCLOSE/1"
-#define PCHIE_PCLOSE_PAYLOAD_LEN 116 /* magic 8 | pre-head 32 | pre-length 8 | status 4 | manifest digest 32 | diff digest 32 */
+#define PCHIE_PCLOSE_PAYLOAD_LEN                                                                                       \
+	116 /* magic 8 | pre-head 32 | pre-length 8 | status 4 | manifest digest 32 | diff digest 32 */
 
-typedef struct {
-    pchie_hash_chain chain;
-    pchie_ratchet_file_writer writer;
-    pchie_manifest manifest; /* owned copy, valid when bound */
-    uint8_t manifest_full_digest[32];
-    uint8_t genesis_head[32];
-    char chainfile_path[1024];
-    char source_diff_path[1024]; /* "" when none supplied */
-    /* C1-R01 provenance registration (owned copies; see set_source_provenance) */
-    char prov_capture_path[1024];
-    char prov_diff_path[1024];
-    char prov_executable_path[1024];
-    pchie_source_file *prov_untracked; /* owned array; strings owned */
-    size_t prov_n_untracked;
-    int prov_registered;
-    int writer_open;
-    int bound;
-    int closed;
+typedef struct
+{
+	pchie_hash_chain chain;
+	pchie_ratchet_file_writer writer;
+	pchie_manifest manifest; /* owned copy, valid when bound */
+	uint8_t manifest_full_digest[32];
+	uint8_t genesis_head[32];
+	char chainfile_path[1024];
+	char source_diff_path[1024]; /* "" when none supplied */
+	/* C1-R01 provenance registration (owned copies; see set_source_provenance) */
+	char prov_capture_path[1024];
+	char prov_diff_path[1024];
+	char prov_executable_path[1024];
+	pchie_source_file *prov_untracked; /* owned array; strings owned */
+	size_t prov_n_untracked;
+	int prov_registered;
+	int writer_open;
+	int bound;
+	int closed;
 } pchie_run_session;
 
 /* Open a session: initialize the ratchet chain from the genesis and create
  * the chain file (the genesis line is written immediately). The genesis head
  * is then available via pchie_run_session_genesis_head so the caller can
  * build the manifest with JOURNAL_GENESIS_HEAD set before binding. */
-bool pchie_run_session_open(pchie_run_session *s, const char *chainfile_path,
-                            const pchie_ratchet_genesis *genesis, const char **err);
+bool pchie_run_session_open(pchie_run_session *s,
+							const char *chainfile_path,
+							const pchie_ratchet_genesis *genesis,
+							const char **err);
 void pchie_run_session_genesis_head(const pchie_run_session *s, uint8_t out[32]);
 
 /* Bind the manifest: its JOURNAL_GENESIS_HEAD must equal the session genesis
@@ -120,15 +124,17 @@ bool pchie_run_session_set_source_diff(pchie_run_session *s, const char *path, c
  * close at all: provenance is fail-closed, not caller-optional. The archive is published
  * as the bundle member source-capture.bin when a capture path sits next to the other
  * source members at publication time. */
-typedef struct {
-    const char *capture_path;    /* the PCSC/1 archive file written before execution */
-    const char *diff_path;       /* the tracked-diff file the archive was built from */
-    const pchie_source_file *untracked; /* the untracked set the archive was built from */
-    size_t n_untracked;          /* may be 0 with untracked == NULL */
-    const char *executable_path; /* the executable file the run executes */
+typedef struct
+{
+	const char *capture_path;			/* the PCSC/1 archive file written before execution */
+	const char *diff_path;				/* the tracked-diff file the archive was built from */
+	const pchie_source_file *untracked; /* the untracked set the archive was built from */
+	size_t n_untracked;					/* may be 0 with untracked == NULL */
+	const char *executable_path;		/* the executable file the run executes */
 } pchie_source_provenance;
-bool pchie_run_session_set_source_provenance(pchie_run_session *s, const pchie_source_provenance *prov,
-                                             const char **err);
+bool pchie_run_session_set_source_provenance(pchie_run_session *s,
+											 const pchie_source_provenance *prov,
+											 const char **err);
 
 /* Close the run: enforce the dirty-tree rule, append the terminal commit
  * record, freeze the journal, and produce the signed receipt. When pol is
@@ -138,10 +144,20 @@ bool pchie_run_session_set_source_provenance(pchie_run_session *s, const pchie_s
  * the session is closed; the receipt's bundle members are the manifest (the
  * caller's file), this session's chain file, the result artifact, and the
  * serialized receipt plus signature, ready for generation publication. */
-bool pchie_run_session_close(pchie_run_session *s, const uint8_t *salt, size_t salt_len, bool have_salt,
-                             const uint8_t result_digest[32], const char *result_id, uint32_t completion_status,
-                             const pchie_ed_key *key, const char *role, const pchie_trust_policy *pol,
-                             uint64_t signed_unix, pchie_receipt *out_receipt, uint8_t sig[64], const char **err);
+bool pchie_run_session_close(pchie_run_session *s,
+							 const uint8_t *salt,
+							 size_t salt_len,
+							 bool have_salt,
+							 const uint8_t result_digest[32],
+							 const char *result_id,
+							 uint32_t completion_status,
+							 const pchie_ed_key *key,
+							 const char *role,
+							 const pchie_trust_policy *pol,
+							 uint64_t signed_unix,
+							 pchie_receipt *out_receipt,
+							 uint8_t sig[64],
+							 const char **err);
 
 /* The "closed, receipt pending" state (fix run 2026-12-22, review M2). Close is
  * not atomic across its two halves: it appends the PCLOSE record and freezes the
@@ -164,20 +180,27 @@ void pchie_run_session_free(pchie_run_session *s);
 
 /* ---- generation publication (C1-A02) ---- */
 
-typedef struct {
-    char generation_dir[1200]; /* <root>/generations/<id> after success */
-    char staging_dir[1200];    /* the staging directory used (renamed away on success) */
-    pchie_verify_result verify; /* verification of the staged bundle */
+typedef struct
+{
+	char generation_dir[1200];	/* <root>/generations/<id> after success */
+	char staging_dir[1200];		/* the staging directory used (renamed away on success) */
+	pchie_verify_result verify; /* verification of the staged bundle */
 } pchie_publish_report;
 
 /* Publish the bundle in src_dir (manifest.pcmf, journal.chainfile,
  * result.bin, receipt.pcrc, receipt.sig, and source-diff.patch when present)
  * as generation `generation_id` under `root`. See the header for the
  * sequence and the refusal rules. rep may be NULL. */
-bool pchie_bundle_publish_generation(const char *root, const char *src_dir, const char *generation_id,
-                                     const pchie_trust_policy *pol, const char *profile,
-                                     const uint8_t *salt, size_t salt_len, bool have_salt,
-                                     pchie_publish_report *rep, const char **err);
+bool pchie_bundle_publish_generation(const char *root,
+									 const char *src_dir,
+									 const char *generation_id,
+									 const pchie_trust_policy *pol,
+									 const char *profile,
+									 const uint8_t *salt,
+									 size_t salt_len,
+									 bool have_salt,
+									 pchie_publish_report *rep,
+									 const char **err);
 
 /* Read <root>/CURRENT: the id of the most recently published generation. */
 bool pchie_bundle_read_current(const char *root, char *out, size_t cap, const char **err);
@@ -193,10 +216,15 @@ bool pchie_bundle_read_current(const char *root, char *out, size_t cap, const ch
  * recovery; a CURRENT that is missing, malformed, or names a generation that fails
  * verification is repairable by adoption. rep may be NULL. */
 bool pchie_bundle_resolve_current(const char *root, char *out_dir, size_t cap, const char **err);
-bool pchie_bundle_adopt_generation(const char *root, const char *generation_id,
-                                   const pchie_trust_policy *pol, const char *profile,
-                                   const uint8_t *salt, size_t salt_len, bool have_salt,
-                                   pchie_publish_report *rep, const char **err);
+bool pchie_bundle_adopt_generation(const char *root,
+								   const char *generation_id,
+								   const pchie_trust_policy *pol,
+								   const char *profile,
+								   const uint8_t *salt,
+								   size_t salt_len,
+								   bool have_salt,
+								   pchie_publish_report *rep,
+								   const char **err);
 
 /* Count orphaned staging directories under root (interrupted publications).
  * Returns -1 when the root cannot be listed. */

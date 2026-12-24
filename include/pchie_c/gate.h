@@ -16,15 +16,17 @@
 #define PCHIE_DEFAULT_REJECT_COUNT 12
 extern const int32_t pchie_default_strict_standin_reject_ids[PCHIE_DEFAULT_REJECT_COUNT];
 
-typedef struct {
-    int32_t *reject_ids;
-    size_t n_reject;
-    atomic_uint_least64_t reject_count; /* diagnostic only: never hashed */
-    atomic_int_least32_t last_reject_token;
-    uint64_t reject_set_hash;
+typedef struct
+{
+	int32_t *reject_ids;
+	size_t n_reject;
+	atomic_uint_least64_t reject_count; /* diagnostic only: never hashed */
+	atomic_int_least32_t last_reject_token;
+	uint64_t reject_set_hash;
 } pchie_reject_gate;
 
-/* Copies ids (negatives dropped, sorted, unique). False on allocation failure. For the default set (PchGate()) use pchie_reject_gate_init_default. */
+/* Copies ids (negatives dropped, sorted, unique). False on allocation failure. For the default set (PchGate()) use
+ * pchie_reject_gate_init_default. */
 bool pchie_reject_gate_init(pchie_reject_gate *g, const int32_t *ids, size_t n);
 bool pchie_reject_gate_init_default(pchie_reject_gate *g);
 void pchie_reject_gate_free(pchie_reject_gate *g);
@@ -36,9 +38,25 @@ bool pchie_reject_gate_is_bypass(const pchie_reject_gate *g); /* empty set: a st
 bool pchie_reject_gate_has(const pchie_reject_gate *g, int32_t token);
 
 /* PchGate: Pass takes ProposalTokens only. */
-typedef struct { const int32_t *ids; size_t n; } pchie_proposal_tokens;
-static inline pchie_proposal_tokens pchie_proposal_from(const int32_t *ids, size_t n) { pchie_proposal_tokens p = {ids, n}; return p; }
-static inline bool pchie_pch_gate_pass(pchie_reject_gate *g, pchie_proposal_tokens p) { return pchie_reject_gate_pass(g, p.ids, p.n); }
+typedef struct
+{
+	const int32_t *ids;
+	size_t n;
+} pchie_proposal_tokens;
+static inline pchie_proposal_tokens pchie_proposal_from(const int32_t *ids, size_t n)
+{
+	pchie_proposal_tokens p = {ids, n};
+	return p;
+}
+static inline bool pchie_pch_gate_pass(pchie_reject_gate *g, pchie_proposal_tokens p)
+{
+	return pchie_reject_gate_pass(g, p.ids, p.n);
+}
 /* AcceptAllGate */
-static inline bool pchie_accept_all_pass(const int32_t *path, size_t n) { (void)path; (void)n; return true; }
+static inline bool pchie_accept_all_pass(const int32_t *path, size_t n)
+{
+	(void)path;
+	(void)n;
+	return true;
+}
 #endif

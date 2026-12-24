@@ -28,9 +28,10 @@ bool pchie_grid_describe(const pchie_maze *g, pchie_buf *out);
 /* The answer key. */
 pchie_hemi_grade pchie_grid_grade(const pchie_maze *g, uint32_t move);
 
-typedef struct pchie_maze_list {
-    pchie_maze *v;
-    size_t n;
+typedef struct pchie_maze_list
+{
+	pchie_maze *v;
+	size_t n;
 } pchie_maze_list;
 void pchie_maze_list_free(pchie_maze_list *l);
 /* The states of a guided episode: every position on the key's shortest path, start included,

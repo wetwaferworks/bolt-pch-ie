@@ -6,17 +6,19 @@
 #define PCHIE_C_TERNARY_FOLDER_H
 #include "pchie_c/common.h"
 
-typedef struct pchie_ternary_entry {
-    char *name;      /* tensor name */
-    char *file;      /* a plain file name inside the folder */
-    char sha256[65]; /* 64 lowercase hex digits */
+typedef struct pchie_ternary_entry
+{
+	char *name;		 /* tensor name */
+	char *file;		 /* a plain file name inside the folder */
+	char sha256[65]; /* 64 lowercase hex digits */
 } pchie_ternary_entry;
 
-typedef struct pchie_ternary_folder {
-    char *dir;
-    char manifest_sha256[65];      /* of manifest.tsv as read ("" until a manifest checks out) */
-    pchie_ternary_entry *by_name;  /* sorted by name (std::map order) */
-    size_t n;
+typedef struct pchie_ternary_folder
+{
+	char *dir;
+	char manifest_sha256[65];	  /* of manifest.tsv as read ("" until a manifest checks out) */
+	pchie_ternary_entry *by_name; /* sorted by name (std::map order) */
+	size_t n;
 } pchie_ternary_folder;
 
 void pchie_ternary_folder_init(pchie_ternary_folder *t);
@@ -28,8 +30,8 @@ bool pchie_ternary_folder_parse(pchie_ternary_folder *t, const uint8_t *data, si
 const pchie_ternary_entry *pchie_ternary_folder_find(const pchie_ternary_folder *t, const char *name);
 /* Reads the file for a tensor (at most max_bytes) and checks its SHA-256 against the manifest.
  * On any failure out is left empty. */
-bool pchie_ternary_folder_read_verified(const pchie_ternary_folder *t, const char *name, uint64_t max_bytes,
-                                        pchie_buf *out, pchie_err *err);
+bool pchie_ternary_folder_read_verified(
+	const pchie_ternary_folder *t, const char *name, uint64_t max_bytes, pchie_buf *out, pchie_err *err);
 
 /* Reads a whole file, refusing one larger than max_bytes. */
 bool pchie_read_whole_file(const char *path, uint64_t max_bytes, pchie_buf *out, pchie_err *err);

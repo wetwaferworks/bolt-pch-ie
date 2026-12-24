@@ -7,34 +7,37 @@
 #define PCHIE_C_MAZE_H
 #include "pchie_c/common.h"
 
-typedef enum pchie_cell {
-    PCHIE_CELL_FLOOR = 0,
-    PCHIE_CELL_WALL = 1,
-    PCHIE_CELL_START = 2,
-    PCHIE_CELL_KEYA = 3,
-    PCHIE_CELL_DOORA = 4,
-    PCHIE_CELL_EXIT = 5,
-    PCHIE_CELL_PIT = 6
+typedef enum pchie_cell
+{
+	PCHIE_CELL_FLOOR = 0,
+	PCHIE_CELL_WALL = 1,
+	PCHIE_CELL_START = 2,
+	PCHIE_CELL_KEYA = 3,
+	PCHIE_CELL_DOORA = 4,
+	PCHIE_CELL_EXIT = 5,
+	PCHIE_CELL_PIT = 6
 } pchie_cell;
 
 /* Action ids avoid the default PchGate reject set and EOS / <turn|>. */
-typedef enum pchie_action {
-    PCHIE_ACT_NORTH = 7,
-    PCHIE_ACT_SOUTH = 8,
-    PCHIE_ACT_EAST = 9,
-    PCHIE_ACT_WEST = 10,
-    PCHIE_ACT_PICKUP = 11,
-    PCHIE_ACT_USE = 12
+typedef enum pchie_action
+{
+	PCHIE_ACT_NORTH = 7,
+	PCHIE_ACT_SOUTH = 8,
+	PCHIE_ACT_EAST = 9,
+	PCHIE_ACT_WEST = 10,
+	PCHIE_ACT_PICKUP = 11,
+	PCHIE_ACT_USE = 12
 } pchie_action;
 
 #define PCHIE_MAZE_DEFAULT_W 16
 #define PCHIE_MAZE_DEFAULT_H 16
 
-typedef struct pchie_maze {
-    uint64_t seed;
-    int w, h, x, y;
-    bool have_key, door_open;
-    uint8_t *cells; /* w * h pchie_cell values, row-major; owned */
+typedef struct pchie_maze
+{
+	uint64_t seed;
+	int w, h, x, y;
+	bool have_key, door_open;
+	uint8_t *cells; /* w * h pchie_cell values, row-major; owned */
 } pchie_maze;
 
 uint64_t pchie_splitmix64(uint64_t x);
@@ -73,9 +76,10 @@ bool pchie_maze_equal(const pchie_maze *a, const pchie_maze *b);
 #define PCHIE_ORACLE_GO_TO_DOORA 7u
 #define PCHIE_ORACLE_USE_KEYA 8u
 
-typedef struct pchie_action_list {
-    pchie_action *v;
-    size_t n;
+typedef struct pchie_action_list
+{
+	pchie_action *v;
+	size_t n;
 } pchie_action_list;
 void pchie_action_list_free(pchie_action_list *l);
 

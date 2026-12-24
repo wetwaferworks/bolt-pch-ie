@@ -41,25 +41,31 @@
 
 /* One untracked source file to preserve: rel_path is its path relative to the tree root
  * (the identity inside the archive); abs_path is where its contents are read from. */
-typedef struct {
-    const char *rel_path;
-    const char *abs_path;
+typedef struct
+{
+	const char *rel_path;
+	const char *abs_path;
 } pchie_source_file;
 
 /* Build the canonical archive from the tracked diff file and the untracked set, write it
  * durably to out_path, and return its SHA-256 in digest_out. The untracked set is sorted
  * by rel_path internally; duplicate or malformed relative paths are refused. */
-bool pchie_source_capture_write(const char *out_path, const char *diff_abs_path,
-                                const pchie_source_file *untracked, size_t n_untracked,
-                                uint8_t digest_out[32], const char **err);
+bool pchie_source_capture_write(const char *out_path,
+								const char *diff_abs_path,
+								const pchie_source_file *untracked,
+								size_t n_untracked,
+								uint8_t digest_out[32],
+								const char **err);
 
 /* Rebuild the canonical archive in memory from the same inputs and return its digest,
  * without writing anything. At completion this is compared against the digest committed
  * before execution: any change to the diff or to an untracked file since capture changes
  * the digest. */
 bool pchie_source_capture_rebuild_digest(const char *diff_abs_path,
-                                         const pchie_source_file *untracked, size_t n_untracked,
-                                         uint8_t digest_out[32], const char **err);
+										 const pchie_source_file *untracked,
+										 size_t n_untracked,
+										 uint8_t digest_out[32],
+										 const char **err);
 
 /* Verify an archive file: its whole-archive SHA-256 must equal expected_digest (when
  * expected_digest is non-NULL), it must parse under the PCSC/1 rules, and every entry's

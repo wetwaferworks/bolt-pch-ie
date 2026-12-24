@@ -32,12 +32,13 @@
  * sitting: STUB the interpreters are scripted placeholders; TWIN the right hemisphere
  * takes the left's reading; INDEPENDENT each hemisphere reads for itself; RECOMBINANT
  * distinct parent packs sit in the two hemispheres under metacognate integration. */
-typedef enum {
-    PCHIE_PET_HEMI_MODE_UNSPEC = 0,
-    PCHIE_PET_HEMI_MODE_STUB,
-    PCHIE_PET_HEMI_MODE_TWIN,
-    PCHIE_PET_HEMI_MODE_INDEPENDENT,
-    PCHIE_PET_HEMI_MODE_RECOMBINANT
+typedef enum
+{
+	PCHIE_PET_HEMI_MODE_UNSPEC = 0,
+	PCHIE_PET_HEMI_MODE_STUB,
+	PCHIE_PET_HEMI_MODE_TWIN,
+	PCHIE_PET_HEMI_MODE_INDEPENDENT,
+	PCHIE_PET_HEMI_MODE_RECOMBINANT
 } pchie_pet_hemi_mode;
 
 /* "unspecified", "stub", "twin", "independent", "recombinant" ("unknown" out of range). */
@@ -45,15 +46,16 @@ const char *pchie_pet_hemi_mode_name(pchie_pet_hemi_mode m);
 /* Parse a mode name (the flag spellings above, without UNSPEC). False on any other text. */
 bool pchie_pet_hemi_mode_from_name(const char *s, pchie_pet_hemi_mode *out);
 
-typedef struct {
-    /* -1 = not given on the command line */
-    int resident, gpu, spec, twin, stream, prefix_kv;
-    int mode;          /* a pchie_pet_hemi_mode; UNSPEC = not given on the command line */
-    int mode_conflict; /* set by resolve: a named mode and an explicit twin switch disagreed; the mode won */
-    int bare;      /* 1: touch nothing */
-    int reverify;  /* 1: ignore the verify cache */
-    int legacy;    /* set by resolve: the original engine, which takes none of the switches */
-    const char *mirror, *kv, *verify_cache;
+typedef struct
+{
+	/* -1 = not given on the command line */
+	int resident, gpu, spec, twin, stream, prefix_kv;
+	int mode;		   /* a pchie_pet_hemi_mode; UNSPEC = not given on the command line */
+	int mode_conflict; /* set by resolve: a named mode and an explicit twin switch disagreed; the mode won */
+	int bare;		   /* 1: touch nothing */
+	int reverify;	   /* 1: ignore the verify cache */
+	int legacy;		   /* set by resolve: the original engine, which takes none of the switches */
+	const char *mirror, *kv, *verify_cache;
 } pchie_pet_engine_opts;
 
 void pchie_pet_engine_opts_init(pchie_pet_engine_opts *o);
@@ -66,8 +68,10 @@ bool pchie_pet_engine_opts_parse(pchie_pet_engine_opts *o, int argc, char **argv
 void pchie_pet_engine_opts_resolve(pchie_pet_engine_opts *o, const char *engine);
 /* Set the adapters (left, right) from resolved options. self_dir (may be NULL) is where
  * the prefix KV file goes. Nothing is set when o->bare. */
-void pchie_pet_engine_apply(const pchie_pet_engine_opts *o, pchie_glimmer_process *left, pchie_glimmer_process *right,
-                            const char *self_dir);
+void pchie_pet_engine_apply(const pchie_pet_engine_opts *o,
+							pchie_glimmer_process *left,
+							pchie_glimmer_process *right,
+							const char *self_dir);
 /* One line saying what was resolved, for a log. */
 void pchie_pet_engine_describe(const pchie_pet_engine_opts *o, FILE *f);
 #endif

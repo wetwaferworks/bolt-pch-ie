@@ -77,59 +77,63 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum {
-    PCHIE_BODY_EV_STATE = 32,    /* u32be field mask | i32be pos_x | i32be pos_y | u8 facing | u8 posture |
-                                    u8 activity | u8 animation | u64be tick: the RESULTING state after a
-                                    transition or a walking step */
-    PCHIE_BODY_EV_BOOTSTRAP = 33 /* i32be pos_x | i32be pos_y | u8 facing | u8 posture | u8 activity |
-                                    u8 animation: the harness-bootstrapped first AnimState */
+enum
+{
+	PCHIE_BODY_EV_STATE = 32,	 /* u32be field mask | i32be pos_x | i32be pos_y | u8 facing | u8 posture |
+									u8 activity | u8 animation | u64be tick: the RESULTING state after a
+									transition or a walking step */
+	PCHIE_BODY_EV_BOOTSTRAP = 33 /* i32be pos_x | i32be pos_y | u8 facing | u8 posture | u8 activity |
+									u8 animation: the harness-bootstrapped first AnimState */
 };
 
 /* ---- the vocabularies of the schema (read-only tables, like the emotion
  * vocabulary: count and name-by-index are the whole surface) ---- */
 
 /* FacingDirection: four-directional, brief section 3. */
-typedef enum {
-    PCHIE_FACING_DOWN = 0,
-    PCHIE_FACING_LEFT = 1,
-    PCHIE_FACING_RIGHT = 2,
-    PCHIE_FACING_UP = 3,
-    PCHIE_FACING_COUNT = 4
+typedef enum
+{
+	PCHIE_FACING_DOWN = 0,
+	PCHIE_FACING_LEFT = 1,
+	PCHIE_FACING_RIGHT = 2,
+	PCHIE_FACING_UP = 3,
+	PCHIE_FACING_COUNT = 4
 } pchie_facing;
 
 /* Posture: the body's physical attitude. Walking is an activity/animation, not
  * a posture: a walking body stands. */
-typedef enum {
-    PCHIE_POSTURE_STANDING = 0,
-    PCHIE_POSTURE_SITTING = 1,           /* at a desk, on a chair */
-    PCHIE_POSTURE_KNEELING = 2,          /* beside the cat, at the litter box */
-    PCHIE_POSTURE_LYING = 3,             /* resting or sleeping in bed */
-    PCHIE_POSTURE_SEATED_MEDITATION = 4, /* on the cushion, legs folded */
-    PCHIE_POSTURE_COUNT = 5
+typedef enum
+{
+	PCHIE_POSTURE_STANDING = 0,
+	PCHIE_POSTURE_SITTING = 1,			 /* at a desk, on a chair */
+	PCHIE_POSTURE_KNEELING = 2,			 /* beside the cat, at the litter box */
+	PCHIE_POSTURE_LYING = 3,			 /* resting or sleeping in bed */
+	PCHIE_POSTURE_SEATED_MEDITATION = 4, /* on the cushion, legs folded */
+	PCHIE_POSTURE_COUNT = 5
 } pchie_posture;
 
 /* CurrentActivity: the environmental/cognitive activities of brief section 4.
  * These name what the harness is doing; the body represents them. */
-typedef enum {
-    PCHIE_ACTIVITY_IDLE = 0,
-    PCHIE_ACTIVITY_WALKING = 1,
-    PCHIE_ACTIVITY_SITTING = 2,
-    PCHIE_ACTIVITY_READING = 3,
-    PCHIE_ACTIVITY_STUDYING = 4,
-    PCHIE_ACTIVITY_GAMING = 5,
-    PCHIE_ACTIVITY_PONDERING = 6,
-    PCHIE_ACTIVITY_MEDITATING = 7,
-    PCHIE_ACTIVITY_CHANGING = 8, /* wardrobe interaction */
-    PCHIE_ACTIVITY_INSPECTING = 9, /* facing the mirror */
-    PCHIE_ACTIVITY_FEEDING_CAT = 10,
-    PCHIE_ACTIVITY_PETTING_CAT = 11,
-    PCHIE_ACTIVITY_CLEANING = 12, /* the litter box */
-    PCHIE_ACTIVITY_ANSWERING_DOOR = 13,
-    PCHIE_ACTIVITY_RESTING = 14,
-    PCHIE_ACTIVITY_SLEEPING = 15,
-    PCHIE_ACTIVITY_DREAMING = 16,
-    PCHIE_ACTIVITY_WAKING = 17,
-    PCHIE_ACTIVITY_COUNT = 18
+typedef enum
+{
+	PCHIE_ACTIVITY_IDLE = 0,
+	PCHIE_ACTIVITY_WALKING = 1,
+	PCHIE_ACTIVITY_SITTING = 2,
+	PCHIE_ACTIVITY_READING = 3,
+	PCHIE_ACTIVITY_STUDYING = 4,
+	PCHIE_ACTIVITY_GAMING = 5,
+	PCHIE_ACTIVITY_PONDERING = 6,
+	PCHIE_ACTIVITY_MEDITATING = 7,
+	PCHIE_ACTIVITY_CHANGING = 8,   /* wardrobe interaction */
+	PCHIE_ACTIVITY_INSPECTING = 9, /* facing the mirror */
+	PCHIE_ACTIVITY_FEEDING_CAT = 10,
+	PCHIE_ACTIVITY_PETTING_CAT = 11,
+	PCHIE_ACTIVITY_CLEANING = 12, /* the litter box */
+	PCHIE_ACTIVITY_ANSWERING_DOOR = 13,
+	PCHIE_ACTIVITY_RESTING = 14,
+	PCHIE_ACTIVITY_SLEEPING = 15,
+	PCHIE_ACTIVITY_DREAMING = 16,
+	PCHIE_ACTIVITY_WAKING = 17,
+	PCHIE_ACTIVITY_COUNT = 18
 } pchie_activity;
 
 /* Animation: the current clip id. Clip names parallel the activity table of
@@ -138,78 +142,87 @@ typedef enum {
  * not invent cognitive activity the harness did not supply: clips change only
  * through pchie_body_apply / pchie_body_step, alongside the activity they
  * present. */
-typedef enum {
-    PCHIE_CLIP_IDLE = 0,
-    PCHIE_CLIP_WALK = 1,
-    PCHIE_CLIP_SIT = 2,
-    PCHIE_CLIP_READ = 3,
-    PCHIE_CLIP_STUDY = 4,
-    PCHIE_CLIP_GAME = 5,
-    PCHIE_CLIP_PONDER = 6,
-    PCHIE_CLIP_MEDITATE = 7,
-    PCHIE_CLIP_CHANGE = 8,
-    PCHIE_CLIP_MIRROR = 9,
-    PCHIE_CLIP_FEED_CAT = 10,
-    PCHIE_CLIP_PET_CAT = 11,
-    PCHIE_CLIP_CLEAN = 12,
-    PCHIE_CLIP_DOOR = 13,
-    PCHIE_CLIP_REST = 14,
-    PCHIE_CLIP_SLEEP = 15,
-    PCHIE_CLIP_DREAM = 16,
-    PCHIE_CLIP_WAKE = 17,
-    PCHIE_CLIP_COUNT = 18
+typedef enum
+{
+	PCHIE_CLIP_IDLE = 0,
+	PCHIE_CLIP_WALK = 1,
+	PCHIE_CLIP_SIT = 2,
+	PCHIE_CLIP_READ = 3,
+	PCHIE_CLIP_STUDY = 4,
+	PCHIE_CLIP_GAME = 5,
+	PCHIE_CLIP_PONDER = 6,
+	PCHIE_CLIP_MEDITATE = 7,
+	PCHIE_CLIP_CHANGE = 8,
+	PCHIE_CLIP_MIRROR = 9,
+	PCHIE_CLIP_FEED_CAT = 10,
+	PCHIE_CLIP_PET_CAT = 11,
+	PCHIE_CLIP_CLEAN = 12,
+	PCHIE_CLIP_DOOR = 13,
+	PCHIE_CLIP_REST = 14,
+	PCHIE_CLIP_SLEEP = 15,
+	PCHIE_CLIP_DREAM = 16,
+	PCHIE_CLIP_WAKE = 17,
+	PCHIE_CLIP_COUNT = 18
 } pchie_clip;
 
-const char *pchie_facing_name(int facing);      /* NULL when out of range */
-const char *pchie_posture_name(int posture);    /* NULL when out of range */
-const char *pchie_activity_name(int activity);  /* NULL when out of range */
-const char *pchie_clip_name(int clip);          /* NULL when out of range */
+const char *pchie_facing_name(int facing);	   /* NULL when out of range */
+const char *pchie_posture_name(int posture);   /* NULL when out of range */
+const char *pchie_activity_name(int activity); /* NULL when out of range */
+const char *pchie_clip_name(int clip);		   /* NULL when out of range */
 
 /* The deterministic clip table: how many frames a clip has and how many
  * environment ticks each frame lasts. The frame index of a running clip is
  * (ticks_in_clip / ticks_per_frame) % frames: a pure function of the tick, so
  * any two runs of the same activity script show the same frames. */
-typedef struct {
-    int frames;
-    int ticks_per_frame;
+typedef struct
+{
+	int frames;
+	int ticks_per_frame;
 } pchie_clip_info;
 bool pchie_clip_info_get(int clip, pchie_clip_info *out); /* false when out of range */
 
 /* The home position: where the bootstrap AnimState stands (environment
  * coordinates, the environment engine's units; the room's percentage grid). */
-enum { PCHIE_BODY_HOME_X = 50, PCHIE_BODY_HOME_Y = 55 };
+enum
+{
+	PCHIE_BODY_HOME_X = 50,
+	PCHIE_BODY_HOME_Y = 55
+};
 
 /* ---- the AnimState (first-class in the AvatarState) ---- */
-typedef struct {
-    int animation;     /* pchie_clip: the current clip id */
-    int frame_index;   /* the current frame within the clip, derived from the tick */
-    int facing;        /* pchie_facing */
-    int posture;       /* pchie_posture */
-    int32_t position_x; /* environment coordinates */
-    int32_t position_y;
-    uint64_t tick;      /* environment ticks since bootstrap (or restore) */
-    uint64_t clip_tick; /* ticks elapsed in the current clip: the frame phase */
+typedef struct
+{
+	int animation;		/* pchie_clip: the current clip id */
+	int frame_index;	/* the current frame within the clip, derived from the tick */
+	int facing;			/* pchie_facing */
+	int posture;		/* pchie_posture */
+	int32_t position_x; /* environment coordinates */
+	int32_t position_y;
+	uint64_t tick;		/* environment ticks since bootstrap (or restore) */
+	uint64_t clip_tick; /* ticks elapsed in the current clip: the frame phase */
 } pchie_anim_state;
 
 /* ---- the six anatomical components (brief sections 2 and 7) ---- */
-typedef enum {
-    PCHIE_COMPONENT_HEAD = 0,
-    PCHIE_COMPONENT_TORSO = 1,
-    PCHIE_COMPONENT_ARM_LEFT = 2,
-    PCHIE_COMPONENT_ARM_RIGHT = 3,
-    PCHIE_COMPONENT_LEG_LEFT = 4,
-    PCHIE_COMPONENT_LEG_RIGHT = 5,
-    PCHIE_COMPONENT_COUNT = 6
+typedef enum
+{
+	PCHIE_COMPONENT_HEAD = 0,
+	PCHIE_COMPONENT_TORSO = 1,
+	PCHIE_COMPONENT_ARM_LEFT = 2,
+	PCHIE_COMPONENT_ARM_RIGHT = 3,
+	PCHIE_COMPONENT_LEG_LEFT = 4,
+	PCHIE_COMPONENT_LEG_RIGHT = 5,
+	PCHIE_COMPONENT_COUNT = 6
 } pchie_component_id;
 
-typedef struct {
-    bool present;     /* the component exists in the body schema */
-    int16_t anchor_x; /* sprite anchor on the base canvas (brief section 3: 32x48) */
-    int16_t anchor_y;
-    char part_name[PCHIE_AVATAR_NAME_CAP]; /* the avatar-record part this component renders
-                                              ("head", "body", "arm_left", ...): the decided
-                                              record's own words describe the part; the body
-                                              only anchors it */
+typedef struct
+{
+	bool present;	  /* the component exists in the body schema */
+	int16_t anchor_x; /* sprite anchor on the base canvas (brief section 3: 32x48) */
+	int16_t anchor_y;
+	char part_name[PCHIE_AVATAR_NAME_CAP]; /* the avatar-record part this component renders
+											  ("head", "body", "arm_left", ...): the decided
+											  record's own words describe the part; the body
+											  only anchors it */
 } pchie_body_component;
 
 /* ---- the composed emotional expression (brief section 5) ----
@@ -217,69 +230,76 @@ typedef struct {
  * posture/arm choices plus an expressive indicator, composed from the
  * authoritative emotion vector. 34 emotions compose through one table; there
  * are not, and must never be, 34 expression models. */
-typedef enum {
-    PCHIE_EYE_NEUTRAL = 0,
-    PCHIE_EYE_HAPPY_CLOSED = 1, /* upturned arcs */
-    PCHIE_EYE_WIDE = 2,
-    PCHIE_EYE_HALF_LIDDED = 3,
-    PCHIE_EYE_DOWNCAST = 4,
-    PCHIE_EYE_STARRY = 5,
-    PCHIE_EYE_COUNT = 6
+typedef enum
+{
+	PCHIE_EYE_NEUTRAL = 0,
+	PCHIE_EYE_HAPPY_CLOSED = 1, /* upturned arcs */
+	PCHIE_EYE_WIDE = 2,
+	PCHIE_EYE_HALF_LIDDED = 3,
+	PCHIE_EYE_DOWNCAST = 4,
+	PCHIE_EYE_STARRY = 5,
+	PCHIE_EYE_COUNT = 6
 } pchie_eye_shape;
-typedef enum {
-    PCHIE_MOUTH_NEUTRAL = 0,
-    PCHIE_MOUTH_SMILE = 1,
-    PCHIE_MOUTH_GRIN = 2,
-    PCHIE_MOUTH_SMALL_O = 3,
-    PCHIE_MOUTH_FROWN = 4,
-    PCHIE_MOUTH_FLAT = 5,
-    PCHIE_MOUTH_OPEN = 6,
-    PCHIE_MOUTH_COUNT = 7
+typedef enum
+{
+	PCHIE_MOUTH_NEUTRAL = 0,
+	PCHIE_MOUTH_SMILE = 1,
+	PCHIE_MOUTH_GRIN = 2,
+	PCHIE_MOUTH_SMALL_O = 3,
+	PCHIE_MOUTH_FROWN = 4,
+	PCHIE_MOUTH_FLAT = 5,
+	PCHIE_MOUTH_OPEN = 6,
+	PCHIE_MOUTH_COUNT = 7
 } pchie_mouth_shape;
-typedef enum {
-    PCHIE_HEAD_LEVEL = 0,
-    PCHIE_HEAD_TILTED = 1,
-    PCHIE_HEAD_BOWED = 2,
-    PCHIE_HEAD_RAISED = 3,
-    PCHIE_HEAD_COUNT = 4
+typedef enum
+{
+	PCHIE_HEAD_LEVEL = 0,
+	PCHIE_HEAD_TILTED = 1,
+	PCHIE_HEAD_BOWED = 2,
+	PCHIE_HEAD_RAISED = 3,
+	PCHIE_HEAD_COUNT = 4
 } pchie_head_orientation;
-typedef enum {
-    PCHIE_POSTURE_MOD_NEUTRAL = 0,
-    PCHIE_POSTURE_MOD_SLUMPED = 1,
-    PCHIE_POSTURE_MOD_UPRIGHT = 2,
-    PCHIE_POSTURE_MOD_TENSE = 3,
-    PCHIE_POSTURE_MOD_RELAXED = 4,
-    PCHIE_POSTURE_MOD_COUNT = 5
+typedef enum
+{
+	PCHIE_POSTURE_MOD_NEUTRAL = 0,
+	PCHIE_POSTURE_MOD_SLUMPED = 1,
+	PCHIE_POSTURE_MOD_UPRIGHT = 2,
+	PCHIE_POSTURE_MOD_TENSE = 3,
+	PCHIE_POSTURE_MOD_RELAXED = 4,
+	PCHIE_POSTURE_MOD_COUNT = 5
 } pchie_posture_modifier;
-typedef enum {
-    PCHIE_ARMS_NEUTRAL = 0,
-    PCHIE_ARMS_RAISED = 1,
-    PCHIE_ARMS_FOLDED = 2,
-    PCHIE_ARMS_REACHING = 3,
-    PCHIE_ARMS_COUNT = 4
+typedef enum
+{
+	PCHIE_ARMS_NEUTRAL = 0,
+	PCHIE_ARMS_RAISED = 1,
+	PCHIE_ARMS_FOLDED = 2,
+	PCHIE_ARMS_REACHING = 3,
+	PCHIE_ARMS_COUNT = 4
 } pchie_arm_position;
-typedef enum {
-    PCHIE_INDICATOR_NONE = 0,
-    PCHIE_INDICATOR_HEARTS = 1,
-    PCHIE_INDICATOR_SPARKLE = 2,
-    PCHIE_INDICATOR_SWEAT = 3,
-    PCHIE_INDICATOR_QUESTION = 4,
-    PCHIE_INDICATOR_EXCLAIM = 5,
-    PCHIE_INDICATOR_ANGER = 6, /* the popped vein of the manga vocabulary */
-    PCHIE_INDICATOR_MUSIC = 7,
-    PCHIE_INDICATOR_COUNT = 8
+typedef enum
+{
+	PCHIE_INDICATOR_NONE = 0,
+	PCHIE_INDICATOR_HEARTS = 1,
+	PCHIE_INDICATOR_SPARKLE = 2,
+	PCHIE_INDICATOR_SWEAT = 3,
+	PCHIE_INDICATOR_QUESTION = 4,
+	PCHIE_INDICATOR_EXCLAIM = 5,
+	PCHIE_INDICATOR_ANGER = 6, /* the popped vein of the manga vocabulary */
+	PCHIE_INDICATOR_MUSIC = 7,
+	PCHIE_INDICATOR_COUNT = 8
 } pchie_indicator;
 
-typedef struct {
-    int top_emotion; /* index into the 34-emotion vocabulary, or -1 when no
-                        emotion is set: the emotion this descriptor represents */
-    uint8_t top_value; /* the top emotion's authoritative value (0 when none set) */
-    uint8_t eye_shape; /* pchie_eye_shape */
-    uint8_t mouth_shape; /* pchie_mouth_shape */
-    uint8_t head_orientation; /* pchie_head_orientation */
-    uint8_t posture_modifier; /* pchie_posture_modifier */
-    uint8_t arm_position;     /* pchie_arm_position */
-    uint8_t indicator;        /* pchie_indicator */
+typedef struct
+{
+	int top_emotion;		  /* index into the 34-emotion vocabulary, or -1 when no
+								 emotion is set: the emotion this descriptor represents */
+	uint8_t top_value;		  /* the top emotion's authoritative value (0 when none set) */
+	uint8_t eye_shape;		  /* pchie_eye_shape */
+	uint8_t mouth_shape;	  /* pchie_mouth_shape */
+	uint8_t head_orientation; /* pchie_head_orientation */
+	uint8_t posture_modifier; /* pchie_posture_modifier */
+	uint8_t arm_position;	  /* pchie_arm_position */
+	uint8_t indicator;		  /* pchie_indicator */
 } pchie_expression;
 
 const char *pchie_eye_shape_name(int v);
@@ -296,7 +316,8 @@ const char *pchie_indicator_name(int v);
  * function is representation only (brief section 5): its inputs are const, it
  * holds no pillar handle, and it cannot write back into the emotion state. */
 void pchie_body_compose_expression(const uint8_t emotion[PCHIE_EMOTION_COUNT],
-                                   const bool emotion_set[PCHIE_EMOTION_COUNT], pchie_expression *out);
+								   const bool emotion_set[PCHIE_EMOTION_COUNT],
+								   pchie_expression *out);
 /* Byte-exact structural equality of two descriptors. */
 bool pchie_expression_equal(const pchie_expression *a, const pchie_expression *b);
 
@@ -307,29 +328,31 @@ bool pchie_expression_equal(const pchie_expression *a, const pchie_expression *b
  * accessories. When appearance_state is PCHIE_BODY_APPEARANCE_UNDECIDED the
  * digest is zero, the form is empty and both garment lists are empty: the
  * snapshot says so plainly and carries no invented face. */
-enum {
-    PCHIE_BODY_APPEARANCE_UNDECIDED = 0,
-    PCHIE_BODY_APPEARANCE_DECIDED = 1,
-    PCHIE_BODY_MAX_OUTFIT = PCHIE_AVATAR_MAX_GARMENTS,
-    PCHIE_BODY_MAX_ACCESSORIES = PCHIE_AVATAR_MAX_GARMENTS
+enum
+{
+	PCHIE_BODY_APPEARANCE_UNDECIDED = 0,
+	PCHIE_BODY_APPEARANCE_DECIDED = 1,
+	PCHIE_BODY_MAX_OUTFIT = PCHIE_AVATAR_MAX_GARMENTS,
+	PCHIE_BODY_MAX_ACCESSORIES = PCHIE_AVATAR_MAX_GARMENTS
 };
-typedef struct {
-    pchie_body_component head;
-    pchie_body_component torso;
-    pchie_body_component arm_left;
-    pchie_body_component arm_right;
-    pchie_body_component leg_left;
-    pchie_body_component leg_right;
-    int appearance_state;          /* PCHIE_BODY_APPEARANCE_* */
-    uint8_t appearance_digest[32]; /* the decided record's digest; zero when undecided */
-    char form[PCHIE_AVATAR_FORM_CAP]; /* the decided record's form name; empty when undecided */
-    char outfit[PCHIE_BODY_MAX_OUTFIT][PCHIE_AVATAR_GARMENT_CAP]; /* garment names, record order */
-    size_t n_outfit;
-    char accessories[PCHIE_BODY_MAX_ACCESSORIES][PCHIE_AVATAR_GARMENT_CAP]; /* accessory names, record order */
-    size_t n_accessories;
-    pchie_anim_state anim; /* the harness-held animation state */
-    pchie_expression expression; /* the last composed descriptor (derived, unsealed) */
-    int current_activity; /* pchie_activity */
+typedef struct
+{
+	pchie_body_component head;
+	pchie_body_component torso;
+	pchie_body_component arm_left;
+	pchie_body_component arm_right;
+	pchie_body_component leg_left;
+	pchie_body_component leg_right;
+	int appearance_state;			  /* PCHIE_BODY_APPEARANCE_* */
+	uint8_t appearance_digest[32];	  /* the decided record's digest; zero when undecided */
+	char form[PCHIE_AVATAR_FORM_CAP]; /* the decided record's form name; empty when undecided */
+	char outfit[PCHIE_BODY_MAX_OUTFIT][PCHIE_AVATAR_GARMENT_CAP]; /* garment names, record order */
+	size_t n_outfit;
+	char accessories[PCHIE_BODY_MAX_ACCESSORIES][PCHIE_AVATAR_GARMENT_CAP]; /* accessory names, record order */
+	size_t n_accessories;
+	pchie_anim_state anim;		 /* the harness-held animation state */
+	pchie_expression expression; /* the last composed descriptor (derived, unsealed) */
+	int current_activity;		 /* pchie_activity */
 } pchie_body_state;
 
 /* Is this avatar-record garment name an accessory (brief section 2's accessory
@@ -404,21 +427,23 @@ void pchie_body_tick(pchie_body *b);
 bool pchie_body_step(pchie_body *b, int32_t dx, int32_t dy, pchie_err *err);
 
 /* A transition: the fields named in the mask change; the rest hold. */
-enum {
-    PCHIE_BODY_FIELD_POSITION = 1u << 0,
-    PCHIE_BODY_FIELD_FACING = 1u << 1,
-    PCHIE_BODY_FIELD_POSTURE = 1u << 2,
-    PCHIE_BODY_FIELD_ACTIVITY = 1u << 3,
-    PCHIE_BODY_FIELD_ANIMATION = 1u << 4
+enum
+{
+	PCHIE_BODY_FIELD_POSITION = 1u << 0,
+	PCHIE_BODY_FIELD_FACING = 1u << 1,
+	PCHIE_BODY_FIELD_POSTURE = 1u << 2,
+	PCHIE_BODY_FIELD_ACTIVITY = 1u << 3,
+	PCHIE_BODY_FIELD_ANIMATION = 1u << 4
 };
-typedef struct {
-    uint32_t fields; /* PCHIE_BODY_FIELD_* mask; zero refuses: nothing to change */
-    int32_t position_x;
-    int32_t position_y;
-    int facing;    /* pchie_facing */
-    int posture;   /* pchie_posture */
-    int activity;  /* pchie_activity */
-    int animation; /* pchie_clip */
+typedef struct
+{
+	uint32_t fields; /* PCHIE_BODY_FIELD_* mask; zero refuses: nothing to change */
+	int32_t position_x;
+	int32_t position_y;
+	int facing;	   /* pchie_facing */
+	int posture;   /* pchie_posture */
+	int activity;  /* pchie_activity */
+	int animation; /* pchie_clip */
 } pchie_body_change;
 /* Apply a transition driven by the harness's activity execution. Values are
  * range-validated (an out-of-range enum refuses, fail closed); when the clip
@@ -429,7 +454,8 @@ bool pchie_body_apply(pchie_body *b, const pchie_body_change *chg, pchie_err *er
 /* Refresh the stored expression descriptor from an emotion vector (the arrays
  * a meditation carries). Derived representation: seals nothing, writes nothing
  * outside the body's own cache. */
-void pchie_body_update_expression(pchie_body *b, const uint8_t emotion[PCHIE_EMOTION_COUNT],
-                                  const bool emotion_set[PCHIE_EMOTION_COUNT]);
+void pchie_body_update_expression(pchie_body *b,
+								  const uint8_t emotion[PCHIE_EMOTION_COUNT],
+								  const bool emotion_set[PCHIE_EMOTION_COUNT]);
 
 #endif

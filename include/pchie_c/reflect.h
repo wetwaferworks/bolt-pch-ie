@@ -104,51 +104,58 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum {
-    PCHIE_REFLECT_EV_MEDITATE = 23,       /* u64be journal length seen | u64be window entries: the ACT of meditating, no conclusions, no content */
-    PCHIE_REFLECT_EV_CONTEMPLATE = 24,    /* u8 target pillar kind | u64be journal length seen: the ACT of contemplating, not its content */
-    PCHIE_REFLECT_EV_AVATAR_PROPOSE = 25, /* avatar digest[32]: a self-image was proposed */
-    PCHIE_REFLECT_EV_AVATAR_DECIDE = 26   /* avatar digest[32]: the model decided its self-image; the decision seal */
+enum
+{
+	PCHIE_REFLECT_EV_MEDITATE =
+		23, /* u64be journal length seen | u64be window entries: the ACT of meditating, no conclusions, no content */
+	PCHIE_REFLECT_EV_CONTEMPLATE =
+		24, /* u8 target pillar kind | u64be journal length seen: the ACT of contemplating, not its content */
+	PCHIE_REFLECT_EV_AVATAR_PROPOSE = 25, /* avatar digest[32]: a self-image was proposed */
+	PCHIE_REFLECT_EV_AVATAR_DECIDE = 26	  /* avatar digest[32]: the model decided its self-image; the decision seal */
 };
 
 /* ---- the avatar description record ---- */
-enum {
-    PCHIE_AVATAR_MAX_PARTS = 32,
-    PCHIE_AVATAR_MAX_GARMENTS = 16,
-    PCHIE_AVATAR_NAME_CAP = 48,        /* a part's name */
-    PCHIE_AVATAR_FORM_CAP = 64,        /* the form's name ("anthropomorphic", or the model's own word) */
-    PCHIE_AVATAR_PROPORTION_CAP = 128, /* a part's proportion, free text */
-    PCHIE_AVATAR_FEATURES_CAP = 256,   /* a part's features, free text */
-    PCHIE_AVATAR_DESC_CAP = 512,       /* an open description field, free text */
-    PCHIE_AVATAR_GARMENT_CAP = 64      /* a garment's name */
+enum
+{
+	PCHIE_AVATAR_MAX_PARTS = 32,
+	PCHIE_AVATAR_MAX_GARMENTS = 16,
+	PCHIE_AVATAR_NAME_CAP = 48,		   /* a part's name */
+	PCHIE_AVATAR_FORM_CAP = 64,		   /* the form's name ("anthropomorphic", or the model's own word) */
+	PCHIE_AVATAR_PROPORTION_CAP = 128, /* a part's proportion, free text */
+	PCHIE_AVATAR_FEATURES_CAP = 256,   /* a part's features, free text */
+	PCHIE_AVATAR_DESC_CAP = 512,	   /* an open description field, free text */
+	PCHIE_AVATAR_GARMENT_CAP = 64	   /* a garment's name */
 };
 
-typedef struct {
-    char name[PCHIE_AVATAR_NAME_CAP];           /* a starter-vocabulary part name */
-    char proportion[PCHIE_AVATAR_PROPORTION_CAP]; /* free text */
-    char features[PCHIE_AVATAR_FEATURES_CAP];     /* free text */
-    char description[PCHIE_AVATAR_DESC_CAP];      /* free text: the open field */
+typedef struct
+{
+	char name[PCHIE_AVATAR_NAME_CAP];			  /* a starter-vocabulary part name */
+	char proportion[PCHIE_AVATAR_PROPORTION_CAP]; /* free text */
+	char features[PCHIE_AVATAR_FEATURES_CAP];	  /* free text */
+	char description[PCHIE_AVATAR_DESC_CAP];	  /* free text: the open field */
 } pchie_avatar_part;
 
-typedef struct {
-    char name[PCHIE_AVATAR_GARMENT_CAP];     /* a starter-vocabulary garment name, or the model's own word */
-    char description[PCHIE_AVATAR_DESC_CAP]; /* free text */
+typedef struct
+{
+	char name[PCHIE_AVATAR_GARMENT_CAP];	 /* a starter-vocabulary garment name, or the model's own word */
+	char description[PCHIE_AVATAR_DESC_CAP]; /* free text */
 } pchie_avatar_garment;
 
-typedef struct {
-    char form[PCHIE_AVATAR_FORM_CAP];        /* the form's name; the default record says "anthropomorphic" */
-    char description[PCHIE_AVATAR_DESC_CAP]; /* free text: the open field for the whole form */
-    pchie_avatar_part parts[PCHIE_AVATAR_MAX_PARTS];
-    size_t n_parts;
-    pchie_avatar_garment garments[PCHIE_AVATAR_MAX_GARMENTS]; /* distinct from the body record, by construction */
-    size_t n_garments;
+typedef struct
+{
+	char form[PCHIE_AVATAR_FORM_CAP];		 /* the form's name; the default record says "anthropomorphic" */
+	char description[PCHIE_AVATAR_DESC_CAP]; /* free text: the open field for the whole form */
+	pchie_avatar_part parts[PCHIE_AVATAR_MAX_PARTS];
+	size_t n_parts;
+	pchie_avatar_garment garments[PCHIE_AVATAR_MAX_GARMENTS]; /* distinct from the body record, by construction */
+	size_t n_garments;
 } pchie_avatar_record;
 
 /* The starter vocabularies (version 1): read-only tables, count and name-by-index
  * are the whole surface, like the emotion vocabulary. */
 size_t pchie_avatar_part_vocab_count(void);
 const char *pchie_avatar_part_vocab_name(size_t index); /* NULL at or past the count */
-int pchie_avatar_part_vocab_index(const char *name);    /* -1 if not a starter part name */
+int pchie_avatar_part_vocab_index(const char *name);	/* -1 if not a starter part name */
 size_t pchie_avatar_garment_vocab_count(void);
 const char *pchie_avatar_garment_vocab_name(size_t index);
 int pchie_avatar_garment_vocab_index(const char *name);
@@ -188,7 +195,8 @@ bool pchie_avatar_decide(pchie_avatar *av, pchie_err *err);
 /* The model's side, direct: set a record as DECIDED in one act (the amend analogue).
  * Same validation and same decision seal as decide. */
 bool pchie_avatar_decide_record(pchie_avatar *av, const pchie_avatar_record *rec, pchie_err *err);
-int pchie_avatar_state(const pchie_avatar *av); /* PCHIE_ENTRY_PROPOSED / PCHIE_ENTRY_DECIDED, or -1 when no record is held */
+int pchie_avatar_state(
+	const pchie_avatar *av); /* PCHIE_ENTRY_PROPOSED / PCHIE_ENTRY_DECIDED, or -1 when no record is held */
 /* The held record (proposed or decided), or NULL when none is held. Valid until the
  * next avatar mutation. Reading it here is NOT mirror: mirror is the decided-only
  * reflective read, below. */
@@ -209,13 +217,14 @@ bool pchie_reflect_mirror(const pchie_avatar *av, const pchie_avatar_record **ou
 
 /* ---- meditate: the pure read whose act is sealed ---- */
 #define PCHIE_MEDITATE_DEFAULT_WINDOW 8
-typedef struct {
-    uint8_t emotion[PCHIE_EMOTION_COUNT];    /* the integrated vector, vocabulary order */
-    bool emotion_set[PCHIE_EMOTION_COUNT];   /* which categories the self has set */
-    pchie_buf mood;                          /* the MOOD pillar's canonical sample bytes (lp key/value pairs) */
-    size_t journal_length;                   /* the journal length the meditation saw (before its act seal) */
-    uint8_t journal_head[32];                /* the journal head the meditation saw */
-    size_t journal_window;                   /* entries in the bounded recent window: min(requested, journal_length) */
+typedef struct
+{
+	uint8_t emotion[PCHIE_EMOTION_COUNT];  /* the integrated vector, vocabulary order */
+	bool emotion_set[PCHIE_EMOTION_COUNT]; /* which categories the self has set */
+	pchie_buf mood;						   /* the MOOD pillar's canonical sample bytes (lp key/value pairs) */
+	size_t journal_length;				   /* the journal length the meditation saw (before its act seal) */
+	uint8_t journal_head[32];			   /* the journal head the meditation saw */
+	size_t journal_window;				   /* entries in the bounded recent window: min(requested, journal_length) */
 } pchie_meditation;
 void pchie_meditation_free(pchie_meditation *m);
 /* Assemble a meditation from the pillars and seal exactly one act event into the
@@ -224,19 +233,20 @@ void pchie_meditation_free(pchie_meditation *m);
  * mood reads seal nothing themselves. An inconsistent emotion pillar (a stored
  * value that is not a canonical U8) refuses the meditation before anything is
  * sealed. window == 0 selects PCHIE_MEDITATE_DEFAULT_WINDOW. */
-bool pchie_reflect_meditate(pchie_pillars *pp, pchie_hash_chain *chain, size_t window, pchie_meditation *out,
-                            pchie_err *err);
+bool pchie_reflect_meditate(
+	pchie_pillars *pp, pchie_hash_chain *chain, size_t window, pchie_meditation *out, pchie_err *err);
 
 /* ---- contemplate: reflection whose only output is a proposal ---- */
-typedef struct {
-    pchie_pillar_kind target; /* the pillar the proposal amends */
-    char *key;                /* owned */
-    char *value;              /* owned */
-    char *reasoning;          /* owned: what the contemplation saw, carried with the proposal */
-    size_t journal_length;    /* the journal's arc as the contemplation saw it (before its seals) */
-    uint8_t journal_head[32];
-    uint8_t pillar_digests[PCHIE_PILLAR_COUNT][32]; /* the five pillars' digests at contemplation time */
-    bool routed; /* true once the proposal sits PROPOSED in the target pillar */
+typedef struct
+{
+	pchie_pillar_kind target; /* the pillar the proposal amends */
+	char *key;				  /* owned */
+	char *value;			  /* owned */
+	char *reasoning;		  /* owned: what the contemplation saw, carried with the proposal */
+	size_t journal_length;	  /* the journal's arc as the contemplation saw it (before its seals) */
+	uint8_t journal_head[32];
+	uint8_t pillar_digests[PCHIE_PILLAR_COUNT][32]; /* the five pillars' digests at contemplation time */
+	bool routed;									/* true once the proposal sits PROPOSED in the target pillar */
 } pchie_contemplation;
 void pchie_contemplation_free(pchie_contemplation *c);
 /* Contemplate a change: validate it, attach the reasoning, route it into the
@@ -245,8 +255,14 @@ void pchie_contemplation_free(pchie_contemplation *c);
  * path's own ordinary record; the act seal is this function's only journal act of
  * its own. An empty reasoning is refused: a contemplation's proposals carry their
  * reasoning, or they are not contemplation proposals. Requires pillars and a chain. */
-bool pchie_reflect_contemplate(pchie_pillars *pp, pchie_hash_chain *chain, pchie_pillar_kind target, const char *key,
-                               const char *value, const char *reasoning, pchie_contemplation *out, pchie_err *err);
+bool pchie_reflect_contemplate(pchie_pillars *pp,
+							   pchie_hash_chain *chain,
+							   pchie_pillar_kind target,
+							   const char *key,
+							   const char *value,
+							   const char *reasoning,
+							   pchie_contemplation *out,
+							   pchie_err *err);
 /* The bypass that must not exist, named so a test can attempt it: contemplate
  * CANNOT decide. This always fails closed, seals nothing and changes nothing: a
  * contemplation's proposal is decided only by the ordinary decide calls

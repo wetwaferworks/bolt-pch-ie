@@ -51,9 +51,17 @@
 #include <stdint.h>
 
 /* Which of the two interleaved streams a sample (or a feed) belongs to. */
-enum { PCHIE_IV_LEFT = 0, PCHIE_IV_RIGHT = 1 };
+enum
+{
+	PCHIE_IV_LEFT = 0,
+	PCHIE_IV_RIGHT = 1
+};
 
-typedef enum { PCHIE_IV_SPIRAL = 0, PCHIE_IV_SERPENTINE = 1 } pchie_iv_mode;
+typedef enum
+{
+	PCHIE_IV_SPIRAL = 0,
+	PCHIE_IV_SERPENTINE = 1
+} pchie_iv_mode;
 
 /* One sample: a square block of pixels read as a unit, one leaf of the foveation quadtree.
  * (x, y) is the block's anchor (its top-left pixel, always inside the image); the block
@@ -64,25 +72,28 @@ typedef enum { PCHIE_IV_SPIRAL = 0, PCHIE_IV_SERPENTINE = 1 } pchie_iv_mode;
  * where the block sits, while its size ceiling was governed by the nearest point, which
  * can be one band inward for blocks that reach toward the center. pchie_iv_group_extent
  * is the one definition of a sample's footprint. */
-typedef struct {
-    int32_t x, y;
-    uint16_t group;
-    uint16_t band;
+typedef struct
+{
+	int32_t x, y;
+	uint16_t group;
+	uint16_t band;
 } pchie_iv_sample;
 
 /* An ordered sample stream: one spiral's (or one serpentine parity's) reading of the field. */
-typedef struct {
-    pchie_iv_sample *items;
-    size_t n, cap;
-    int side; /* PCHIE_IV_LEFT or PCHIE_IV_RIGHT */
+typedef struct
+{
+	pchie_iv_sample *items;
+	size_t n, cap;
+	int side; /* PCHIE_IV_LEFT or PCHIE_IV_RIGHT */
 } pchie_iv_stream;
 
-typedef struct {
-    int width, height;  /* image size in pixels, both >= 1 */
-    pchie_iv_mode mode; /* spiral or center-out serpentine */
-    int base_group;     /* group size (pixels) in band 0, >= 1 */
-    int fovea_step;     /* group growth per band, >= 0 (0 = uniform density) */
-    int band_radius;    /* Chebyshev radius in pixels per band, >= 1 */
+typedef struct
+{
+	int width, height;	/* image size in pixels, both >= 1 */
+	pchie_iv_mode mode; /* spiral or center-out serpentine */
+	int base_group;		/* group size (pixels) in band 0, >= 1 */
+	int fovea_step;		/* group growth per band, >= 0 (0 = uniform density) */
+	int band_radius;	/* Chebyshev radius in pixels per band, >= 1 */
 } pchie_iv_params;
 
 /* Sensible defaults: spiral, 1-pixel groups at the center, +1 pixel per band, 8 px bands. */

@@ -13,29 +13,39 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef enum { MJ_NULL, MJ_BOOL, MJ_NUMBER, MJ_STRING, MJ_ARRAY, MJ_OBJECT } mj_type;
+typedef enum
+{
+	MJ_NULL,
+	MJ_BOOL,
+	MJ_NUMBER,
+	MJ_STRING,
+	MJ_ARRAY,
+	MJ_OBJECT
+} mj_type;
 
 typedef struct mj_value mj_value;
 typedef struct mj_member mj_member;
 
-struct mj_value {
-    mj_type type;
-    bool boolean;
-    double number;
-    char *str;          /* NUL-terminated; may hold embedded NULs (\u0000), so use str_len */
-    size_t str_len;
-    mj_value *arr;
-    size_t arr_len;
-    mj_member *obj;
-    size_t obj_len;
-    /* charge bookkeeping: the original's capacities */
-    size_t str_cap_, arr_cap_, obj_cap_;
+struct mj_value
+{
+	mj_type type;
+	bool boolean;
+	double number;
+	char *str; /* NUL-terminated; may hold embedded NULs (\u0000), so use str_len */
+	size_t str_len;
+	mj_value *arr;
+	size_t arr_len;
+	mj_member *obj;
+	size_t obj_len;
+	/* charge bookkeeping: the original's capacities */
+	size_t str_cap_, arr_cap_, obj_cap_;
 };
 
-struct mj_member {
-    char *key;
-    size_t key_len;
-    mj_value value;
+struct mj_member
+{
+	char *key;
+	size_t key_len;
+	mj_value value;
 };
 
 #define MJ_MAX_DEPTH 64
@@ -46,14 +56,15 @@ struct mj_member {
 #define MJ_MAX_MEMORY_BYTES ((size_t)64 << 20)
 
 /* Zero, or anything above the matching MJ_MAX_*, means the default. */
-typedef struct {
-    size_t max_bytes;
-    int max_depth;
-    size_t max_string_bytes;
-    size_t max_items;
-    size_t max_values;
-    size_t max_memory_bytes;
-    bool reject_duplicate_keys;
+typedef struct
+{
+	size_t max_bytes;
+	int max_depth;
+	size_t max_string_bytes;
+	size_t max_items;
+	size_t max_values;
+	size_t max_memory_bytes;
+	bool reject_duplicate_keys;
 } mj_limits;
 
 mj_limits mj_limits_default(void);

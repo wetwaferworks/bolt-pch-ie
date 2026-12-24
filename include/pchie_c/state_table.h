@@ -40,34 +40,38 @@
 
 /* One declarative transition rule for the compiler: in state `from`, on `symbol`,
  * go to state `to`. */
-typedef struct {
-    uint32_t from, symbol, to;
+typedef struct
+{
+	uint32_t from, symbol, to;
 } pchie_st_rule;
 
 /* The compiler's coverage statement: of the n_states * n_symbols pairs, how many carry
  * a real transition and how many are SENTINEL (fail closed). */
-typedef struct {
-    uint32_t total_pairs;
-    uint32_t covered_pairs;
-    uint32_t sentinel_pairs;
+typedef struct
+{
+	uint32_t total_pairs;
+	uint32_t covered_pairs;
+	uint32_t sentinel_pairs;
 } pchie_st_report;
 
 /* A (state, symbol) pair, for enumerating the sentinel set. */
-typedef struct {
-    uint32_t state, symbol;
+typedef struct
+{
+	uint32_t state, symbol;
 } pchie_st_pair;
 
 /* The compiled machine. Cells are row-major [state * n_symbols + symbol]; a cell is a
  * state index or PCHIE_ST_SENTINEL. `current` is the tracked state, `steps` the count
  * of transitions executed since build/reset: the horizon over which the state has been
  * exact. */
-typedef struct {
-    char *name; /* owned copy of the caller's label ("" if none) */
-    uint32_t n_states, n_symbols;
-    uint32_t initial;
-    uint32_t current;
-    uint64_t steps;
-    uint32_t *cells; /* owned, n_states * n_symbols */
+typedef struct
+{
+	char *name; /* owned copy of the caller's label ("" if none) */
+	uint32_t n_states, n_symbols;
+	uint32_t initial;
+	uint32_t current;
+	uint64_t steps;
+	uint32_t *cells; /* owned, n_states * n_symbols */
 } pchie_state_table;
 
 /* Compile a table from a declarative spec. Every rule is validated (indices in range,
@@ -75,8 +79,15 @@ typedef struct {
  * Pairs no rule covers become SENTINEL. On success *report (if given) carries the
  * coverage counts; on any refusal *t is left zeroed and false is returned. The table
  * starts in its initial state with zero steps. */
-bool pchie_st_build(pchie_state_table *t, const char *name, uint32_t n_states, uint32_t n_symbols, uint32_t initial,
-                    const pchie_st_rule *rules, size_t n_rules, pchie_st_report *report, pchie_err *err);
+bool pchie_st_build(pchie_state_table *t,
+					const char *name,
+					uint32_t n_states,
+					uint32_t n_symbols,
+					uint32_t initial,
+					const pchie_st_rule *rules,
+					size_t n_rules,
+					pchie_st_report *report,
+					pchie_err *err);
 void pchie_st_free(pchie_state_table *t);
 
 /* Recompute the coverage statement for a built table. */

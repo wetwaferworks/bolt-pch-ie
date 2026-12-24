@@ -9,41 +9,45 @@
 #define PCHIE_C_GGUF_H
 #include "pchie_c/common.h"
 
-typedef struct pchie_bytes {
-    char *p; /* NUL-terminated copy (the value may also hold NUL bytes; len is authoritative) */
-    size_t len;
+typedef struct pchie_bytes
+{
+	char *p; /* NUL-terminated copy (the value may also hold NUL bytes; len is authoritative) */
+	size_t len;
 } pchie_bytes;
 
-typedef struct pchie_gguf_key {
-    pchie_bytes key;
-    bool has_str, has_num, has_arr_len, has_str_arr, has_num_arr;
-    pchie_bytes str;
-    double num;
-    uint64_t arr_len;
-    pchie_bytes *str_arr;
-    size_t n_str_arr, cap_str_arr;
-    double *num_arr;
-    size_t n_num_arr, cap_num_arr;
+typedef struct pchie_gguf_key
+{
+	pchie_bytes key;
+	bool has_str, has_num, has_arr_len, has_str_arr, has_num_arr;
+	pchie_bytes str;
+	double num;
+	uint64_t arr_len;
+	pchie_bytes *str_arr;
+	size_t n_str_arr, cap_str_arr;
+	double *num_arr;
+	size_t n_num_arr, cap_num_arr;
 } pchie_gguf_key;
 
-typedef struct pchie_gguf_tensor {
-    pchie_bytes name;
-    uint32_t n_dims;
-    uint64_t dims[4];
-    uint32_t type;       /* ggml type id (0 F32, 1 F16, 2 Q4_0, 8 Q8_0, 12 Q4_K, 14 Q6_K, 30 BF16, ...) */
-    uint64_t offset;     /* relative to the data section */
-    uint64_t n_elements; /* product of dims (checked for overflow) */
-    uint64_t nbytes;     /* byte extent in the data section; 0 when the type's block size is unknown */
-    bool size_known;
+typedef struct pchie_gguf_tensor
+{
+	pchie_bytes name;
+	uint32_t n_dims;
+	uint64_t dims[4];
+	uint32_t type;		 /* ggml type id (0 F32, 1 F16, 2 Q4_0, 8 Q8_0, 12 Q4_K, 14 Q6_K, 30 BF16, ...) */
+	uint64_t offset;	 /* relative to the data section */
+	uint64_t n_elements; /* product of dims (checked for overflow) */
+	uint64_t nbytes;	 /* byte extent in the data section; 0 when the type's block size is unknown */
+	bool size_known;
 } pchie_gguf_tensor;
 
-typedef struct pchie_gguf {
-    uint32_t version;
-    uint64_t alignment, data_offset, file_size;
-    pchie_gguf_key *keys;
-    size_t n_keys, cap_keys;
-    pchie_gguf_tensor *tensors;
-    size_t n_tensors;
+typedef struct pchie_gguf
+{
+	uint32_t version;
+	uint64_t alignment, data_offset, file_size;
+	pchie_gguf_key *keys;
+	size_t n_keys, cap_keys;
+	pchie_gguf_tensor *tensors;
+	size_t n_tensors;
 } pchie_gguf;
 
 bool pchie_ggml_type_block(uint32_t type, uint64_t *block_elems, uint64_t *block_bytes);

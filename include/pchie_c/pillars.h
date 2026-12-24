@@ -68,26 +68,32 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef enum {
-    PCHIE_PILLAR_PERSONALITY = 0,
-    PCHIE_PILLAR_PREFERENCES = 1,
-    PCHIE_PILLAR_MEMORY = 2,
-    PCHIE_PILLAR_MOOD = 3,
-    PCHIE_PILLAR_EMOTION = 4,
-    PCHIE_PILLAR_COUNT = 5
+typedef enum
+{
+	PCHIE_PILLAR_PERSONALITY = 0,
+	PCHIE_PILLAR_PREFERENCES = 1,
+	PCHIE_PILLAR_MEMORY = 2,
+	PCHIE_PILLAR_MOOD = 3,
+	PCHIE_PILLAR_EMOTION = 4,
+	PCHIE_PILLAR_COUNT = 5
 } pchie_pillar_kind;
 
-enum { PCHIE_ENTRY_PROPOSED = 0, PCHIE_ENTRY_DECIDED = 1 };
+enum
+{
+	PCHIE_ENTRY_PROPOSED = 0,
+	PCHIE_ENTRY_DECIDED = 1
+};
 
 /* Journal event codes for pillar records (PCHIE_REC_CUSTOM payloads sealed by this
  * module; kept clear of the metacognate flow's codes 1..9). */
-enum {
-    PCHIE_PILLAR_EV_PROPOSE = 0x70, /* u8 kind | lp(key) | lp(value) */
-    PCHIE_PILLAR_EV_ACCEPT = 0x71,  /* u8 kind | lp(key) */
-    PCHIE_PILLAR_EV_AMEND = 0x72,   /* u8 kind | lp(key) | lp(value) */
-    PCHIE_PILLAR_EV_READ = 0x73,    /* u8 kind | lp(key) */
-    PCHIE_PILLAR_EV_LOAD = 0x74,    /* u8 kind | u64be entry count [| prev sitting head[32], linked loads only] */
-    PCHIE_PILLAR_EV_SAVE = 0x75     /* u8 kind | u64be entry count */
+enum
+{
+	PCHIE_PILLAR_EV_PROPOSE = 0x70, /* u8 kind | lp(key) | lp(value) */
+	PCHIE_PILLAR_EV_ACCEPT = 0x71,	/* u8 kind | lp(key) */
+	PCHIE_PILLAR_EV_AMEND = 0x72,	/* u8 kind | lp(key) | lp(value) */
+	PCHIE_PILLAR_EV_READ = 0x73,	/* u8 kind | lp(key) */
+	PCHIE_PILLAR_EV_LOAD = 0x74,	/* u8 kind | u64be entry count [| prev sitting head[32], linked loads only] */
+	PCHIE_PILLAR_EV_SAVE = 0x75		/* u8 kind | u64be entry count */
 };
 
 typedef struct pchie_pillars pchie_pillars;
@@ -100,7 +106,8 @@ void pchie_pillars_free(pchie_pillars *pp);
 void pchie_pillars_bind_journal(pchie_pillars *pp, pchie_hash_chain *chain);
 
 /* The vendor/harness side: offer an entry as PROPOSED. The model has not decided it yet. */
-bool pchie_pillars_propose(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char *value, pchie_err *err);
+bool pchie_pillars_propose(
+	pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char *value, pchie_err *err);
 /* The model's side: accept a proposed entry, making it DECIDED. False if no such entry. */
 bool pchie_pillars_accept(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, pchie_err *err);
 /* The model's side: set an entry's value directly (created or replaced); it is DECIDED. */
@@ -108,8 +115,8 @@ bool pchie_pillars_amend(pchie_pillars *pp, pchie_pillar_kind kind, const char *
 /* Read one entry (the metacognate's operation; journaled when a chain is bound).
  * On success *value_out points into the pillar (valid until the next mutation) and
  * *state_out, when given, receives PROPOSED or DECIDED. False if absent. */
-bool pchie_pillars_get(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char **value_out,
-                       int *state_out);
+bool pchie_pillars_get(
+	pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char **value_out, int *state_out);
 size_t pchie_pillars_count(const pchie_pillars *pp, pchie_pillar_kind kind);
 
 /* MOOD helpers: axes are entries with integer values in [-100, 100]. mood_set is an
@@ -132,10 +139,13 @@ bool pchie_pillars_remember(pchie_pillars *pp, const char *text, char *id_out, s
  * commitment, certainty, upswing... are the dimensional half of that geometry; in
  * PCHIE they inform the MOOD pillar's axes and are not a separate file.)
  * The table is read-only: count and name-by-index are the whole surface. */
-enum { PCHIE_EMOTION_COUNT = 34 };
-size_t pchie_pillars_emotion_count(void); /* always PCHIE_EMOTION_COUNT */
+enum
+{
+	PCHIE_EMOTION_COUNT = 34
+};
+size_t pchie_pillars_emotion_count(void);			  /* always PCHIE_EMOTION_COUNT */
 const char *pchie_pillars_emotion_name(size_t index); /* NULL at or past the count */
-int pchie_pillars_emotion_index(const char *name); /* -1 if not a category */
+int pchie_pillars_emotion_index(const char *name);	  /* -1 if not a category */
 
 /* EMOTION typed access: set/get one category's intensity as a byte. The byte is
  * stored through the ordinary entry machinery as its canonical decimal text under
@@ -151,8 +161,8 @@ bool pchie_pillars_emotion_get(pchie_pillars *pp, const char *category, uint8_t 
  * first max_entries entries (length-prefixed key/value pairs). This is the metacognate's
  * extraction, called by the metacognate system; the hemisphere receives only these bytes,
  * never the pillar. */
-bool pchie_pillars_sample(const pchie_pillars *pp, pchie_pillar_kind kind, size_t max_entries, pchie_buf *out,
-                          pchie_err *err);
+bool pchie_pillars_sample(
+	const pchie_pillars *pp, pchie_pillar_kind kind, size_t max_entries, pchie_buf *out, pchie_err *err);
 /* SHA-256 over a pillar's canonical serialization: its identity for journals and tests. */
 void pchie_pillars_digest(const pchie_pillars *pp, pchie_pillar_kind kind, uint8_t out[32]);
 

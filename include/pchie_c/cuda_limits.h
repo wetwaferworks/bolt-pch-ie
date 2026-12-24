@@ -12,8 +12,9 @@
 uint64_t pchie_cuda_matvec_blocks(uint32_t type, uint64_t ne0);
 /* NULL when the CUDA matvec can run this weight; otherwise the reason (cuda_matvec_shape_ok == false). */
 const char *pchie_cuda_matvec_shape_why(uint32_t type, uint64_t ne0, uint64_t ne1);
-typedef struct pchie_cuda_scratch_dims {
-    size_t head_dim, q_floats, kv_floats, act_width, xq_bytes;
+typedef struct pchie_cuda_scratch_dims
+{
+	size_t head_dim, q_floats, kv_floats, act_width, xq_bytes;
 } pchie_cuda_scratch_dims;
 pchie_cuda_scratch_dims pchie_cuda_scratch_dims_of(const pchie_g4_config *C);
 #endif

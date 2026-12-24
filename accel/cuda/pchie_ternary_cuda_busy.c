@@ -10,9 +10,10 @@ void ternary_cuda_busy_release(void);
 
 static atomic_int g_busy;
 
-int ternary_cuda_busy_acquire(void) {
-    int expect = 0;
-    return atomic_compare_exchange_strong(&g_busy, &expect, 1) ? 1 : 0;
+int ternary_cuda_busy_acquire(void)
+{
+	int expect = 0;
+	return atomic_compare_exchange_strong(&g_busy, &expect, 1) ? 1 : 0;
 }
 
 void ternary_cuda_busy_release(void) { atomic_store(&g_busy, 0); }

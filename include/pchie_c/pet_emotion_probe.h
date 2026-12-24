@@ -38,15 +38,16 @@
 #define PCHIE_PET_EMOTION_PROBE_VERSION 1
 /* The stated evidence floors (proposal section 3.6). */
 #define PCHIE_PET_EMOTION_PROBE_MIN_COVERAGE 0.05 /* the candidates together: 1/20 of the mass */
-#define PCHIE_PET_EMOTION_PROBE_MIN_TOP 0.01      /* the strongest candidate alone: 1/100 */
+#define PCHIE_PET_EMOTION_PROBE_MIN_TOP 0.01	  /* the strongest candidate alone: 1/100 */
 
-typedef struct {
-    double coverage;                                  /* mass on the distinct candidate tokens, 0..1 */
-    double absolute_probability[PCHIE_EMOTION_COUNT]; /* exp(lp(c)) per category */
-    uint8_t absolute_byte[PCHIE_EMOTION_COUNT];       /* round(255 * p(c)) per category */
-    uint8_t relative_affinity[PCHIE_EMOTION_COUNT];   /* the relative scale; all zero when undetermined */
-    int top;                                          /* the strongest category index, -1 when none was present */
-    bool determined;                                  /* false: UNDETERMINED, derive no contribution */
+typedef struct
+{
+	double coverage;								  /* mass on the distinct candidate tokens, 0..1 */
+	double absolute_probability[PCHIE_EMOTION_COUNT]; /* exp(lp(c)) per category */
+	uint8_t absolute_byte[PCHIE_EMOTION_COUNT];		  /* round(255 * p(c)) per category */
+	uint8_t relative_affinity[PCHIE_EMOTION_COUNT];	  /* the relative scale; all zero when undetermined */
+	int top;										  /* the strongest category index, -1 when none was present */
+	bool determined;								  /* false: UNDETERMINED, derive no contribution */
 } pchie_pet_emotion_probe_result;
 
 /* Derive the measurements from one distribution read. logprob[c] is the log-probability
@@ -55,5 +56,6 @@ typedef struct {
  * in the coverage. False (and *out untouched) on input that is not a log-probability
  * read: any entry above 0 or NaN. */
 bool pchie_pet_emotion_probe(const double logprob[PCHIE_EMOTION_COUNT],
-                             const uint32_t token_id[PCHIE_EMOTION_COUNT], pchie_pet_emotion_probe_result *out);
+							 const uint32_t token_id[PCHIE_EMOTION_COUNT],
+							 pchie_pet_emotion_probe_result *out);
 #endif

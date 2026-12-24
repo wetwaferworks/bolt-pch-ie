@@ -12,22 +12,25 @@
 #define PCHIE_TOOL_ENTRY main
 #endif
 int PCHIE_TOOL_ENTRY(int argc, char **argv);
-int PCHIE_TOOL_ENTRY(int argc, char **argv) {
-    pchie_utf8_args(&argc, &argv);
-    const char *rt = pchie_g4_cuda_built() ? "cuda" : "c";
-    if (argc > 2 && strcmp(argv[1], "--backend") == 0) {
-        rt = argv[2];
-        argv[2] = argv[0];
-        argc -= 2;
-        argv += 2;
-    }
-    pchie_hemi_backend b;
-    pchie_err e = {{0}};
-    if (!pchie_g4_hemi_backend(&b, rt, &e)) {
-        fprintf(stderr, "pchie_hemispheres: %s\n", e.msg);
-        return 2;
-    }
-    const int rc = pchie_hemispheres_main(argc, argv, &b);
-    b.ops->destroy(b.self);
-    return rc;
+int PCHIE_TOOL_ENTRY(int argc, char **argv)
+{
+	pchie_utf8_args(&argc, &argv);
+	const char *rt = pchie_g4_cuda_built() ? "cuda" : "c";
+	if(argc > 2 && strcmp(argv[1], "--backend") == 0)
+	{
+		rt = argv[2];
+		argv[2] = argv[0];
+		argc -= 2;
+		argv += 2;
+	}
+	pchie_hemi_backend b;
+	pchie_err e = {{0}};
+	if(!pchie_g4_hemi_backend(&b, rt, &e))
+	{
+		fprintf(stderr, "pchie_hemispheres: %s\n", e.msg);
+		return 2;
+	}
+	const int rc = pchie_hemispheres_main(argc, argv, &b);
+	b.ops->destroy(b.self);
+	return rc;
 }

@@ -7,11 +7,12 @@
 
 #define PCHIE_SHA256_BYTES 32u
 
-typedef struct pchie_sha256 {
-    uint32_t state[8];
-    uint64_t total_bytes;
-    uint8_t buf[64];
-    uint32_t buflen;
+typedef struct pchie_sha256
+{
+	uint32_t state[8];
+	uint64_t total_bytes;
+	uint8_t buf[64];
+	uint32_t buflen;
 } pchie_sha256_ctx;
 
 void pchie_sha256_init(pchie_sha256_ctx *s);

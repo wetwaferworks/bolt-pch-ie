@@ -29,42 +29,80 @@
 #define PCHIE_MANIFEST_MAX_BYTES 65536
 
 /* Field tags (docs/Run-Manifest-Schema-v1.md, Section 3). */
-enum {
-    PCHIE_MF_PROFILE = 0x0001, PCHIE_MF_RUN_ID = 0x0002, PCHIE_MF_BRANCH_ID = 0x0003,
-    PCHIE_MF_EPOCH = 0x0004, PCHIE_MF_PARENT_RUN_ID = 0x0005, PCHIE_MF_CHECKPOINT_ID = 0x0006,
-    PCHIE_MF_LOGICAL_CLOCK_START = 0x0007, PCHIE_MF_PRODUCER_ID = 0x0008,
-    PCHIE_MF_ADAPTER_BUILD_SHA256 = 0x0009,
-    PCHIE_MF_CODE_TREE_SHA256 = 0x0010, PCHIE_MF_CODE_COMMIT = 0x0011, PCHIE_MF_CODE_DIRTY = 0x0012,
-    PCHIE_MF_COMPILER_ID = 0x0013, PCHIE_MF_BUILD_FLAGS = 0x0014, PCHIE_MF_HARNESS_VERSION = 0x0015,
-    PCHIE_MF_HARNESS_GENERATION = 0x0016,
-    /* C1-R (Gizmo C1 review, C1-R01): complete source provenance. The executable digest and
-     * the build configuration identify what ran; SOURCE_CAPTURE_SHA256 commits to the PCSC/1
-     * source-capture archive (include/pchie_c/source_capture.h) that preserves the tracked
-     * diff and the contents of the relevant untracked source files. All three are captured
-     * BEFORE execution and are required when PROFILE is the certified research profile
-     * (KEEN-COMPAT-1); the close protocol re-verifies them at completion. */
-    PCHIE_MF_EXECUTABLE_SHA256 = 0x0017, PCHIE_MF_BUILD_CONFIG = 0x0018,
-    PCHIE_MF_SOURCE_CAPTURE_SHA256 = 0x0019, PCHIE_MF_SOURCE_CAPTURE_UNIX = 0x001A,
-    PCHIE_MF_MODEL_ID = 0x0020, PCHIE_MF_MODEL_SHA256 = 0x0021, PCHIE_MF_MODEL_BYTES = 0x0022,
-    PCHIE_MF_FIXTURE_ID = 0x0023, PCHIE_MF_FIXTURE_SHA256 = 0x0024,
-    PCHIE_MF_OBSERVATION_SCHEMA = 0x0025, PCHIE_MF_QUANTIZATION = 0x0026, PCHIE_MF_LOADER_VERSION = 0x0027,
-    PCHIE_MF_PLATFORM = 0x0030, PCHIE_MF_BYTE_ORDER = 0x0031, PCHIE_MF_NUMERIC_MODE = 0x0032,
-    PCHIE_MF_BACKEND = 0x0033, PCHIE_MF_THREAD_COUNT = 0x0034, PCHIE_MF_HARDWARE_ID = 0x0035,
-    PCHIE_MF_HARDWARE_GENERATION = 0x0036,
-    PCHIE_MF_SEED_AGENT = 0x0040, PCHIE_MF_SEED_ENVIRONMENT = 0x0041, PCHIE_MF_RNG_SCHEDULE = 0x0042,
-    PCHIE_MF_SAMPLING_ALGORITHM = 0x0043,
-    PCHIE_MF_NOISE_TYPE = 0x0050, PCHIE_MF_NOISE_PROBABILITY_PPM = 0x0051,
-    PCHIE_MF_NOISE_APPLICATION_LEVEL = 0x0052, PCHIE_MF_NOISE_SEED = 0x0053,
-    PCHIE_MF_CONFIG_CANONICAL = 0x0060, PCHIE_MF_CONTROL_POLICY = 0x0061,
-    PCHIE_MF_RESOURCE_LIMITS = 0x0062, PCHIE_MF_SUITE_ID = 0x0063,
-    PCHIE_MF_ENV_ID = 0x0070, PCHIE_MF_ENV_BUILD = 0x0071, PCHIE_MF_ENV_DATA_SHA256 = 0x0072,
-    PCHIE_MF_ENV_MAP = 0x0073, PCHIE_MF_ENV_DIFFICULTY = 0x0074,
-    PCHIE_MF_LEARN_PARENT_SHA256 = 0x0080, PCHIE_MF_LEARN_CANDIDATE_SHA256 = 0x0081,
-    PCHIE_MF_LEARN_OBJECTIVE = 0x0082, PCHIE_MF_LEARN_OPERATOR = 0x0083,
-    PCHIE_MF_LEARN_RATE_TEXT = 0x0084, PCHIE_MF_LEARN_UPDATE_NORM_TEXT = 0x0085,
-    PCHIE_MF_CHAIN_MODE = 0x0090, PCHIE_MF_SIGNER_ROLE = 0x0091, PCHIE_MF_TRUST_POLICY_ID = 0x0092,
-    PCHIE_MF_JOURNAL_ID = 0x0093, PCHIE_MF_JOURNAL_GENESIS_HEAD = 0x0094,
-    PCHIE_MF_INSTANCE_NONCE = 0x00F0, PCHIE_MF_START_UNIX_SECONDS = 0x00F1, PCHIE_MF_HOST_ID = 0x00F2
+enum
+{
+	PCHIE_MF_PROFILE = 0x0001,
+	PCHIE_MF_RUN_ID = 0x0002,
+	PCHIE_MF_BRANCH_ID = 0x0003,
+	PCHIE_MF_EPOCH = 0x0004,
+	PCHIE_MF_PARENT_RUN_ID = 0x0005,
+	PCHIE_MF_CHECKPOINT_ID = 0x0006,
+	PCHIE_MF_LOGICAL_CLOCK_START = 0x0007,
+	PCHIE_MF_PRODUCER_ID = 0x0008,
+	PCHIE_MF_ADAPTER_BUILD_SHA256 = 0x0009,
+	PCHIE_MF_CODE_TREE_SHA256 = 0x0010,
+	PCHIE_MF_CODE_COMMIT = 0x0011,
+	PCHIE_MF_CODE_DIRTY = 0x0012,
+	PCHIE_MF_COMPILER_ID = 0x0013,
+	PCHIE_MF_BUILD_FLAGS = 0x0014,
+	PCHIE_MF_HARNESS_VERSION = 0x0015,
+	PCHIE_MF_HARNESS_GENERATION = 0x0016,
+	/* C1-R (Gizmo C1 review, C1-R01): complete source provenance. The executable digest and
+	 * the build configuration identify what ran; SOURCE_CAPTURE_SHA256 commits to the PCSC/1
+	 * source-capture archive (include/pchie_c/source_capture.h) that preserves the tracked
+	 * diff and the contents of the relevant untracked source files. All three are captured
+	 * BEFORE execution and are required when PROFILE is the certified research profile
+	 * (KEEN-COMPAT-1); the close protocol re-verifies them at completion. */
+	PCHIE_MF_EXECUTABLE_SHA256 = 0x0017,
+	PCHIE_MF_BUILD_CONFIG = 0x0018,
+	PCHIE_MF_SOURCE_CAPTURE_SHA256 = 0x0019,
+	PCHIE_MF_SOURCE_CAPTURE_UNIX = 0x001A,
+	PCHIE_MF_MODEL_ID = 0x0020,
+	PCHIE_MF_MODEL_SHA256 = 0x0021,
+	PCHIE_MF_MODEL_BYTES = 0x0022,
+	PCHIE_MF_FIXTURE_ID = 0x0023,
+	PCHIE_MF_FIXTURE_SHA256 = 0x0024,
+	PCHIE_MF_OBSERVATION_SCHEMA = 0x0025,
+	PCHIE_MF_QUANTIZATION = 0x0026,
+	PCHIE_MF_LOADER_VERSION = 0x0027,
+	PCHIE_MF_PLATFORM = 0x0030,
+	PCHIE_MF_BYTE_ORDER = 0x0031,
+	PCHIE_MF_NUMERIC_MODE = 0x0032,
+	PCHIE_MF_BACKEND = 0x0033,
+	PCHIE_MF_THREAD_COUNT = 0x0034,
+	PCHIE_MF_HARDWARE_ID = 0x0035,
+	PCHIE_MF_HARDWARE_GENERATION = 0x0036,
+	PCHIE_MF_SEED_AGENT = 0x0040,
+	PCHIE_MF_SEED_ENVIRONMENT = 0x0041,
+	PCHIE_MF_RNG_SCHEDULE = 0x0042,
+	PCHIE_MF_SAMPLING_ALGORITHM = 0x0043,
+	PCHIE_MF_NOISE_TYPE = 0x0050,
+	PCHIE_MF_NOISE_PROBABILITY_PPM = 0x0051,
+	PCHIE_MF_NOISE_APPLICATION_LEVEL = 0x0052,
+	PCHIE_MF_NOISE_SEED = 0x0053,
+	PCHIE_MF_CONFIG_CANONICAL = 0x0060,
+	PCHIE_MF_CONTROL_POLICY = 0x0061,
+	PCHIE_MF_RESOURCE_LIMITS = 0x0062,
+	PCHIE_MF_SUITE_ID = 0x0063,
+	PCHIE_MF_ENV_ID = 0x0070,
+	PCHIE_MF_ENV_BUILD = 0x0071,
+	PCHIE_MF_ENV_DATA_SHA256 = 0x0072,
+	PCHIE_MF_ENV_MAP = 0x0073,
+	PCHIE_MF_ENV_DIFFICULTY = 0x0074,
+	PCHIE_MF_LEARN_PARENT_SHA256 = 0x0080,
+	PCHIE_MF_LEARN_CANDIDATE_SHA256 = 0x0081,
+	PCHIE_MF_LEARN_OBJECTIVE = 0x0082,
+	PCHIE_MF_LEARN_OPERATOR = 0x0083,
+	PCHIE_MF_LEARN_RATE_TEXT = 0x0084,
+	PCHIE_MF_LEARN_UPDATE_NORM_TEXT = 0x0085,
+	PCHIE_MF_CHAIN_MODE = 0x0090,
+	PCHIE_MF_SIGNER_ROLE = 0x0091,
+	PCHIE_MF_TRUST_POLICY_ID = 0x0092,
+	PCHIE_MF_JOURNAL_ID = 0x0093,
+	PCHIE_MF_JOURNAL_GENESIS_HEAD = 0x0094,
+	PCHIE_MF_INSTANCE_NONCE = 0x00F0,
+	PCHIE_MF_START_UNIX_SECONDS = 0x00F1,
+	PCHIE_MF_HOST_ID = 0x00F2
 };
 
 /* The harness version and generation vocabulary introduced by P1. The generation
@@ -73,28 +111,45 @@ enum {
 #define PCHIE_HARNESS_VERSION_STR "bolt-pchie-c11/1"
 #define PCHIE_HARNESS_GENERATION_STR "BOLT-C11-GEN1"
 
-typedef enum { PCHIE_MT_STR = 1, PCHIE_MT_U64 = 2, PCHIE_MT_U32 = 3, PCHIE_MT_U8 = 4, PCHIE_MT_SHA256 = 5, PCHIE_MT_BYTES = 6 } pchie_manifest_type;
-typedef enum { PCHIE_MV_DETERMINISTIC = 0, PCHIE_MV_INSTANCE = 1 } pchie_manifest_volatility;
+typedef enum
+{
+	PCHIE_MT_STR = 1,
+	PCHIE_MT_U64 = 2,
+	PCHIE_MT_U32 = 3,
+	PCHIE_MT_U8 = 4,
+	PCHIE_MT_SHA256 = 5,
+	PCHIE_MT_BYTES = 6
+} pchie_manifest_type;
+typedef enum
+{
+	PCHIE_MV_DETERMINISTIC = 0,
+	PCHIE_MV_INSTANCE = 1
+} pchie_manifest_volatility;
 
-typedef struct {
-    uint16_t tag;
-    pchie_manifest_type type;
-    pchie_manifest_volatility volatility;
-    uint8_t *data; /* owned payload bytes, exactly len */
-    size_t len;
+typedef struct
+{
+	uint16_t tag;
+	pchie_manifest_type type;
+	pchie_manifest_volatility volatility;
+	uint8_t *data; /* owned payload bytes, exactly len */
+	size_t len;
 } pchie_manifest_field;
 
-typedef struct {
-    pchie_manifest_field *fields; /* kept in ascending tag order */
-    size_t n, cap;
-    bool oom;
+typedef struct
+{
+	pchie_manifest_field *fields; /* kept in ascending tag order */
+	size_t n, cap;
+	bool oom;
 } pchie_manifest;
 
 void pchie_manifest_init(pchie_manifest *m);
 void pchie_manifest_free(pchie_manifest *m);
 
 /* Registry: false (and *err) for an unknown tag. */
-bool pchie_manifest_field_info(uint16_t tag, pchie_manifest_type *type, pchie_manifest_volatility *vol, const char **name);
+bool pchie_manifest_field_info(uint16_t tag,
+							   pchie_manifest_type *type,
+							   pchie_manifest_volatility *vol,
+							   const char **name);
 const char *pchie_manifest_field_name(uint16_t tag);
 
 /* Setters: false (and *err) on unknown tag, wrong type, duplicate tag, oversize

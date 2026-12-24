@@ -16,11 +16,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct {
-    uint8_t *slots;
-    atomic_uchar *filled;
-    size_t count, elem_size;
-    atomic_bool out_of_range, duplicate;
+typedef struct
+{
+	uint8_t *slots;
+	atomic_uchar *filled;
+	size_t count, elem_size;
+	atomic_bool out_of_range, duplicate;
 } pchie_det_join;
 
 bool pchie_det_join_init(pchie_det_join *j, size_t count, size_t elem_size);
@@ -34,7 +35,10 @@ bool pchie_det_join_fold_ready(const pchie_det_join *j, char *err_buf, size_t er
 const void *pchie_det_join_slot(const pchie_det_join *j, size_t i);
 
 #define PCHIE_JOIN_MAX_WORKERS 16
-typedef struct { int workers; } pchie_join_dispatcher;
+typedef struct
+{
+	int workers;
+} pchie_join_dispatcher;
 /* False for workers outside 1..16 (the C++ throws invalid_argument). */
 bool pchie_join_dispatcher_init(pchie_join_dispatcher *d, int workers);
 bool pchie_join_parallel_for(pchie_join_dispatcher *d, int count, pchie_job_fn fn, void *ctx);

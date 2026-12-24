@@ -41,55 +41,57 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef enum {
-    PCHIE_PROMO_EVAL_FAULT = 0,
-    PCHIE_PROMO_NO_CHANGE,
-    PCHIE_PROMO_REJECT,
-    PCHIE_PROMO_DEFER,
-    PCHIE_PROMO_ELIGIBLE,
-    PCHIE_PROMO_KEEP
+typedef enum
+{
+	PCHIE_PROMO_EVAL_FAULT = 0,
+	PCHIE_PROMO_NO_CHANGE,
+	PCHIE_PROMO_REJECT,
+	PCHIE_PROMO_DEFER,
+	PCHIE_PROMO_ELIGIBLE,
+	PCHIE_PROMO_KEEP
 } pchie_promotion_verdict;
 
 const char *pchie_promotion_verdict_name(pchie_promotion_verdict v);
 
-typedef struct {
-    /* Evaluator integrity (any failure is EVAL_FAULT). */
-    int provenance_complete;
-    int inputs_valid;
-    int profile_compatible;
-    int reset_ok;
-    size_t expected_seed_count;
-    const uint64_t *expected_seed_ids;   /* ordered */
-    size_t evaluated_seed_count;
-    const uint64_t *evaluated_seed_ids;  /* ordered */
-    int metrics_finite;
-    int same_weight_replay_ok;
-    /* Identity. */
-    int weights_identical;
-    int behavior_identical_verified;
-    /* Gate (consulted only for changed weights with sound evaluation). */
-    int evidence_sufficient;
-    double gate_metric;
-    double gate_threshold;
+typedef struct
+{
+	/* Evaluator integrity (any failure is EVAL_FAULT). */
+	int provenance_complete;
+	int inputs_valid;
+	int profile_compatible;
+	int reset_ok;
+	size_t expected_seed_count;
+	const uint64_t *expected_seed_ids; /* ordered */
+	size_t evaluated_seed_count;
+	const uint64_t *evaluated_seed_ids; /* ordered */
+	int metrics_finite;
+	int same_weight_replay_ok;
+	/* Identity. */
+	int weights_identical;
+	int behavior_identical_verified;
+	/* Gate (consulted only for changed weights with sound evaluation). */
+	int evidence_sufficient;
+	double gate_metric;
+	double gate_threshold;
 } pchie_promotion_evidence;
 
 /* Evaluate the decision order. fault_reasons (optional) receives a
  * human-readable list of every EVAL_FAULT condition that fired; reason
  * receives the deciding explanation. Returns the verdict. */
-pchie_promotion_verdict pchie_promotion_evaluate(const pchie_promotion_evidence *ev,
-                                                 char *fault_reasons, size_t fault_cap,
-                                                 char *reason, size_t reason_cap);
+pchie_promotion_verdict pchie_promotion_evaluate(
+	const pchie_promotion_evidence *ev, char *fault_reasons, size_t fault_cap, char *reason, size_t reason_cap);
 
 /* The durable-publication half of a promotion. The request binds the
  * authorization to one parent, one candidate, one trust policy, and one
  * generation; commit re-checks all four against the candidate bundle's own
  * manifest and the live incumbent before anything is published. */
-typedef struct {
-    pchie_promotion_verdict verdict; /* ELIGIBLE or NO_CHANGE */
-    uint8_t expected_parent_sha256[32];
-    uint8_t candidate_sha256[32];
-    const char *trust_policy_id;     /* must equal the bundle manifest's */
-    const char *generation_id;       /* the generation this promotion publishes */
+typedef struct
+{
+	pchie_promotion_verdict verdict; /* ELIGIBLE or NO_CHANGE */
+	uint8_t expected_parent_sha256[32];
+	uint8_t candidate_sha256[32];
+	const char *trust_policy_id; /* must equal the bundle manifest's */
+	const char *generation_id;	 /* the generation this promotion publishes */
 } pchie_promotion_request;
 
 /* Caller-supplied durable publication step (for example
@@ -97,10 +99,11 @@ typedef struct {
  * is durable. */
 typedef bool (*pchie_promotion_publish_fn)(void *ctx, const char **err);
 
-typedef struct {
-    int publish_attempted;
-    int publish_succeeded;
-    char detail[512];
+typedef struct
+{
+	int publish_attempted;
+	int publish_succeeded;
+	char detail[512];
 } pchie_promotion_commit_report;
 
 /* Attempt the commit. bundle_dir is the candidate's (unpublished) bundle;
@@ -112,11 +115,17 @@ typedef struct {
  * invoked for a bundle that does not verify or a request that does not
  * bind. */
 pchie_promotion_verdict pchie_promotion_commit(const pchie_promotion_request *req,
-                                               const char *bundle_dir, const pchie_trust_policy *pol,
-                                               const char *profile, const uint8_t *salt, size_t salt_len,
-                                               bool have_salt, const uint8_t incumbent_sha256[32],
-                                               pchie_promotion_publish_fn publish, void *publish_ctx,
-                                               pchie_promotion_commit_report *rep, const char **err);
+											   const char *bundle_dir,
+											   const pchie_trust_policy *pol,
+											   const char *profile,
+											   const uint8_t *salt,
+											   size_t salt_len,
+											   bool have_salt,
+											   const uint8_t incumbent_sha256[32],
+											   pchie_promotion_publish_fn publish,
+											   void *publish_ctx,
+											   pchie_promotion_commit_report *rep,
+											   const char **err);
 
 /* ---- C1-R02: transactional incumbent promotion ----
  * pchie_promotion_commit checks the incumbent identity from a snapshot the CALLER
@@ -135,12 +144,14 @@ pchie_promotion_verdict pchie_promotion_commit(const pchie_promotion_request *re
 
 /* Initialize (or reset) an incumbent registry in dir: incumbent.txt records the
  * incumbent's weight digest and the generation that produced it. */
-bool pchie_incumbent_init(const char *dir, const uint8_t weights_sha256[32],
-                          const char *generation_id, const char **err);
+bool pchie_incumbent_init(const char *dir,
+						  const uint8_t weights_sha256[32],
+						  const char *generation_id,
+						  const char **err);
 
 /* Read the live incumbent identity from a registry. */
-bool pchie_incumbent_load(const char *dir, uint8_t weights_sha256_out[32],
-                          char *generation_out, size_t generation_cap, const char **err);
+bool pchie_incumbent_load(
+	const char *dir, uint8_t weights_sha256_out[32], char *generation_out, size_t generation_cap, const char **err);
 
 /* Transactional commit against the registry in incumbent_dir. Otherwise identical in
  * contract to pchie_promotion_commit: on any failure the input verdict is returned
@@ -156,10 +167,16 @@ bool pchie_incumbent_load(const char *dir, uint8_t weights_sha256_out[32],
  * it), or by resubmitting the candidate under a fresh generation id. Never
  * delete the published generation by hand; it is evidence. */
 pchie_promotion_verdict pchie_promotion_commit_tx(const pchie_promotion_request *req,
-                                                  const char *bundle_dir, const pchie_trust_policy *pol,
-                                                  const char *profile, const uint8_t *salt, size_t salt_len,
-                                                  bool have_salt, const char *incumbent_dir,
-                                                  pchie_promotion_publish_fn publish, void *publish_ctx,
-                                                  pchie_promotion_commit_report *rep, const char **err);
+												  const char *bundle_dir,
+												  const pchie_trust_policy *pol,
+												  const char *profile,
+												  const uint8_t *salt,
+												  size_t salt_len,
+												  bool have_salt,
+												  const char *incumbent_dir,
+												  pchie_promotion_publish_fn publish,
+												  void *publish_ctx,
+												  pchie_promotion_commit_report *rep,
+												  const char **err);
 
 #endif

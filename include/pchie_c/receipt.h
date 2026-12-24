@@ -37,39 +37,62 @@
 #define PCHIE_RECEIPT_PROFILE_CERTIFIED "KEEN-COMPAT-1"
 
 /* Field tags (docs/Receipt-Schema-v1.md, Section 1). */
-enum {
-    PCHIE_RC_PROFILE = 0x0001, PCHIE_RC_RUN_ID = 0x0002, PCHIE_RC_BRANCH_ID = 0x0003,
-    PCHIE_RC_MANIFEST_FULL_DIGEST = 0x0010, PCHIE_RC_MANIFEST_CONFIG_DIGEST = 0x0011,
-    PCHIE_RC_JOURNAL_ID = 0x0020, PCHIE_RC_JOURNAL_GENESIS_HEAD = 0x0021,
-    PCHIE_RC_TERMINAL_JOURNAL_HEAD = 0x0022, PCHIE_RC_RECORD_COUNT = 0x0023,
-    PCHIE_RC_COMPLETION_STATUS = 0x0030, PCHIE_RC_RESULT_DIGEST = 0x0031, PCHIE_RC_RESULT_ID = 0x0032,
-    PCHIE_RC_SIGNER_ROLE = 0x0040, PCHIE_RC_KEY_ID = 0x0041, PCHIE_RC_TRUST_POLICY_ID = 0x0042,
-    PCHIE_RC_SIGNED_UNIX_SECONDS = 0x0043,
-    /* C1 (C1-A04): SHA-256 over the canonical rendering of the trust policy the receipt was
-     * signed under. Optional: receipts issued before C1 do not carry it, and their signing
-     * payload is unchanged byte for byte. When present, the digest is part of the signed
-     * payload (appended after KEY_ID) and the verifier recomputes it from the supplied
-     * policy: a policy altered under the same policy id fails authorization. */
-    PCHIE_RC_TRUST_POLICY_DIGEST = 0x0044,
-    PCHIE_RC_CHAIN_MODE = 0x0050
+enum
+{
+	PCHIE_RC_PROFILE = 0x0001,
+	PCHIE_RC_RUN_ID = 0x0002,
+	PCHIE_RC_BRANCH_ID = 0x0003,
+	PCHIE_RC_MANIFEST_FULL_DIGEST = 0x0010,
+	PCHIE_RC_MANIFEST_CONFIG_DIGEST = 0x0011,
+	PCHIE_RC_JOURNAL_ID = 0x0020,
+	PCHIE_RC_JOURNAL_GENESIS_HEAD = 0x0021,
+	PCHIE_RC_TERMINAL_JOURNAL_HEAD = 0x0022,
+	PCHIE_RC_RECORD_COUNT = 0x0023,
+	PCHIE_RC_COMPLETION_STATUS = 0x0030,
+	PCHIE_RC_RESULT_DIGEST = 0x0031,
+	PCHIE_RC_RESULT_ID = 0x0032,
+	PCHIE_RC_SIGNER_ROLE = 0x0040,
+	PCHIE_RC_KEY_ID = 0x0041,
+	PCHIE_RC_TRUST_POLICY_ID = 0x0042,
+	PCHIE_RC_SIGNED_UNIX_SECONDS = 0x0043,
+	/* C1 (C1-A04): SHA-256 over the canonical rendering of the trust policy the receipt was
+	 * signed under. Optional: receipts issued before C1 do not carry it, and their signing
+	 * payload is unchanged byte for byte. When present, the digest is part of the signed
+	 * payload (appended after KEY_ID) and the verifier recomputes it from the supplied
+	 * policy: a policy altered under the same policy id fails authorization. */
+	PCHIE_RC_TRUST_POLICY_DIGEST = 0x0044,
+	PCHIE_RC_CHAIN_MODE = 0x0050
 };
 
 /* Completion status values (the packet's terminal reasons). */
-enum { PCHIE_RC_STATUS_CLEAN = 1, PCHIE_RC_STATUS_ABORTED = 2, PCHIE_RC_STATUS_INCOMPLETE = 3 };
+enum
+{
+	PCHIE_RC_STATUS_CLEAN = 1,
+	PCHIE_RC_STATUS_ABORTED = 2,
+	PCHIE_RC_STATUS_INCOMPLETE = 3
+};
 
-typedef enum { PCHIE_RT_STR = 1, PCHIE_RT_U64 = 2, PCHIE_RT_U32 = 3, PCHIE_RT_SHA256 = 5 } pchie_receipt_type;
+typedef enum
+{
+	PCHIE_RT_STR = 1,
+	PCHIE_RT_U64 = 2,
+	PCHIE_RT_U32 = 3,
+	PCHIE_RT_SHA256 = 5
+} pchie_receipt_type;
 
-typedef struct {
-    uint16_t tag;
-    pchie_receipt_type type;
-    uint8_t *data; /* owned payload bytes, exactly len */
-    size_t len;
+typedef struct
+{
+	uint16_t tag;
+	pchie_receipt_type type;
+	uint8_t *data; /* owned payload bytes, exactly len */
+	size_t len;
 } pchie_receipt_field;
 
-typedef struct {
-    pchie_receipt_field *fields; /* kept in ascending tag order */
-    size_t n, cap;
-    bool oom;
+typedef struct
+{
+	pchie_receipt_field *fields; /* kept in ascending tag order */
+	size_t n, cap;
+	bool oom;
 } pchie_receipt;
 
 void pchie_receipt_init(pchie_receipt *r);
@@ -117,11 +140,12 @@ bool pchie_receipt_check_complete(const pchie_receipt *r, const char **err);
 bool pchie_receipt_signing_payload(const pchie_receipt *r, pchie_bytebuf *out, const char **err);
 
 /* ---- Ed25519 keys (Monocypher-backed) ---- */
-typedef struct {
-    uint8_t seed[32];
-    uint8_t secret[64]; /* Monocypher expanded secret key; wiped on free */
-    uint8_t pub[32];
-    char key_id[17]; /* first 16 hex of SHA-256(pub) */
+typedef struct
+{
+	uint8_t seed[32];
+	uint8_t secret[64]; /* Monocypher expanded secret key; wiped on free */
+	uint8_t pub[32];
+	char key_id[17]; /* first 16 hex of SHA-256(pub) */
 } pchie_ed_key;
 
 void pchie_ed_key_id(const uint8_t pub[32], char out[17]);
@@ -140,25 +164,28 @@ bool pchie_ed_pub_write(const char *path, const uint8_t pub[32], const char *rol
 bool pchie_ed_pub_read(const char *path, uint8_t pub[32], char *role_out, size_t role_cap, const char **err);
 
 /* ---- Trust policy (schema Section 4) ---- */
-typedef struct {
-    char key_id[17];
-    char role[32];
-    uint8_t pub[32];
-    bool revoked;
-    uint64_t valid_from, valid_to; /* unix seconds; 0 = unbounded on that side */
+typedef struct
+{
+	char key_id[17];
+	char role[32];
+	uint8_t pub[32];
+	bool revoked;
+	uint64_t valid_from, valid_to; /* unix seconds; 0 = unbounded on that side */
 } pchie_trust_key;
 
-typedef struct {
-    char profile[64];
-    char role[32];
+typedef struct
+{
+	char profile[64];
+	char role[32];
 } pchie_trust_require;
 
-typedef struct {
-    char policy_id[64];
-    pchie_trust_key *keys;
-    size_t nkeys, capkeys;
-    pchie_trust_require *reqs;
-    size_t nreqs, capreqs;
+typedef struct
+{
+	char policy_id[64];
+	pchie_trust_key *keys;
+	size_t nkeys, capkeys;
+	pchie_trust_require *reqs;
+	size_t nreqs, capreqs;
 } pchie_trust_policy;
 
 bool pchie_trust_policy_parse(const char *text, pchie_trust_policy *out, const char **err);
@@ -176,39 +203,45 @@ const char *pchie_trust_required_role(const pchie_trust_policy *p, const char *p
 bool pchie_trust_policy_digest(const pchie_trust_policy *p, uint8_t out[32]);
 
 /* ---- Journal analysis (shared by the producer and the verifier) ---- */
-typedef struct {
-    bool ok;               /* the journal re-derived cleanly */
-    char error[320];       /* first re-derivation error, when !ok */
-    bool salted;           /* the genesis is the secret-salt generation */
-    bool salt_missing;     /* salted, and no salt was supplied */
-    uint8_t genesis_head[32];
-    bool have_genesis_head;
-    uint8_t final_head[32];
-    uint64_t length;       /* entries after genesis, as re-derived */
-    bool manifest_bound;   /* a kind-255 entry carries the manifest digest */
-    char generation[80];
-    char genesis_run_id[256];
-    /* C1 close protocol: the final entry, when it is a PCLOSE/1 commit record
-     * (kind PCHIE_REC_COMMIT) written by pchie_run_session_close. The record
-     * commits to the pre-close head and length, the completion status, the
-     * manifest full digest, and the source-diff digest (all-zero when the run
-     * used a clean tree), so a truncated journal, a status rewritten after
-     * signing, or a swapped source diff is detectable from the bundle alone. */
-    bool has_terminal;
-    uint32_t terminal_status;
-    uint8_t terminal_manifest_digest[32];
-    uint8_t terminal_pre_head[32];
-    uint64_t terminal_pre_length;
-    uint8_t terminal_diff_digest[32];
-    bool terminal_diff_nonzero;
+typedef struct
+{
+	bool ok;		   /* the journal re-derived cleanly */
+	char error[320];   /* first re-derivation error, when !ok */
+	bool salted;	   /* the genesis is the secret-salt generation */
+	bool salt_missing; /* salted, and no salt was supplied */
+	uint8_t genesis_head[32];
+	bool have_genesis_head;
+	uint8_t final_head[32];
+	uint64_t length;	 /* entries after genesis, as re-derived */
+	bool manifest_bound; /* a kind-255 entry carries the manifest digest */
+	char generation[80];
+	char genesis_run_id[256];
+	/* C1 close protocol: the final entry, when it is a PCLOSE/1 commit record
+	 * (kind PCHIE_REC_COMMIT) written by pchie_run_session_close. The record
+	 * commits to the pre-close head and length, the completion status, the
+	 * manifest full digest, and the source-diff digest (all-zero when the run
+	 * used a clean tree), so a truncated journal, a status rewritten after
+	 * signing, or a swapped source diff is detectable from the bundle alone. */
+	bool has_terminal;
+	uint32_t terminal_status;
+	uint8_t terminal_manifest_digest[32];
+	uint8_t terminal_pre_head[32];
+	uint64_t terminal_pre_length;
+	uint8_t terminal_diff_digest[32];
+	bool terminal_diff_nonzero;
 } pchie_journal_analysis;
 
 /* Re-derive the ratchet chain file at chainfile, recompute its genesis head,
  * and scan its entries for the kind-255 manifest binding record. When the
  * journal is salted and have_salt is false, ok is false, salt_missing is true,
  * and the caller reports UNVERIFIED rather than FAIL. */
-bool pchie_receipt_analyze_journal(const char *chainfile, const uint8_t *salt, size_t salt_len, bool have_salt,
-                                   const uint8_t manifest_digest[32], pchie_journal_analysis *out, const char **err);
+bool pchie_receipt_analyze_journal(const char *chainfile,
+								   const uint8_t *salt,
+								   size_t salt_len,
+								   bool have_salt,
+								   const uint8_t manifest_digest[32],
+								   pchie_journal_analysis *out,
+								   const char **err);
 
 /* ---- Producer: close a run and sign its receipt ----
  * Fills *r from the manifest and the journal, then signs the canonical payload
@@ -216,64 +249,97 @@ bool pchie_receipt_analyze_journal(const char *chainfile, const uint8_t *salt, s
  * this chain file, when the journal does not re-derive, when the manifest's
  * genesis head disagrees with the journal's, or when the chain mode is not a
  * ratchet mode (a completion is never signed over a non-evidence journal). */
-bool pchie_receipt_close_and_sign(pchie_receipt *r, uint8_t sig[64], const pchie_manifest *m, const char *chainfile,
-                                  const uint8_t *salt, size_t salt_len, bool have_salt, const uint8_t result_digest[32],
-                                  const char *result_id, uint32_t completion_status, const pchie_ed_key *key,
-                                  const char *role, const char *trust_policy_id, uint64_t signed_unix,
-                                  const char **err);
+bool pchie_receipt_close_and_sign(pchie_receipt *r,
+								  uint8_t sig[64],
+								  const pchie_manifest *m,
+								  const char *chainfile,
+								  const uint8_t *salt,
+								  size_t salt_len,
+								  bool have_salt,
+								  const uint8_t result_digest[32],
+								  const char *result_id,
+								  uint32_t completion_status,
+								  const pchie_ed_key *key,
+								  const char *role,
+								  const char *trust_policy_id,
+								  uint64_t signed_unix,
+								  const char **err);
 /* As close_and_sign, and additionally binds the canonical digest of the parsed trust policy
  * pol into the receipt (field TRUST_POLICY_DIGEST, covered by the signature). pol's policy
  * id must equal the policy id the receipt carries, from the argument or the manifest;
  * a mismatch is refused rather than signed over. */
-bool pchie_receipt_close_and_sign2(pchie_receipt *r, uint8_t sig[64], const pchie_manifest *m, const char *chainfile,
-                                   const uint8_t *salt, size_t salt_len, bool have_salt, const uint8_t result_digest[32],
-                                   const char *result_id, uint32_t completion_status, const pchie_ed_key *key,
-                                   const char *role, const pchie_trust_policy *pol, uint64_t signed_unix,
-                                   const char **err);
+bool pchie_receipt_close_and_sign2(pchie_receipt *r,
+								   uint8_t sig[64],
+								   const pchie_manifest *m,
+								   const char *chainfile,
+								   const uint8_t *salt,
+								   size_t salt_len,
+								   bool have_salt,
+								   const uint8_t result_digest[32],
+								   const char *result_id,
+								   uint32_t completion_status,
+								   const pchie_ed_key *key,
+								   const char *role,
+								   const pchie_trust_policy *pol,
+								   uint64_t signed_unix,
+								   const char **err);
 
 /* ---- Verifier core (the pchie_verify tool is a thin shell over this) ---- */
-typedef enum { PCHIE_VC_PASS = 0, PCHIE_VC_FAIL = 1, PCHIE_VC_UNVERIFIED = 2, PCHIE_VC_NA = 3 } pchie_vcheck;
+typedef enum
+{
+	PCHIE_VC_PASS = 0,
+	PCHIE_VC_FAIL = 1,
+	PCHIE_VC_UNVERIFIED = 2,
+	PCHIE_VC_NA = 3
+} pchie_vcheck;
 
-typedef struct {
-    pchie_vcheck structure, completeness, authorization, authenticity, inner_chain, replay, evaluation;
-    int exit_code;              /* packet codes: 0, 2, 3, 4, 5, 6 */
-    char verdict[16];           /* PASS, FAIL, UNVERIFIED, LEGACY */
-    char first_failed[24];      /* name of the first failed check, "" when none */
-    long first_failed_record;   /* journal record implicated, -1 when none */
-    char detail[512];           /* first failure's explanation, or a summary */
-    /* identified values, for the report (hex, NUL-terminated) */
-    char manifest_full_digest[65], receipt_digest[65], terminal_head[65], key_id[17], signer_role[32];
-    uint64_t record_count;
-    /* C1 (C1-A04): hex of the trust-policy digest bound into the receipt, "" when the
-     * receipt predates digest binding. */
-    char trust_policy_digest[65];
-    /* C1-R (C1-R03): historical trust vs current authorization. historical_authorization
-     * is the authorization verdict under the policy the receipt was signed under (the
-     * archived policy, identified by the bound digest); it mirrors `authorization`
-     * whenever the historical check ran. current_authorization is the present-day
-     * verdict under a separately supplied current policy (pchie_verify_bundle2 only);
-     * it is NA when no current policy was supplied. When the current check fails,
-     * `authorization` and the verdict fail with it: historical standing does not
-     * restore present-day authorization. */
-    pchie_vcheck historical_authorization, current_authorization;
-    /* C1 (C1-A03): the four verification levels, computed from the seven checks and reported
-     * separately because they are different accomplishments. Authenticity: an authorized key
-     * signed this receipt. Evidence integrity: the supplied artifacts match the signed
-     * record. Execution reproducibility and scientific validity are UNVERIFIED by this tool
-     * by construction: it does not re-execute the experiment, and no signature or chain
-     * check can establish that reported conclusions are supported. */
-    pchie_vcheck level_authenticity, level_integrity, level_reproducibility, level_scientific;
-    /* C1 (C1-A04): set when a receipt was examined. The receipt's SIGNED_UNIX_SECONDS is
-     * signer-provided; nothing in the bundle independently verifies it. */
-    char timestamp_caveat[192];
+typedef struct
+{
+	pchie_vcheck structure, completeness, authorization, authenticity, inner_chain, replay, evaluation;
+	int exit_code;			  /* packet codes: 0, 2, 3, 4, 5, 6 */
+	char verdict[16];		  /* PASS, FAIL, UNVERIFIED, LEGACY */
+	char first_failed[24];	  /* name of the first failed check, "" when none */
+	long first_failed_record; /* journal record implicated, -1 when none */
+	char detail[512];		  /* first failure's explanation, or a summary */
+	/* identified values, for the report (hex, NUL-terminated) */
+	char manifest_full_digest[65], receipt_digest[65], terminal_head[65], key_id[17], signer_role[32];
+	uint64_t record_count;
+	/* C1 (C1-A04): hex of the trust-policy digest bound into the receipt, "" when the
+	 * receipt predates digest binding. */
+	char trust_policy_digest[65];
+	/* C1-R (C1-R03): historical trust vs current authorization. historical_authorization
+	 * is the authorization verdict under the policy the receipt was signed under (the
+	 * archived policy, identified by the bound digest); it mirrors `authorization`
+	 * whenever the historical check ran. current_authorization is the present-day
+	 * verdict under a separately supplied current policy (pchie_verify_bundle2 only);
+	 * it is NA when no current policy was supplied. When the current check fails,
+	 * `authorization` and the verdict fail with it: historical standing does not
+	 * restore present-day authorization. */
+	pchie_vcheck historical_authorization, current_authorization;
+	/* C1 (C1-A03): the four verification levels, computed from the seven checks and reported
+	 * separately because they are different accomplishments. Authenticity: an authorized key
+	 * signed this receipt. Evidence integrity: the supplied artifacts match the signed
+	 * record. Execution reproducibility and scientific validity are UNVERIFIED by this tool
+	 * by construction: it does not re-execute the experiment, and no signature or chain
+	 * check can establish that reported conclusions are supported. */
+	pchie_vcheck level_authenticity, level_integrity, level_reproducibility, level_scientific;
+	/* C1 (C1-A04): set when a receipt was examined. The receipt's SIGNED_UNIX_SECONDS is
+	 * signer-provided; nothing in the bundle independently verifies it. */
+	char timestamp_caveat[192];
 } pchie_verify_result;
 
 /* Verify the bundle at bundle_dir under trust policy pol for the required
  * profile. salt/have_salt carry the journal salt when the caller holds it.
  * legacy_ok implements the packet's opt-in legacy handling. */
-bool pchie_verify_bundle(const char *bundle_dir, const pchie_trust_policy *pol, const char *profile,
-                         const uint8_t *salt, size_t salt_len, bool have_salt, bool legacy_ok,
-                         pchie_verify_result *out, const char **err);
+bool pchie_verify_bundle(const char *bundle_dir,
+						 const pchie_trust_policy *pol,
+						 const char *profile,
+						 const uint8_t *salt,
+						 size_t salt_len,
+						 bool have_salt,
+						 bool legacy_ok,
+						 pchie_verify_result *out,
+						 const char **err);
 
 /* C1-R03: as pchie_verify_bundle, and additionally judge present-day authorization under
  * current_pol (the CURRENT trust policy) when it is non-NULL. Historical verification
@@ -282,9 +348,15 @@ bool pchie_verify_bundle(const char *bundle_dir, const pchie_trust_policy *pol, 
  * fails the overall verdict. The receipt's bound trust-policy digest is checked against
  * pol only: it identifies the archived policy by design, and is never required to match
  * the current policy. */
-bool pchie_verify_bundle2(const char *bundle_dir, const pchie_trust_policy *pol,
-                          const pchie_trust_policy *current_pol, const char *profile,
-                          const uint8_t *salt, size_t salt_len, bool have_salt, bool legacy_ok,
-                          pchie_verify_result *out, const char **err);
+bool pchie_verify_bundle2(const char *bundle_dir,
+						  const pchie_trust_policy *pol,
+						  const pchie_trust_policy *current_pol,
+						  const char *profile,
+						  const uint8_t *salt,
+						  size_t salt_len,
+						  bool have_salt,
+						  bool legacy_ok,
+						  pchie_verify_result *out,
+						  const char **err);
 
 #endif

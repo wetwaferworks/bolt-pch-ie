@@ -10,51 +10,59 @@
 #include "pchie_c/maze_rl.h"
 #include "pchie_c/research.h"
 
-enum { PCHIE_FROM_GO_EXPLORE = 1, PCHIE_FROM_LOOKAHEAD = 2, PCHIE_FROM_TOT = 3, PCHIE_FROM_CONSTRAINT = 4 };
+enum
+{
+	PCHIE_FROM_GO_EXPLORE = 1,
+	PCHIE_FROM_LOOKAHEAD = 2,
+	PCHIE_FROM_TOT = 3,
+	PCHIE_FROM_CONSTRAINT = 4
+};
 
-typedef struct {
-    uint64_t decisions, go_explore_proposals, lookahead_proposals, lookahead_unknown_state, scored_moves, transitions,
-        lessons, tot_runs, tot_proposals, smt_questions, smt_unreachable, smt_proposals, z3_checks, z3_agree;
+typedef struct
+{
+	uint64_t decisions, go_explore_proposals, lookahead_proposals, lookahead_unknown_state, scored_moves, transitions,
+		lessons, tot_runs, tot_proposals, smt_questions, smt_unreachable, smt_proposals, z3_checks, z3_agree;
 } pchie_maze_advisor_stats;
 
-typedef struct pchie_maze_advisor {
-    pchie_research_flags f;
-    pchie_goexplore explore;
-    pchie_expmap map;
-    pchie_own_sight sight;
-    const pchie_dispatcher *jobs;
-    pchie_pinned_solver z3_pin;
-    pchie_pinned_file z3_lib;
-    bool have_z3;
-    char last_graph[65];
-    pchie_step_weights scorer;
-    pchie_frozen_dyn model;
-    bool model_ready;
-    pchie_side_log log;
-    pchie_maze_advisor_stats st;
-    char err[512];
-    bool have_origin;
-    int32_t ox, oy;
-    bool opened;
-    uint8_t heading;
-    bool pending;
-    int32_t pending_token;
-    pchie_self_obs pending_from;
-    pchie_research_view pending_after;
-    bool pending_from_opened;
-    pchie_self_obs last_obs;
-    uint32_t last_task;
-    pchie_research_proposal *props;
-    size_t n_props, cap_props;
-    pchie_research_cap *caps;
-    size_t n_caps, cap_caps;
-    pchie_transition *transitions;
-    size_t n_tr, cap_tr;
-    pchie_run_trace trace;
-    int32_t go_explore_share_q20, lookahead_share_q20, tot_share_q20, smt_share_q20;
-    uint32_t z3_max_checks;
-    char z3_scratch[4096];
-    pchie_research_advisor vtable; /* advise/decided/end_run; ctx = this */
+typedef struct pchie_maze_advisor
+{
+	pchie_research_flags f;
+	pchie_goexplore explore;
+	pchie_expmap map;
+	pchie_own_sight sight;
+	const pchie_dispatcher *jobs;
+	pchie_pinned_solver z3_pin;
+	pchie_pinned_file z3_lib;
+	bool have_z3;
+	char last_graph[65];
+	pchie_step_weights scorer;
+	pchie_frozen_dyn model;
+	bool model_ready;
+	pchie_side_log log;
+	pchie_maze_advisor_stats st;
+	char err[512];
+	bool have_origin;
+	int32_t ox, oy;
+	bool opened;
+	uint8_t heading;
+	bool pending;
+	int32_t pending_token;
+	pchie_self_obs pending_from;
+	pchie_research_view pending_after;
+	bool pending_from_opened;
+	pchie_self_obs last_obs;
+	uint32_t last_task;
+	pchie_research_proposal *props;
+	size_t n_props, cap_props;
+	pchie_research_cap *caps;
+	size_t n_caps, cap_caps;
+	pchie_transition *transitions;
+	size_t n_tr, cap_tr;
+	pchie_run_trace trace;
+	int32_t go_explore_share_q20, lookahead_share_q20, tot_share_q20, smt_share_q20;
+	uint32_t z3_max_checks;
+	char z3_scratch[4096];
+	pchie_research_advisor vtable; /* advise/decided/end_run; ctx = this */
 } pchie_maze_advisor;
 
 void pchie_maze_advisor_init(pchie_maze_advisor *a, pchie_research_flags flags);

@@ -12,21 +12,22 @@
 /* resolve_model_path: false with the C++ message in err. out gets the path as given (not canonicalized). */
 bool pchie_resolve_model_path(char *out, size_t cap, pchie_err *err);
 
-typedef struct {
-    pchie_g4_model g;
-    pchie_thread_pool *pool;
-    pchie_thread_pool *ext; /* set_dispatcher: borrowed, NULL = the model's own pool */
-    float *logits, *hidden, *residual, *ple;
-    size_t n_logits, n_hidden;
-    uint8_t weights_sha256[32];
-    bool loaded;
+typedef struct
+{
+	pchie_g4_model g;
+	pchie_thread_pool *pool;
+	pchie_thread_pool *ext; /* set_dispatcher: borrowed, NULL = the model's own pool */
+	float *logits, *hidden, *residual, *ple;
+	size_t n_logits, n_hidden;
+	uint8_t weights_sha256[32];
+	bool loaded;
 } pchie_nemo_model;
 
 void pchie_nemo_init(pchie_nemo_model *m);
 void pchie_nemo_free(pchie_nemo_model *m);
 /* threads: forward pool size (1..). */
 bool pchie_nemo_load(pchie_nemo_model *m, const char *path, int threads, pchie_err *err);
-bool pchie_nemo_tokenize(const pchie_nemo_model *m, const char *text, pchie_ids *out);        /* honors add_bos */
+bool pchie_nemo_tokenize(const pchie_nemo_model *m, const char *text, pchie_ids *out);		  /* honors add_bos */
 bool pchie_nemo_tokenize_no_bos(const pchie_nemo_model *m, const char *text, pchie_ids *out); /* specials parsed */
 bool pchie_nemo_tokenize_untrusted(const pchie_nemo_model *m, const char *text, pchie_ids *out);
 bool pchie_nemo_init_cache(pchie_nemo_model *m, uint32_t max_ctx, uint32_t branches, pchie_err *err);

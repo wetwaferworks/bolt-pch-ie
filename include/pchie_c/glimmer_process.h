@@ -42,53 +42,61 @@
 
 #define PCHIE_GLIMMER_PATH_CAP 1024
 
-typedef struct {
-    char engine[PCHIE_GLIMMER_PATH_CAP]; /* path to nq2_glimmer_infer(.exe) */
-    char ckpt[PCHIE_GLIMMER_PATH_CAP];   /* bf16 checkpoint folder (norms, tokenizer, config) */
-    char pack[PCHIE_GLIMMER_PATH_CAP];   /* the bound .nq2 pack; empty until load_pack */
-    char persona[512];                   /* the system line the pet speaks under */
-    char label[64];                      /* interpreter name, e.g. "glimmer-u8-left" */
-    int threads;                         /* engine worker threads */
-    int max_new;                         /* reply length cap in tokens */
-    int history;                         /* how many trailing memory entries form the chat */
-    /* observable state, for the transcript and tests */
-    uint64_t resets;       /* context resets (swap + load_pack) */
-    uint64_t runs;         /* engine generations completed */
-    double last_seconds;   /* wall time of the last generation, seconds */
-    int last_kv_reused;    /* prompt positions the engine reused from its saved KV last run (-1 if not reported) */
-    double last_prefill;   /* the engine's own prefill time for the last run, seconds (0 if not reported) */
-    int last_prompt_tokens;
-    char last_stop[32];    /* "eot", "eom", "cap" or "" */
-    pchie_buf last_raw;    /* the engine's full stdout for the last generation */
-    /* Speed-ups (Dec 6, 2026). After init every one is off or left to the engine, so an
-     * older engine binary sees exactly the arguments it always did. */
-    int prompt_room;                     /* longest prompt in tokens: 78 for nq2_glimmer_infer's fixed 80 positions */
-    char mirror[PCHIE_GLIMMER_PATH_CAP]; /* a byte-identical copy of the pack on a second drive (engine --mirror) */
-    char kv[PCHIE_GLIMMER_PATH_CAP];     /* the engine's KV file (--kv); "" = none */
-    bool resident;                       /* one engine process per bound pack (see the contract above) */
-    int gpu;                             /* -1 = the engine's default, 0 = --no-gpu */
-    int spec;                            /* -1 = the engine's default, 0 = --no-spec, K = --spec K */
-    void *twin;                          /* another adapter on the same pack: an identical prompt takes its reading */
-    bool last_reused;                    /* the last reading came from the twin, not from an engine run */
-    uint64_t reused;                     /* readings taken from the twin */
-    pchie_buf last_ids, last_reply;      /* the last prompt (token ids) and its reply, for a twin */
-    double start_seconds;                /* the resident engine's start-up time */
-    uint64_t starts;                     /* resident engine start-ups */
-    pchie_buf start_raw;                 /* what it printed while starting */
-    void *child_proc, *child_in, *child_out;
-    bool child_up;
-    /* Streaming: with on_piece set, a resident engine runs with --stream and each kept
-     * token's text is handed to on_piece as it arrives. The "@@tok" lines are not kept
-     * in last_raw, so the reading and the journal are the same with or without it. */
-    void (*on_piece)(void *ctx, const char *text);
-    void *on_piece_ctx;
+typedef struct
+{
+	char engine[PCHIE_GLIMMER_PATH_CAP]; /* path to nq2_glimmer_infer(.exe) */
+	char ckpt[PCHIE_GLIMMER_PATH_CAP];	 /* bf16 checkpoint folder (norms, tokenizer, config) */
+	char pack[PCHIE_GLIMMER_PATH_CAP];	 /* the bound .nq2 pack; empty until load_pack */
+	char persona[512];					 /* the system line the pet speaks under */
+	char label[64];						 /* interpreter name, e.g. "glimmer-u8-left" */
+	int threads;						 /* engine worker threads */
+	int max_new;						 /* reply length cap in tokens */
+	int history;						 /* how many trailing memory entries form the chat */
+	/* observable state, for the transcript and tests */
+	uint64_t resets;	 /* context resets (swap + load_pack) */
+	uint64_t runs;		 /* engine generations completed */
+	double last_seconds; /* wall time of the last generation, seconds */
+	int last_kv_reused;	 /* prompt positions the engine reused from its saved KV last run (-1 if not reported) */
+	double last_prefill; /* the engine's own prefill time for the last run, seconds (0 if not reported) */
+	int last_prompt_tokens;
+	char last_stop[32]; /* "eot", "eom", "cap" or "" */
+	pchie_buf last_raw; /* the engine's full stdout for the last generation */
+	/* Speed-ups (Dec 6, 2026). After init every one is off or left to the engine, so an
+	 * older engine binary sees exactly the arguments it always did. */
+	int prompt_room;					 /* longest prompt in tokens: 78 for nq2_glimmer_infer's fixed 80 positions */
+	char mirror[PCHIE_GLIMMER_PATH_CAP]; /* a byte-identical copy of the pack on a second drive (engine --mirror) */
+	char kv[PCHIE_GLIMMER_PATH_CAP];	 /* the engine's KV file (--kv); "" = none */
+	bool resident;						 /* one engine process per bound pack (see the contract above) */
+	int gpu;							 /* -1 = the engine's default, 0 = --no-gpu */
+	int spec;							 /* -1 = the engine's default, 0 = --no-spec, K = --spec K */
+	void *twin;							 /* another adapter on the same pack: an identical prompt takes its reading */
+	bool last_reused;					 /* the last reading came from the twin, not from an engine run */
+	uint64_t reused;					 /* readings taken from the twin */
+	pchie_buf last_ids, last_reply;		 /* the last prompt (token ids) and its reply, for a twin */
+	double start_seconds;				 /* the resident engine's start-up time */
+	uint64_t starts;					 /* resident engine start-ups */
+	pchie_buf start_raw;				 /* what it printed while starting */
+	void *child_proc, *child_in, *child_out;
+	bool child_up;
+	/* Streaming: with on_piece set, a resident engine runs with --stream and each kept
+	 * token's text is handed to on_piece as it arrives. The "@@tok" lines are not kept
+	 * in last_raw, so the reading and the journal are the same with or without it. */
+	void (*on_piece)(void *ctx, const char *text);
+	void *on_piece_ctx;
 } pchie_glimmer_process;
 
 /* Set up the adapter. No pack is bound yet: bind one with
  * pchie_metacognate_system_switch_hemisphere_pack (which journals the direction and then
  * calls load_pack). threads <= 0 means 4; max_new <= 0 means 16; history <= 0 means 4. */
-bool pchie_glimmer_process_init(pchie_glimmer_process *g, const char *engine, const char *ckpt, const char *persona,
-                                const char *label, int threads, int max_new, int history, pchie_err *err);
+bool pchie_glimmer_process_init(pchie_glimmer_process *g,
+								const char *engine,
+								const char *ckpt,
+								const char *persona,
+								const char *label,
+								int threads,
+								int max_new,
+								int history,
+								pchie_err *err);
 /* The interpreter handle for pchie_metacognate_system_init. The system does not own g
  * (destroy only frees the adapter's buffers, never g itself). */
 pchie_rec_interpreter pchie_glimmer_process_interpreter(pchie_glimmer_process *g);

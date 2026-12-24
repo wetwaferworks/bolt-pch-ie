@@ -38,548 +38,831 @@
 #endif
 
 /* ---- field registry (schema Section 3) ---- */
-typedef struct { uint16_t tag; pchie_manifest_type type; pchie_manifest_volatility vol; const char *name; } mf_info;
+typedef struct
+{
+	uint16_t tag;
+	pchie_manifest_type type;
+	pchie_manifest_volatility vol;
+	const char *name;
+} mf_info;
 static const mf_info MF_REGISTRY[] = {
-    {PCHIE_MF_PROFILE, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "PROFILE"},
-    {PCHIE_MF_RUN_ID, PCHIE_MT_STR, PCHIE_MV_INSTANCE, "RUN_ID"},
-    {PCHIE_MF_BRANCH_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "BRANCH_ID"},
-    {PCHIE_MF_EPOCH, PCHIE_MT_U64, PCHIE_MV_DETERMINISTIC, "EPOCH"},
-    {PCHIE_MF_PARENT_RUN_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "PARENT_RUN_ID"},
-    {PCHIE_MF_CHECKPOINT_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "CHECKPOINT_ID"},
-    {PCHIE_MF_LOGICAL_CLOCK_START, PCHIE_MT_U64, PCHIE_MV_DETERMINISTIC, "LOGICAL_CLOCK_START"},
-    {PCHIE_MF_PRODUCER_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "PRODUCER_ID"},
-    {PCHIE_MF_ADAPTER_BUILD_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "ADAPTER_BUILD_SHA256"},
-    {PCHIE_MF_CODE_TREE_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "CODE_TREE_SHA256"},
-    {PCHIE_MF_CODE_COMMIT, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "CODE_COMMIT"},
-    {PCHIE_MF_CODE_DIRTY, PCHIE_MT_U8, PCHIE_MV_DETERMINISTIC, "CODE_DIRTY"},
-    {PCHIE_MF_COMPILER_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "COMPILER_ID"},
-    {PCHIE_MF_BUILD_FLAGS, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "BUILD_FLAGS"},
-    {PCHIE_MF_HARNESS_VERSION, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "HARNESS_VERSION"},
-    {PCHIE_MF_HARNESS_GENERATION, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "HARNESS_GENERATION"},
-    {PCHIE_MF_EXECUTABLE_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "EXECUTABLE_SHA256"},
-    {PCHIE_MF_BUILD_CONFIG, PCHIE_MT_BYTES, PCHIE_MV_DETERMINISTIC, "BUILD_CONFIG"},
-    {PCHIE_MF_SOURCE_CAPTURE_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "SOURCE_CAPTURE_SHA256"},
-    {PCHIE_MF_SOURCE_CAPTURE_UNIX, PCHIE_MT_U64, PCHIE_MV_INSTANCE, "SOURCE_CAPTURE_UNIX"},
-    {PCHIE_MF_MODEL_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "MODEL_ID"},
-    {PCHIE_MF_MODEL_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "MODEL_SHA256"},
-    {PCHIE_MF_MODEL_BYTES, PCHIE_MT_U64, PCHIE_MV_DETERMINISTIC, "MODEL_BYTES"},
-    {PCHIE_MF_FIXTURE_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "FIXTURE_ID"},
-    {PCHIE_MF_FIXTURE_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "FIXTURE_SHA256"},
-    {PCHIE_MF_OBSERVATION_SCHEMA, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "OBSERVATION_SCHEMA"},
-    {PCHIE_MF_QUANTIZATION, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "QUANTIZATION"},
-    {PCHIE_MF_LOADER_VERSION, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "LOADER_VERSION"},
-    {PCHIE_MF_PLATFORM, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "PLATFORM"},
-    {PCHIE_MF_BYTE_ORDER, PCHIE_MT_U8, PCHIE_MV_DETERMINISTIC, "BYTE_ORDER"},
-    {PCHIE_MF_NUMERIC_MODE, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "NUMERIC_MODE"},
-    {PCHIE_MF_BACKEND, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "BACKEND"},
-    {PCHIE_MF_THREAD_COUNT, PCHIE_MT_U32, PCHIE_MV_DETERMINISTIC, "THREAD_COUNT"},
-    {PCHIE_MF_HARDWARE_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "HARDWARE_ID"},
-    {PCHIE_MF_HARDWARE_GENERATION, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "HARDWARE_GENERATION"},
-    {PCHIE_MF_SEED_AGENT, PCHIE_MT_U64, PCHIE_MV_DETERMINISTIC, "SEED_AGENT"},
-    {PCHIE_MF_SEED_ENVIRONMENT, PCHIE_MT_U64, PCHIE_MV_DETERMINISTIC, "SEED_ENVIRONMENT"},
-    {PCHIE_MF_RNG_SCHEDULE, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "RNG_SCHEDULE"},
-    {PCHIE_MF_SAMPLING_ALGORITHM, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "SAMPLING_ALGORITHM"},
-    {PCHIE_MF_NOISE_TYPE, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "NOISE_TYPE"},
-    {PCHIE_MF_NOISE_PROBABILITY_PPM, PCHIE_MT_U32, PCHIE_MV_DETERMINISTIC, "NOISE_PROBABILITY_PPM"},
-    {PCHIE_MF_NOISE_APPLICATION_LEVEL, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "NOISE_APPLICATION_LEVEL"},
-    {PCHIE_MF_NOISE_SEED, PCHIE_MT_U64, PCHIE_MV_DETERMINISTIC, "NOISE_SEED"},
-    {PCHIE_MF_CONFIG_CANONICAL, PCHIE_MT_BYTES, PCHIE_MV_DETERMINISTIC, "CONFIG_CANONICAL"},
-    {PCHIE_MF_CONTROL_POLICY, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "CONTROL_POLICY"},
-    {PCHIE_MF_RESOURCE_LIMITS, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "RESOURCE_LIMITS"},
-    {PCHIE_MF_SUITE_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "SUITE_ID"},
-    {PCHIE_MF_ENV_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "ENV_ID"},
-    {PCHIE_MF_ENV_BUILD, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "ENV_BUILD"},
-    {PCHIE_MF_ENV_DATA_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "ENV_DATA_SHA256"},
-    {PCHIE_MF_ENV_MAP, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "ENV_MAP"},
-    {PCHIE_MF_ENV_DIFFICULTY, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "ENV_DIFFICULTY"},
-    {PCHIE_MF_LEARN_PARENT_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "LEARN_PARENT_SHA256"},
-    {PCHIE_MF_LEARN_CANDIDATE_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "LEARN_CANDIDATE_SHA256"},
-    {PCHIE_MF_LEARN_OBJECTIVE, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "LEARN_OBJECTIVE"},
-    {PCHIE_MF_LEARN_OPERATOR, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "LEARN_OPERATOR"},
-    {PCHIE_MF_LEARN_RATE_TEXT, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "LEARN_RATE_TEXT"},
-    {PCHIE_MF_LEARN_UPDATE_NORM_TEXT, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "LEARN_UPDATE_NORM_TEXT"},
-    {PCHIE_MF_CHAIN_MODE, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "CHAIN_MODE"},
-    {PCHIE_MF_SIGNER_ROLE, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "SIGNER_ROLE"},
-    {PCHIE_MF_TRUST_POLICY_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "TRUST_POLICY_ID"},
-    {PCHIE_MF_JOURNAL_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "JOURNAL_ID"},
-    {PCHIE_MF_JOURNAL_GENESIS_HEAD, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "JOURNAL_GENESIS_HEAD"},
-    {PCHIE_MF_INSTANCE_NONCE, PCHIE_MT_BYTES, PCHIE_MV_INSTANCE, "INSTANCE_NONCE"},
-    {PCHIE_MF_START_UNIX_SECONDS, PCHIE_MT_U64, PCHIE_MV_INSTANCE, "START_UNIX_SECONDS"},
-    {PCHIE_MF_HOST_ID, PCHIE_MT_STR, PCHIE_MV_INSTANCE, "HOST_ID"},
+	{PCHIE_MF_PROFILE, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "PROFILE"},
+	{PCHIE_MF_RUN_ID, PCHIE_MT_STR, PCHIE_MV_INSTANCE, "RUN_ID"},
+	{PCHIE_MF_BRANCH_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "BRANCH_ID"},
+	{PCHIE_MF_EPOCH, PCHIE_MT_U64, PCHIE_MV_DETERMINISTIC, "EPOCH"},
+	{PCHIE_MF_PARENT_RUN_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "PARENT_RUN_ID"},
+	{PCHIE_MF_CHECKPOINT_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "CHECKPOINT_ID"},
+	{PCHIE_MF_LOGICAL_CLOCK_START, PCHIE_MT_U64, PCHIE_MV_DETERMINISTIC, "LOGICAL_CLOCK_START"},
+	{PCHIE_MF_PRODUCER_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "PRODUCER_ID"},
+	{PCHIE_MF_ADAPTER_BUILD_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "ADAPTER_BUILD_SHA256"},
+	{PCHIE_MF_CODE_TREE_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "CODE_TREE_SHA256"},
+	{PCHIE_MF_CODE_COMMIT, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "CODE_COMMIT"},
+	{PCHIE_MF_CODE_DIRTY, PCHIE_MT_U8, PCHIE_MV_DETERMINISTIC, "CODE_DIRTY"},
+	{PCHIE_MF_COMPILER_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "COMPILER_ID"},
+	{PCHIE_MF_BUILD_FLAGS, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "BUILD_FLAGS"},
+	{PCHIE_MF_HARNESS_VERSION, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "HARNESS_VERSION"},
+	{PCHIE_MF_HARNESS_GENERATION, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "HARNESS_GENERATION"},
+	{PCHIE_MF_EXECUTABLE_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "EXECUTABLE_SHA256"},
+	{PCHIE_MF_BUILD_CONFIG, PCHIE_MT_BYTES, PCHIE_MV_DETERMINISTIC, "BUILD_CONFIG"},
+	{PCHIE_MF_SOURCE_CAPTURE_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "SOURCE_CAPTURE_SHA256"},
+	{PCHIE_MF_SOURCE_CAPTURE_UNIX, PCHIE_MT_U64, PCHIE_MV_INSTANCE, "SOURCE_CAPTURE_UNIX"},
+	{PCHIE_MF_MODEL_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "MODEL_ID"},
+	{PCHIE_MF_MODEL_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "MODEL_SHA256"},
+	{PCHIE_MF_MODEL_BYTES, PCHIE_MT_U64, PCHIE_MV_DETERMINISTIC, "MODEL_BYTES"},
+	{PCHIE_MF_FIXTURE_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "FIXTURE_ID"},
+	{PCHIE_MF_FIXTURE_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "FIXTURE_SHA256"},
+	{PCHIE_MF_OBSERVATION_SCHEMA, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "OBSERVATION_SCHEMA"},
+	{PCHIE_MF_QUANTIZATION, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "QUANTIZATION"},
+	{PCHIE_MF_LOADER_VERSION, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "LOADER_VERSION"},
+	{PCHIE_MF_PLATFORM, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "PLATFORM"},
+	{PCHIE_MF_BYTE_ORDER, PCHIE_MT_U8, PCHIE_MV_DETERMINISTIC, "BYTE_ORDER"},
+	{PCHIE_MF_NUMERIC_MODE, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "NUMERIC_MODE"},
+	{PCHIE_MF_BACKEND, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "BACKEND"},
+	{PCHIE_MF_THREAD_COUNT, PCHIE_MT_U32, PCHIE_MV_DETERMINISTIC, "THREAD_COUNT"},
+	{PCHIE_MF_HARDWARE_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "HARDWARE_ID"},
+	{PCHIE_MF_HARDWARE_GENERATION, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "HARDWARE_GENERATION"},
+	{PCHIE_MF_SEED_AGENT, PCHIE_MT_U64, PCHIE_MV_DETERMINISTIC, "SEED_AGENT"},
+	{PCHIE_MF_SEED_ENVIRONMENT, PCHIE_MT_U64, PCHIE_MV_DETERMINISTIC, "SEED_ENVIRONMENT"},
+	{PCHIE_MF_RNG_SCHEDULE, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "RNG_SCHEDULE"},
+	{PCHIE_MF_SAMPLING_ALGORITHM, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "SAMPLING_ALGORITHM"},
+	{PCHIE_MF_NOISE_TYPE, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "NOISE_TYPE"},
+	{PCHIE_MF_NOISE_PROBABILITY_PPM, PCHIE_MT_U32, PCHIE_MV_DETERMINISTIC, "NOISE_PROBABILITY_PPM"},
+	{PCHIE_MF_NOISE_APPLICATION_LEVEL, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "NOISE_APPLICATION_LEVEL"},
+	{PCHIE_MF_NOISE_SEED, PCHIE_MT_U64, PCHIE_MV_DETERMINISTIC, "NOISE_SEED"},
+	{PCHIE_MF_CONFIG_CANONICAL, PCHIE_MT_BYTES, PCHIE_MV_DETERMINISTIC, "CONFIG_CANONICAL"},
+	{PCHIE_MF_CONTROL_POLICY, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "CONTROL_POLICY"},
+	{PCHIE_MF_RESOURCE_LIMITS, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "RESOURCE_LIMITS"},
+	{PCHIE_MF_SUITE_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "SUITE_ID"},
+	{PCHIE_MF_ENV_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "ENV_ID"},
+	{PCHIE_MF_ENV_BUILD, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "ENV_BUILD"},
+	{PCHIE_MF_ENV_DATA_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "ENV_DATA_SHA256"},
+	{PCHIE_MF_ENV_MAP, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "ENV_MAP"},
+	{PCHIE_MF_ENV_DIFFICULTY, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "ENV_DIFFICULTY"},
+	{PCHIE_MF_LEARN_PARENT_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "LEARN_PARENT_SHA256"},
+	{PCHIE_MF_LEARN_CANDIDATE_SHA256, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "LEARN_CANDIDATE_SHA256"},
+	{PCHIE_MF_LEARN_OBJECTIVE, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "LEARN_OBJECTIVE"},
+	{PCHIE_MF_LEARN_OPERATOR, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "LEARN_OPERATOR"},
+	{PCHIE_MF_LEARN_RATE_TEXT, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "LEARN_RATE_TEXT"},
+	{PCHIE_MF_LEARN_UPDATE_NORM_TEXT, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "LEARN_UPDATE_NORM_TEXT"},
+	{PCHIE_MF_CHAIN_MODE, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "CHAIN_MODE"},
+	{PCHIE_MF_SIGNER_ROLE, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "SIGNER_ROLE"},
+	{PCHIE_MF_TRUST_POLICY_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "TRUST_POLICY_ID"},
+	{PCHIE_MF_JOURNAL_ID, PCHIE_MT_STR, PCHIE_MV_DETERMINISTIC, "JOURNAL_ID"},
+	{PCHIE_MF_JOURNAL_GENESIS_HEAD, PCHIE_MT_SHA256, PCHIE_MV_DETERMINISTIC, "JOURNAL_GENESIS_HEAD"},
+	{PCHIE_MF_INSTANCE_NONCE, PCHIE_MT_BYTES, PCHIE_MV_INSTANCE, "INSTANCE_NONCE"},
+	{PCHIE_MF_START_UNIX_SECONDS, PCHIE_MT_U64, PCHIE_MV_INSTANCE, "START_UNIX_SECONDS"},
+	{PCHIE_MF_HOST_ID, PCHIE_MT_STR, PCHIE_MV_INSTANCE, "HOST_ID"},
 };
 #define MF_REGISTRY_N (sizeof(MF_REGISTRY) / sizeof(MF_REGISTRY[0]))
 
-static const mf_info *mf_find(uint16_t tag) {
-    for (size_t i = 0; i < MF_REGISTRY_N; ++i)
-        if (MF_REGISTRY[i].tag == tag) return &MF_REGISTRY[i];
-    return NULL;
+static const mf_info *mf_find(uint16_t tag)
+{
+	for(size_t i = 0; i < MF_REGISTRY_N; ++i)
+		if(MF_REGISTRY[i].tag == tag) return &MF_REGISTRY[i];
+	return NULL;
 }
 
-bool pchie_manifest_field_info(uint16_t tag, pchie_manifest_type *type, pchie_manifest_volatility *vol, const char **name) {
-    const mf_info *f = mf_find(tag);
-    if (!f) return false;
-    if (type) *type = f->type;
-    if (vol) *vol = f->vol;
-    if (name) *name = f->name;
-    return true;
+bool pchie_manifest_field_info(uint16_t tag,
+							   pchie_manifest_type *type,
+							   pchie_manifest_volatility *vol,
+							   const char **name)
+{
+	const mf_info *f = mf_find(tag);
+	if(!f) return false;
+	if(type) *type = f->type;
+	if(vol) *vol = f->vol;
+	if(name) *name = f->name;
+	return true;
 }
-const char *pchie_manifest_field_name(uint16_t tag) {
-    const mf_info *f = mf_find(tag);
-    return f ? f->name : "UNKNOWN";
+const char *pchie_manifest_field_name(uint16_t tag)
+{
+	const mf_info *f = mf_find(tag);
+	return f ? f->name : "UNKNOWN";
 }
 
-static size_t mf_fixed_len(pchie_manifest_type t) {
-    switch (t) {
-        case PCHIE_MT_U64: return 8;
-        case PCHIE_MT_U32: return 4;
-        case PCHIE_MT_U8: return 1;
-        case PCHIE_MT_SHA256: return 32;
-        default: return 0;
-    }
+static size_t mf_fixed_len(pchie_manifest_type t)
+{
+	switch(t)
+	{
+	case PCHIE_MT_U64:
+		return 8;
+	case PCHIE_MT_U32:
+		return 4;
+	case PCHIE_MT_U8:
+		return 1;
+	case PCHIE_MT_SHA256:
+		return 32;
+	default:
+		return 0;
+	}
 }
-static size_t mf_max_len(pchie_manifest_type t) {
-    size_t fixed = mf_fixed_len(t);
-    if (fixed) return fixed;
-    return t == PCHIE_MT_STR ? PCHIE_MANIFEST_MAX_STR : PCHIE_MANIFEST_MAX_BYTES;
+static size_t mf_max_len(pchie_manifest_type t)
+{
+	size_t fixed = mf_fixed_len(t);
+	if(fixed) return fixed;
+	return t == PCHIE_MT_STR ? PCHIE_MANIFEST_MAX_STR : PCHIE_MANIFEST_MAX_BYTES;
 }
 
 void pchie_manifest_init(pchie_manifest *m) { memset(m, 0, sizeof *m); }
-void pchie_manifest_free(pchie_manifest *m) {
-    if (!m) return;
-    for (size_t i = 0; i < m->n; ++i) free(m->fields[i].data);
-    free(m->fields);
-    pchie_manifest_init(m);
+void pchie_manifest_free(pchie_manifest *m)
+{
+	if(!m) return;
+	for(size_t i = 0; i < m->n; ++i)
+		free(m->fields[i].data);
+	free(m->fields);
+	pchie_manifest_init(m);
 }
 
-const pchie_manifest_field *pchie_manifest_get(const pchie_manifest *m, uint16_t tag) {
-    size_t lo = 0, hi = m->n;
-    while (lo < hi) {
-        size_t mid = lo + (hi - lo) / 2;
-        if (m->fields[mid].tag < tag) lo = mid + 1;
-        else if (m->fields[mid].tag > tag) hi = mid;
-        else return &m->fields[mid];
-    }
-    return NULL;
+const pchie_manifest_field *pchie_manifest_get(const pchie_manifest *m, uint16_t tag)
+{
+	size_t lo = 0, hi = m->n;
+	while(lo < hi)
+	{
+		size_t mid = lo + (hi - lo) / 2;
+		if(m->fields[mid].tag < tag)
+			lo = mid + 1;
+		else if(m->fields[mid].tag > tag)
+			hi = mid;
+		else
+			return &m->fields[mid];
+	}
+	return NULL;
 }
 
-bool pchie_manifest_set_bytes(pchie_manifest *m, uint16_t tag, const void *data, size_t len, const char **err) {
-    const mf_info *info = mf_find(tag);
-    if (!info) { if (err) *err = "manifest: unknown field tag"; return false; }
-    size_t fixed = mf_fixed_len(info->type);
-    if (fixed && len != fixed) { if (err) *err = "manifest: fixed-size field with wrong length"; return false; }
-    if (len > mf_max_len(info->type)) { if (err) *err = "manifest: field payload too large"; return false; }
-    if (info->type == PCHIE_MT_STR && len && memchr(data, '\0', len)) { if (err) *err = "manifest: string field with embedded NUL"; return false; }
-    if (m->n >= PCHIE_MANIFEST_MAX_FIELDS) { if (err) *err = "manifest: too many fields"; return false; }
-    /* insertion point, ascending tag order */
-    size_t pos = 0;
-    while (pos < m->n && m->fields[pos].tag < tag) ++pos;
-    if (pos < m->n && m->fields[pos].tag == tag) { if (err) *err = "manifest: duplicate field tag"; return false; }
-    uint8_t *copy = NULL;
-    if (len) {
-        copy = (uint8_t *)malloc(len);
-        if (!copy) { m->oom = true; if (err) *err = "manifest: out of memory"; return false; }
-        memcpy(copy, data, len);
-    }
-    if (m->n == m->cap) {
-        size_t ncap = m->cap ? m->cap * 2 : 16;
-        pchie_manifest_field *nf = (pchie_manifest_field *)realloc(m->fields, ncap * sizeof *nf);
-        if (!nf) { free(copy); m->oom = true; if (err) *err = "manifest: out of memory"; return false; }
-        m->fields = nf; m->cap = ncap;
-    }
-    memmove(&m->fields[pos + 1], &m->fields[pos], (m->n - pos) * sizeof *m->fields);
-    m->fields[pos].tag = tag;
-    m->fields[pos].type = info->type;
-    m->fields[pos].volatility = info->vol;
-    m->fields[pos].data = copy;
-    m->fields[pos].len = len;
-    ++m->n;
-    return true;
+bool pchie_manifest_set_bytes(pchie_manifest *m, uint16_t tag, const void *data, size_t len, const char **err)
+{
+	const mf_info *info = mf_find(tag);
+	if(!info)
+	{
+		if(err) *err = "manifest: unknown field tag";
+		return false;
+	}
+	size_t fixed = mf_fixed_len(info->type);
+	if(fixed && len != fixed)
+	{
+		if(err) *err = "manifest: fixed-size field with wrong length";
+		return false;
+	}
+	if(len > mf_max_len(info->type))
+	{
+		if(err) *err = "manifest: field payload too large";
+		return false;
+	}
+	if(info->type == PCHIE_MT_STR && len && memchr(data, '\0', len))
+	{
+		if(err) *err = "manifest: string field with embedded NUL";
+		return false;
+	}
+	if(m->n >= PCHIE_MANIFEST_MAX_FIELDS)
+	{
+		if(err) *err = "manifest: too many fields";
+		return false;
+	}
+	/* insertion point, ascending tag order */
+	size_t pos = 0;
+	while(pos < m->n && m->fields[pos].tag < tag)
+		++pos;
+	if(pos < m->n && m->fields[pos].tag == tag)
+	{
+		if(err) *err = "manifest: duplicate field tag";
+		return false;
+	}
+	uint8_t *copy = NULL;
+	if(len)
+	{
+		copy = (uint8_t *)malloc(len);
+		if(!copy)
+		{
+			m->oom = true;
+			if(err) *err = "manifest: out of memory";
+			return false;
+		}
+		memcpy(copy, data, len);
+	}
+	if(m->n == m->cap)
+	{
+		size_t ncap = m->cap ? m->cap * 2 : 16;
+		pchie_manifest_field *nf = (pchie_manifest_field *)realloc(m->fields, ncap * sizeof *nf);
+		if(!nf)
+		{
+			free(copy);
+			m->oom = true;
+			if(err) *err = "manifest: out of memory";
+			return false;
+		}
+		m->fields = nf;
+		m->cap = ncap;
+	}
+	memmove(&m->fields[pos + 1], &m->fields[pos], (m->n - pos) * sizeof *m->fields);
+	m->fields[pos].tag = tag;
+	m->fields[pos].type = info->type;
+	m->fields[pos].volatility = info->vol;
+	m->fields[pos].data = copy;
+	m->fields[pos].len = len;
+	++m->n;
+	return true;
 }
 
-bool pchie_manifest_set_str(pchie_manifest *m, uint16_t tag, const char *s, const char **err) {
-    if (!s) { if (err) *err = "manifest: NULL string"; return false; }
-    return pchie_manifest_set_bytes(m, tag, s, strlen(s), err);
+bool pchie_manifest_set_str(pchie_manifest *m, uint16_t tag, const char *s, const char **err)
+{
+	if(!s)
+	{
+		if(err) *err = "manifest: NULL string";
+		return false;
+	}
+	return pchie_manifest_set_bytes(m, tag, s, strlen(s), err);
 }
-static void put_u64be(uint8_t out[8], uint64_t v) { for (int i = 0; i < 8; ++i) out[i] = (uint8_t)(v >> (56 - 8 * i)); }
-static void put_u32be(uint8_t out[4], uint32_t v) { for (int i = 0; i < 4; ++i) out[i] = (uint8_t)(v >> (24 - 8 * i)); }
-bool pchie_manifest_set_u64(pchie_manifest *m, uint16_t tag, uint64_t v, const char **err) {
-    uint8_t b[8]; put_u64be(b, v);
-    return pchie_manifest_set_bytes(m, tag, b, 8, err);
+static void put_u64be(uint8_t out[8], uint64_t v)
+{
+	for(int i = 0; i < 8; ++i)
+		out[i] = (uint8_t)(v >> (56 - 8 * i));
 }
-bool pchie_manifest_set_u32(pchie_manifest *m, uint16_t tag, uint32_t v, const char **err) {
-    uint8_t b[4]; put_u32be(b, v);
-    return pchie_manifest_set_bytes(m, tag, b, 4, err);
+static void put_u32be(uint8_t out[4], uint32_t v)
+{
+	for(int i = 0; i < 4; ++i)
+		out[i] = (uint8_t)(v >> (24 - 8 * i));
 }
-bool pchie_manifest_set_u8(pchie_manifest *m, uint16_t tag, uint8_t v, const char **err) {
-    return pchie_manifest_set_bytes(m, tag, &v, 1, err);
+bool pchie_manifest_set_u64(pchie_manifest *m, uint16_t tag, uint64_t v, const char **err)
+{
+	uint8_t b[8];
+	put_u64be(b, v);
+	return pchie_manifest_set_bytes(m, tag, b, 8, err);
 }
-bool pchie_manifest_set_sha256(pchie_manifest *m, uint16_t tag, const uint8_t digest[32], const char **err) {
-    return pchie_manifest_set_bytes(m, tag, digest, 32, err);
+bool pchie_manifest_set_u32(pchie_manifest *m, uint16_t tag, uint32_t v, const char **err)
+{
+	uint8_t b[4];
+	put_u32be(b, v);
+	return pchie_manifest_set_bytes(m, tag, b, 4, err);
+}
+bool pchie_manifest_set_u8(pchie_manifest *m, uint16_t tag, uint8_t v, const char **err)
+{
+	return pchie_manifest_set_bytes(m, tag, &v, 1, err);
+}
+bool pchie_manifest_set_sha256(pchie_manifest *m, uint16_t tag, const uint8_t digest[32], const char **err)
+{
+	return pchie_manifest_set_bytes(m, tag, digest, 32, err);
 }
 
-bool pchie_manifest_get_u64(const pchie_manifest *m, uint16_t tag, uint64_t *out) {
-    const pchie_manifest_field *f = pchie_manifest_get(m, tag);
-    if (!f || f->type != PCHIE_MT_U64 || f->len != 8) return false;
-    uint64_t v = 0;
-    for (int i = 0; i < 8; ++i) v = (v << 8) | f->data[i];
-    if (out) *out = v;
-    return true;
+bool pchie_manifest_get_u64(const pchie_manifest *m, uint16_t tag, uint64_t *out)
+{
+	const pchie_manifest_field *f = pchie_manifest_get(m, tag);
+	if(!f || f->type != PCHIE_MT_U64 || f->len != 8) return false;
+	uint64_t v = 0;
+	for(int i = 0; i < 8; ++i)
+		v = (v << 8) | f->data[i];
+	if(out) *out = v;
+	return true;
 }
-bool pchie_manifest_get_str(const pchie_manifest *m, uint16_t tag, const char **out, size_t *len) {
-    const pchie_manifest_field *f = pchie_manifest_get(m, tag);
-    if (!f || f->type != PCHIE_MT_STR) return false;
-    if (out) *out = (const char *)f->data;
-    if (len) *len = f->len;
-    return true;
+bool pchie_manifest_get_str(const pchie_manifest *m, uint16_t tag, const char **out, size_t *len)
+{
+	const pchie_manifest_field *f = pchie_manifest_get(m, tag);
+	if(!f || f->type != PCHIE_MT_STR) return false;
+	if(out) *out = (const char *)f->data;
+	if(len) *len = f->len;
+	return true;
 }
 
 /* Serialize the fields selected by `want` (NULL = all) under a framing magic. */
-static bool mf_serialize(const pchie_manifest *m, const char magic[4], bool (*want)(const pchie_manifest_field *),
-                         pchie_bytebuf *out, const char **err) {
-    size_t count = 0;
-    for (size_t i = 0; i < m->n; ++i)
-        if (!want || want(&m->fields[i])) ++count;
-    if (count == 0 || count > PCHIE_MANIFEST_MAX_FIELDS) { if (err) *err = "manifest: no fields to serialize"; return false; }
-    pchie_bytes_put(out, magic, 4);
-    uint8_t hdr[2];
-    hdr[0] = (uint8_t)(PCHIE_MANIFEST_VERSION >> 8); hdr[1] = (uint8_t)PCHIE_MANIFEST_VERSION;
-    pchie_bytes_put(out, hdr, 2);
-    hdr[0] = (uint8_t)(count >> 8); hdr[1] = (uint8_t)count;
-    pchie_bytes_put(out, hdr, 2);
-    for (size_t i = 0; i < m->n; ++i) {
-        const pchie_manifest_field *f = &m->fields[i];
-        if (want && !want(f)) continue;
-        uint8_t th[6];
-        th[0] = (uint8_t)(f->tag >> 8); th[1] = (uint8_t)f->tag;
-        put_u32be(th + 2, (uint32_t)f->len);
-        pchie_bytes_put(out, th, 6);
-        if (f->len) pchie_bytes_put(out, f->data, f->len);
-    }
-    if (out->oom) { if (err) *err = "manifest: out of memory"; return false; }
-    return true;
+static bool mf_serialize(const pchie_manifest *m,
+						 const char magic[4],
+						 bool (*want)(const pchie_manifest_field *),
+						 pchie_bytebuf *out,
+						 const char **err)
+{
+	size_t count = 0;
+	for(size_t i = 0; i < m->n; ++i)
+		if(!want || want(&m->fields[i])) ++count;
+	if(count == 0 || count > PCHIE_MANIFEST_MAX_FIELDS)
+	{
+		if(err) *err = "manifest: no fields to serialize";
+		return false;
+	}
+	pchie_bytes_put(out, magic, 4);
+	uint8_t hdr[2];
+	hdr[0] = (uint8_t)(PCHIE_MANIFEST_VERSION >> 8);
+	hdr[1] = (uint8_t)PCHIE_MANIFEST_VERSION;
+	pchie_bytes_put(out, hdr, 2);
+	hdr[0] = (uint8_t)(count >> 8);
+	hdr[1] = (uint8_t)count;
+	pchie_bytes_put(out, hdr, 2);
+	for(size_t i = 0; i < m->n; ++i)
+	{
+		const pchie_manifest_field *f = &m->fields[i];
+		if(want && !want(f)) continue;
+		uint8_t th[6];
+		th[0] = (uint8_t)(f->tag >> 8);
+		th[1] = (uint8_t)f->tag;
+		put_u32be(th + 2, (uint32_t)f->len);
+		pchie_bytes_put(out, th, 6);
+		if(f->len) pchie_bytes_put(out, f->data, f->len);
+	}
+	if(out->oom)
+	{
+		if(err) *err = "manifest: out of memory";
+		return false;
+	}
+	return true;
 }
-static bool mf_want_all(const pchie_manifest_field *f) { (void)f; return true; }
+static bool mf_want_all(const pchie_manifest_field *f)
+{
+	(void)f;
+	return true;
+}
 static bool mf_want_deterministic(const pchie_manifest_field *f) { return f->volatility == PCHIE_MV_DETERMINISTIC; }
 
-bool pchie_manifest_serialize(const pchie_manifest *m, pchie_bytebuf *out, const char **err) {
-    return mf_serialize(m, "PCMF", mf_want_all, out, err);
+bool pchie_manifest_serialize(const pchie_manifest *m, pchie_bytebuf *out, const char **err)
+{
+	return mf_serialize(m, "PCMF", mf_want_all, out, err);
 }
-bool pchie_manifest_digest_full(const pchie_manifest *m, uint8_t out[32], const char **err) {
-    pchie_bytebuf b; pchie_bytes_init(&b);
-    if (!mf_serialize(m, "PCMF", mf_want_all, &b, err)) { pchie_bytes_free(&b); return false; }
-    pchie_sha256(b.p, b.n, out);
-    pchie_bytes_free(&b);
-    return true;
+bool pchie_manifest_digest_full(const pchie_manifest *m, uint8_t out[32], const char **err)
+{
+	pchie_bytebuf b;
+	pchie_bytes_init(&b);
+	if(!mf_serialize(m, "PCMF", mf_want_all, &b, err))
+	{
+		pchie_bytes_free(&b);
+		return false;
+	}
+	pchie_sha256(b.p, b.n, out);
+	pchie_bytes_free(&b);
+	return true;
 }
-bool pchie_manifest_digest_config(const pchie_manifest *m, uint8_t out[32], const char **err) {
-    pchie_bytebuf b; pchie_bytes_init(&b);
-    if (!mf_serialize(m, "PCMC", mf_want_deterministic, &b, err)) { pchie_bytes_free(&b); return false; }
-    pchie_sha256(b.p, b.n, out);
-    pchie_bytes_free(&b);
-    return true;
+bool pchie_manifest_digest_config(const pchie_manifest *m, uint8_t out[32], const char **err)
+{
+	pchie_bytebuf b;
+	pchie_bytes_init(&b);
+	if(!mf_serialize(m, "PCMC", mf_want_deterministic, &b, err))
+	{
+		pchie_bytes_free(&b);
+		return false;
+	}
+	pchie_sha256(b.p, b.n, out);
+	pchie_bytes_free(&b);
+	return true;
 }
 
 static uint16_t rd_u16be(const uint8_t *p) { return (uint16_t)(((uint16_t)p[0] << 8) | p[1]); }
-static uint32_t rd_u32be(const uint8_t *p) {
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+static uint32_t rd_u32be(const uint8_t *p)
+{
+	return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | (uint32_t)p[3];
 }
 
-bool pchie_manifest_parse(const uint8_t *bytes, size_t n, pchie_manifest *out, const char **err) {
-    pchie_manifest_init(out);
-    if (n < 8) { if (err) *err = "manifest: shorter than the header"; return false; }
-    if (memcmp(bytes, "PCMF", 4) != 0) { if (err) *err = "manifest: bad magic"; return false; }
-    if (rd_u16be(bytes + 4) != PCHIE_MANIFEST_VERSION) { if (err) *err = "manifest: unsupported format version"; return false; }
-    uint16_t count = rd_u16be(bytes + 6);
-    if (count == 0 || count > PCHIE_MANIFEST_MAX_FIELDS) { if (err) *err = "manifest: field count out of bounds"; return false; }
-    size_t pos = 8;
-    uint16_t prev = 0;
-    for (uint16_t i = 0; i < count; ++i) {
-        if (n - pos < 6) { if (err) *err = "manifest: truncated field header"; goto fail; }
-        uint16_t tag = rd_u16be(bytes + pos);
-        uint32_t len = rd_u32be(bytes + pos + 2);
-        pos += 6;
-        if (i && tag <= prev) { if (err) *err = "manifest: field tags not strictly ascending"; goto fail; }
-        prev = tag;
-        const mf_info *info = mf_find(tag);
-        if (!info) { if (err) *err = "manifest: unknown field tag"; goto fail; }
-        size_t fixed = mf_fixed_len(info->type);
-        if (fixed && len != fixed) { if (err) *err = "manifest: fixed-size field with wrong length"; goto fail; }
-        if (!fixed && len > mf_max_len(info->type)) { if (err) *err = "manifest: field payload too large"; goto fail; }
-        if (len > n - pos) { if (err) *err = "manifest: truncated field payload"; goto fail; }
-        if (!pchie_manifest_set_bytes(out, tag, bytes + pos, len, err)) goto fail;
-        pos += len;
-    }
-    if (pos != n) { if (err) *err = "manifest: trailing bytes after the last field"; goto fail; }
-    return true;
+bool pchie_manifest_parse(const uint8_t *bytes, size_t n, pchie_manifest *out, const char **err)
+{
+	pchie_manifest_init(out);
+	if(n < 8)
+	{
+		if(err) *err = "manifest: shorter than the header";
+		return false;
+	}
+	if(memcmp(bytes, "PCMF", 4) != 0)
+	{
+		if(err) *err = "manifest: bad magic";
+		return false;
+	}
+	if(rd_u16be(bytes + 4) != PCHIE_MANIFEST_VERSION)
+	{
+		if(err) *err = "manifest: unsupported format version";
+		return false;
+	}
+	uint16_t count = rd_u16be(bytes + 6);
+	if(count == 0 || count > PCHIE_MANIFEST_MAX_FIELDS)
+	{
+		if(err) *err = "manifest: field count out of bounds";
+		return false;
+	}
+	size_t pos = 8;
+	uint16_t prev = 0;
+	for(uint16_t i = 0; i < count; ++i)
+	{
+		if(n - pos < 6)
+		{
+			if(err) *err = "manifest: truncated field header";
+			goto fail;
+		}
+		uint16_t tag = rd_u16be(bytes + pos);
+		uint32_t len = rd_u32be(bytes + pos + 2);
+		pos += 6;
+		if(i && tag <= prev)
+		{
+			if(err) *err = "manifest: field tags not strictly ascending";
+			goto fail;
+		}
+		prev = tag;
+		const mf_info *info = mf_find(tag);
+		if(!info)
+		{
+			if(err) *err = "manifest: unknown field tag";
+			goto fail;
+		}
+		size_t fixed = mf_fixed_len(info->type);
+		if(fixed && len != fixed)
+		{
+			if(err) *err = "manifest: fixed-size field with wrong length";
+			goto fail;
+		}
+		if(!fixed && len > mf_max_len(info->type))
+		{
+			if(err) *err = "manifest: field payload too large";
+			goto fail;
+		}
+		if(len > n - pos)
+		{
+			if(err) *err = "manifest: truncated field payload";
+			goto fail;
+		}
+		if(!pchie_manifest_set_bytes(out, tag, bytes + pos, len, err)) goto fail;
+		pos += len;
+	}
+	if(pos != n)
+	{
+		if(err) *err = "manifest: trailing bytes after the last field";
+		goto fail;
+	}
+	return true;
 fail:
-    pchie_manifest_free(out);
-    return false;
+	pchie_manifest_free(out);
+	return false;
 }
 
-static bool mf_require(const pchie_manifest *m, uint16_t tag, const char **err) {
-    if (pchie_manifest_get(m, tag)) return true;
-    if (err) {
-        static char buf[96];
-        snprintf(buf, sizeof buf, "manifest: required field %s missing", pchie_manifest_field_name(tag));
-        *err = buf;
-    }
-    return false;
+static bool mf_require(const pchie_manifest *m, uint16_t tag, const char **err)
+{
+	if(pchie_manifest_get(m, tag)) return true;
+	if(err)
+	{
+		static char buf[96];
+		snprintf(buf, sizeof buf, "manifest: required field %s missing", pchie_manifest_field_name(tag));
+		*err = buf;
+	}
+	return false;
 }
 
-bool pchie_manifest_check_complete(const pchie_manifest *m, const char **err) {
-    static const uint16_t required[] = {
-        PCHIE_MF_PROFILE, PCHIE_MF_BRANCH_ID, PCHIE_MF_EPOCH, PCHIE_MF_PRODUCER_ID,
-        PCHIE_MF_CODE_TREE_SHA256, PCHIE_MF_CODE_COMMIT, PCHIE_MF_CODE_DIRTY,
-        PCHIE_MF_COMPILER_ID, PCHIE_MF_BUILD_FLAGS, PCHIE_MF_HARNESS_VERSION, PCHIE_MF_HARNESS_GENERATION,
-        PCHIE_MF_MODEL_ID, PCHIE_MF_MODEL_SHA256,
-        PCHIE_MF_PLATFORM, PCHIE_MF_BYTE_ORDER, PCHIE_MF_NUMERIC_MODE, PCHIE_MF_BACKEND,
-        PCHIE_MF_THREAD_COUNT, PCHIE_MF_HARDWARE_ID, PCHIE_MF_HARDWARE_GENERATION,
-        PCHIE_MF_SEED_AGENT, PCHIE_MF_SEED_ENVIRONMENT, PCHIE_MF_RNG_SCHEDULE,
-        PCHIE_MF_CONFIG_CANONICAL, PCHIE_MF_CHAIN_MODE,
-    };
-    for (size_t i = 0; i < sizeof(required) / sizeof(required[0]); ++i)
-        if (!mf_require(m, required[i], err)) return false;
-    const pchie_manifest_field *nonce = pchie_manifest_get(m, PCHIE_MF_INSTANCE_NONCE);
-    if (nonce && nonce->len != 16) { if (err) *err = "manifest: instance nonce is not 16 bytes"; return false; }
-    const pchie_manifest_field *noise = pchie_manifest_get(m, PCHIE_MF_NOISE_TYPE);
-    if (noise) {
-        bool none = noise->len == 4 && memcmp(noise->data, "NONE", 4) == 0;
-        if (!none) {
-            if (!mf_require(m, PCHIE_MF_NOISE_PROBABILITY_PPM, err)) return false;
-            if (!mf_require(m, PCHIE_MF_NOISE_APPLICATION_LEVEL, err)) return false;
-            if (!mf_require(m, PCHIE_MF_NOISE_SEED, err)) return false;
-            const pchie_manifest_field *p = pchie_manifest_get(m, PCHIE_MF_NOISE_PROBABILITY_PPM);
-            uint32_t ppm = ((uint32_t)p->data[0] << 24) | ((uint32_t)p->data[1] << 16) | ((uint32_t)p->data[2] << 8) | (uint32_t)p->data[3];
-            if (ppm > 1000000u) { if (err) *err = "manifest: noise probability out of range"; return false; }
-        }
-    }
-    const char *profile = NULL; size_t plen = 0;
-    if (pchie_manifest_get_str(m, PCHIE_MF_PROFILE, &profile, &plen) && plen == 13 && memcmp(profile, "KEEN-COMPAT-1", 13) == 0) {
-        if (!mf_require(m, PCHIE_MF_SUITE_ID, err)) return false;
-        /* C1-R01: the certified research profile additionally requires complete source
-         * provenance, captured before execution: the executable digest, the build
-         * configuration, and the source-capture archive digest. A certified run whose
-         * manifest lacks any of them is incomplete and fails closed at binding. */
-        if (!mf_require(m, PCHIE_MF_EXECUTABLE_SHA256, err)) return false;
-        if (!mf_require(m, PCHIE_MF_BUILD_CONFIG, err)) return false;
-        if (!mf_require(m, PCHIE_MF_SOURCE_CAPTURE_SHA256, err)) return false;
-    }
-    return true;
+bool pchie_manifest_check_complete(const pchie_manifest *m, const char **err)
+{
+	static const uint16_t required[] = {
+		PCHIE_MF_PROFILE,
+		PCHIE_MF_BRANCH_ID,
+		PCHIE_MF_EPOCH,
+		PCHIE_MF_PRODUCER_ID,
+		PCHIE_MF_CODE_TREE_SHA256,
+		PCHIE_MF_CODE_COMMIT,
+		PCHIE_MF_CODE_DIRTY,
+		PCHIE_MF_COMPILER_ID,
+		PCHIE_MF_BUILD_FLAGS,
+		PCHIE_MF_HARNESS_VERSION,
+		PCHIE_MF_HARNESS_GENERATION,
+		PCHIE_MF_MODEL_ID,
+		PCHIE_MF_MODEL_SHA256,
+		PCHIE_MF_PLATFORM,
+		PCHIE_MF_BYTE_ORDER,
+		PCHIE_MF_NUMERIC_MODE,
+		PCHIE_MF_BACKEND,
+		PCHIE_MF_THREAD_COUNT,
+		PCHIE_MF_HARDWARE_ID,
+		PCHIE_MF_HARDWARE_GENERATION,
+		PCHIE_MF_SEED_AGENT,
+		PCHIE_MF_SEED_ENVIRONMENT,
+		PCHIE_MF_RNG_SCHEDULE,
+		PCHIE_MF_CONFIG_CANONICAL,
+		PCHIE_MF_CHAIN_MODE,
+	};
+	for(size_t i = 0; i < sizeof(required) / sizeof(required[0]); ++i)
+		if(!mf_require(m, required[i], err)) return false;
+	const pchie_manifest_field *nonce = pchie_manifest_get(m, PCHIE_MF_INSTANCE_NONCE);
+	if(nonce && nonce->len != 16)
+	{
+		if(err) *err = "manifest: instance nonce is not 16 bytes";
+		return false;
+	}
+	const pchie_manifest_field *noise = pchie_manifest_get(m, PCHIE_MF_NOISE_TYPE);
+	if(noise)
+	{
+		bool none = noise->len == 4 && memcmp(noise->data, "NONE", 4) == 0;
+		if(!none)
+		{
+			if(!mf_require(m, PCHIE_MF_NOISE_PROBABILITY_PPM, err)) return false;
+			if(!mf_require(m, PCHIE_MF_NOISE_APPLICATION_LEVEL, err)) return false;
+			if(!mf_require(m, PCHIE_MF_NOISE_SEED, err)) return false;
+			const pchie_manifest_field *p = pchie_manifest_get(m, PCHIE_MF_NOISE_PROBABILITY_PPM);
+			uint32_t ppm = ((uint32_t)p->data[0] << 24) | ((uint32_t)p->data[1] << 16) | ((uint32_t)p->data[2] << 8) |
+						   (uint32_t)p->data[3];
+			if(ppm > 1000000u)
+			{
+				if(err) *err = "manifest: noise probability out of range";
+				return false;
+			}
+		}
+	}
+	const char *profile = NULL;
+	size_t plen = 0;
+	if(pchie_manifest_get_str(m, PCHIE_MF_PROFILE, &profile, &plen) && plen == 13 &&
+	   memcmp(profile, "KEEN-COMPAT-1", 13) == 0)
+	{
+		if(!mf_require(m, PCHIE_MF_SUITE_ID, err)) return false;
+		/* C1-R01: the certified research profile additionally requires complete source
+		 * provenance, captured before execution: the executable digest, the build
+		 * configuration, and the source-capture archive digest. A certified run whose
+		 * manifest lacks any of them is incomplete and fails closed at binding. */
+		if(!mf_require(m, PCHIE_MF_EXECUTABLE_SHA256, err)) return false;
+		if(!mf_require(m, PCHIE_MF_BUILD_CONFIG, err)) return false;
+		if(!mf_require(m, PCHIE_MF_SOURCE_CAPTURE_SHA256, err)) return false;
+	}
+	return true;
 }
 
-bool pchie_manifest_hash_file(const char *path, uint8_t out[32], uint64_t *size_out, const char **err) {
-    FILE *f = fopen(path, "rb");
-    if (!f) { if (err) *err = "manifest: cannot open artifact file"; return false; }
-    pchie_sha256_ctx s; pchie_sha256_init(&s);
-    uint8_t buf[65536];
-    uint64_t total = 0;
-    size_t r;
-    while ((r = fread(buf, 1, sizeof buf, f)) > 0) {
-        pchie_sha256_update(&s, buf, r);
-        total += r;
-    }
-    bool bad = ferror(f) != 0;
-    fclose(f);
-    if (bad) { if (err) *err = "manifest: read error on artifact file"; return false; }
-    pchie_sha256_final(&s, out);
-    if (size_out) *size_out = total;
-    return true;
+bool pchie_manifest_hash_file(const char *path, uint8_t out[32], uint64_t *size_out, const char **err)
+{
+	FILE *f = fopen(path, "rb");
+	if(!f)
+	{
+		if(err) *err = "manifest: cannot open artifact file";
+		return false;
+	}
+	pchie_sha256_ctx s;
+	pchie_sha256_init(&s);
+	uint8_t buf[65536];
+	uint64_t total = 0;
+	size_t r;
+	while((r = fread(buf, 1, sizeof buf, f)) > 0)
+	{
+		pchie_sha256_update(&s, buf, r);
+		total += r;
+	}
+	bool bad = ferror(f) != 0;
+	fclose(f);
+	if(bad)
+	{
+		if(err) *err = "manifest: read error on artifact file";
+		return false;
+	}
+	pchie_sha256_final(&s, out);
+	if(size_out) *size_out = total;
+	return true;
 }
 
-bool pchie_manifest_field_equals(const pchie_manifest *m, uint16_t tag, const uint8_t expected[32]) {
-    const pchie_manifest_field *f = pchie_manifest_get(m, tag);
-    if (!f || f->type != PCHIE_MT_SHA256 || f->len != 32) return false;
-    return memcmp(f->data, expected, 32) == 0;
+bool pchie_manifest_field_equals(const pchie_manifest *m, uint16_t tag, const uint8_t expected[32])
+{
+	const pchie_manifest_field *f = pchie_manifest_get(m, tag);
+	if(!f || f->type != PCHIE_MT_SHA256 || f->len != 32) return false;
+	return memcmp(f->data, expected, 32) == 0;
 }
 
-bool pchie_manifest_verify_file(const pchie_manifest *m, uint16_t tag, const char *path, const char **err) {
-    const pchie_manifest_field *f = pchie_manifest_get(m, tag);
-    if (!f) { if (err) *err = "manifest: identity field missing for verification"; return false; }
-    if (f->type != PCHIE_MT_SHA256 || f->len != 32) { if (err) *err = "manifest: identity field is not a SHA-256"; return false; }
-    uint8_t got[32];
-    if (!pchie_manifest_hash_file(path, got, NULL, err)) return false;
-    if (memcmp(got, f->data, 32) != 0) { if (err) *err = "manifest: artifact hash does not match the manifest"; return false; }
-    return true;
+bool pchie_manifest_verify_file(const pchie_manifest *m, uint16_t tag, const char *path, const char **err)
+{
+	const pchie_manifest_field *f = pchie_manifest_get(m, tag);
+	if(!f)
+	{
+		if(err) *err = "manifest: identity field missing for verification";
+		return false;
+	}
+	if(f->type != PCHIE_MT_SHA256 || f->len != 32)
+	{
+		if(err) *err = "manifest: identity field is not a SHA-256";
+		return false;
+	}
+	uint8_t got[32];
+	if(!pchie_manifest_hash_file(path, got, NULL, err)) return false;
+	if(memcmp(got, f->data, 32) != 0)
+	{
+		if(err) *err = "manifest: artifact hash does not match the manifest";
+		return false;
+	}
+	return true;
 }
 
-bool pchie_manifest_write_file(const pchie_manifest *m, const char *path, const char **err) {
-    pchie_bytebuf b; pchie_bytes_init(&b);
-    if (!pchie_manifest_serialize(m, &b, err)) { pchie_bytes_free(&b); return false; }
-    FILE *f = fopen(path, "wb");
-    if (!f) { pchie_bytes_free(&b); if (err) *err = "manifest: cannot open output file"; return false; }
-    bool ok = fwrite(b.p, 1, b.n, f) == b.n;
-    if (fclose(f) != 0) ok = false;
-    pchie_bytes_free(&b);
-    if (!ok && err) *err = "manifest: write failed";
-    return ok;
+bool pchie_manifest_write_file(const pchie_manifest *m, const char *path, const char **err)
+{
+	pchie_bytebuf b;
+	pchie_bytes_init(&b);
+	if(!pchie_manifest_serialize(m, &b, err))
+	{
+		pchie_bytes_free(&b);
+		return false;
+	}
+	FILE *f = fopen(path, "wb");
+	if(!f)
+	{
+		pchie_bytes_free(&b);
+		if(err) *err = "manifest: cannot open output file";
+		return false;
+	}
+	bool ok = fwrite(b.p, 1, b.n, f) == b.n;
+	if(fclose(f) != 0) ok = false;
+	pchie_bytes_free(&b);
+	if(!ok && err) *err = "manifest: write failed";
+	return ok;
 }
 
-bool pchie_manifest_read_file(const char *path, pchie_manifest *out, const char **err) {
-    FILE *f = fopen(path, "rb");
-    if (!f) { if (err) *err = "manifest: cannot open manifest file"; return false; }
-    pchie_bytebuf b; pchie_bytes_init(&b);
-    uint8_t chunk[65536];
-    size_t r;
-    bool bad = false;
-    while ((r = fread(chunk, 1, sizeof chunk, f)) > 0) {
-        pchie_bytes_put(&b, chunk, r);
-        if (b.n > (size_t)16 * 1024 * 1024) { bad = true; break; }
-    }
-    if (ferror(f)) bad = true;
-    fclose(f);
-    if (bad || b.oom) { pchie_bytes_free(&b); if (err) *err = "manifest: read failed or file too large"; return false; }
-    bool ok = pchie_manifest_parse(b.p, b.n, out, err);
-    pchie_bytes_free(&b);
-    return ok;
+bool pchie_manifest_read_file(const char *path, pchie_manifest *out, const char **err)
+{
+	FILE *f = fopen(path, "rb");
+	if(!f)
+	{
+		if(err) *err = "manifest: cannot open manifest file";
+		return false;
+	}
+	pchie_bytebuf b;
+	pchie_bytes_init(&b);
+	uint8_t chunk[65536];
+	size_t r;
+	bool bad = false;
+	while((r = fread(chunk, 1, sizeof chunk, f)) > 0)
+	{
+		pchie_bytes_put(&b, chunk, r);
+		if(b.n > (size_t)16 * 1024 * 1024)
+		{
+			bad = true;
+			break;
+		}
+	}
+	if(ferror(f)) bad = true;
+	fclose(f);
+	if(bad || b.oom)
+	{
+		pchie_bytes_free(&b);
+		if(err) *err = "manifest: read failed or file too large";
+		return false;
+	}
+	bool ok = pchie_manifest_parse(b.p, b.n, out, err);
+	pchie_bytes_free(&b);
+	return ok;
 }
 
-static bool mf_hex32(const char *hex, uint8_t out[32]) {
-    if (strlen(hex) != 64) return false;
-    for (int i = 0; i < 32; ++i) {
-        unsigned v;
-        char c0 = hex[2 * i], c1 = hex[2 * i + 1];
-        int d0 = (c0 >= '0' && c0 <= '9') ? c0 - '0' : (c0 >= 'a' && c0 <= 'f') ? c0 - 'a' + 10 : (c0 >= 'A' && c0 <= 'F') ? c0 - 'A' + 10 : -1;
-        int d1 = (c1 >= '0' && c1 <= '9') ? c1 - '0' : (c1 >= 'a' && c1 <= 'f') ? c1 - 'a' + 10 : (c1 >= 'A' && c1 <= 'F') ? c1 - 'A' + 10 : -1;
-        if (d0 < 0 || d1 < 0) return false;
-        v = (unsigned)(d0 * 16 + d1);
-        out[i] = (uint8_t)v;
-    }
-    return true;
+static bool mf_hex32(const char *hex, uint8_t out[32])
+{
+	if(strlen(hex) != 64) return false;
+	for(int i = 0; i < 32; ++i)
+	{
+		unsigned v;
+		char c0 = hex[2 * i], c1 = hex[2 * i + 1];
+		int d0 = (c0 >= '0' && c0 <= '9')	? c0 - '0'
+				 : (c0 >= 'a' && c0 <= 'f') ? c0 - 'a' + 10
+				 : (c0 >= 'A' && c0 <= 'F') ? c0 - 'A' + 10
+											: -1;
+		int d1 = (c1 >= '0' && c1 <= '9')	? c1 - '0'
+				 : (c1 >= 'a' && c1 <= 'f') ? c1 - 'a' + 10
+				 : (c1 >= 'A' && c1 <= 'F') ? c1 - 'A' + 10
+											: -1;
+		if(d0 < 0 || d1 < 0) return false;
+		v = (unsigned)(d0 * 16 + d1);
+		out[i] = (uint8_t)v;
+	}
+	return true;
 }
 
-bool pchie_manifest_fill_build_identity(pchie_manifest *m, const char **err) {
-    uint8_t tree[32];
-    if (!mf_hex32(PCHIE_BUILD_TREE_SHA256_HEX, tree)) { if (err) *err = "manifest: build tree hash malformed"; return false; }
-    return pchie_manifest_set_sha256(m, PCHIE_MF_CODE_TREE_SHA256, tree, err) &&
-           pchie_manifest_set_str(m, PCHIE_MF_CODE_COMMIT, PCHIE_BUILD_COMMIT_STR, err) &&
-           pchie_manifest_set_u8(m, PCHIE_MF_CODE_DIRTY, (uint8_t)(PCHIE_BUILD_DIRTY_INT ? 1 : 0), err) &&
-           pchie_manifest_set_str(m, PCHIE_MF_COMPILER_ID, PCHIE_BUILD_COMPILER_STR, err) &&
-           pchie_manifest_set_str(m, PCHIE_MF_BUILD_FLAGS, PCHIE_BUILD_FLAGS_STR, err) &&
-           pchie_manifest_set_str(m, PCHIE_MF_HARNESS_VERSION, PCHIE_HARNESS_VERSION_STR, err) &&
-           pchie_manifest_set_str(m, PCHIE_MF_HARNESS_GENERATION, PCHIE_HARNESS_GENERATION_STR, err);
+bool pchie_manifest_fill_build_identity(pchie_manifest *m, const char **err)
+{
+	uint8_t tree[32];
+	if(!mf_hex32(PCHIE_BUILD_TREE_SHA256_HEX, tree))
+	{
+		if(err) *err = "manifest: build tree hash malformed";
+		return false;
+	}
+	return pchie_manifest_set_sha256(m, PCHIE_MF_CODE_TREE_SHA256, tree, err) &&
+		   pchie_manifest_set_str(m, PCHIE_MF_CODE_COMMIT, PCHIE_BUILD_COMMIT_STR, err) &&
+		   pchie_manifest_set_u8(m, PCHIE_MF_CODE_DIRTY, (uint8_t)(PCHIE_BUILD_DIRTY_INT ? 1 : 0), err) &&
+		   pchie_manifest_set_str(m, PCHIE_MF_COMPILER_ID, PCHIE_BUILD_COMPILER_STR, err) &&
+		   pchie_manifest_set_str(m, PCHIE_MF_BUILD_FLAGS, PCHIE_BUILD_FLAGS_STR, err) &&
+		   pchie_manifest_set_str(m, PCHIE_MF_HARNESS_VERSION, PCHIE_HARNESS_VERSION_STR, err) &&
+		   pchie_manifest_set_str(m, PCHIE_MF_HARNESS_GENERATION, PCHIE_HARNESS_GENERATION_STR, err);
 }
 
-static const char *mf_arch(void) {
+static const char *mf_arch(void)
+{
 #if defined(__x86_64__)
-    return "x86_64";
+	return "x86_64";
 #elif defined(__aarch64__)
-    return "aarch64";
+	return "aarch64";
 #elif defined(__i386__)
-    return "i386";
+	return "i386";
 #else
-    return "unknown-arch";
+	return "unknown-arch";
 #endif
 }
-static const char *mf_os(void) {
+static const char *mf_os(void)
+{
 #if defined(_WIN32)
-    return "windows";
+	return "windows";
 #elif defined(__linux__)
-    return "linux";
+	return "linux";
 #elif defined(__APPLE__)
-    return "macos";
+	return "macos";
 #else
-    return "unknown-os";
+	return "unknown-os";
 #endif
 }
 
-static void mf_cpu_model(char *out, size_t cap) {
+static void mf_cpu_model(char *out, size_t cap)
+{
 #if defined(__linux__)
-    FILE *f = fopen("/proc/cpuinfo", "r");
-    if (f) {
-        char line[512];
-        while (fgets(line, sizeof line, f)) {
-            if (strncmp(line, "model name", 10) == 0) {
-                const char *colon = strchr(line, ':');
-                if (colon) {
-                    ++colon;
-                    while (*colon == ' ' || *colon == '\t') ++colon;
-                    size_t len = strlen(colon);
-                    while (len && (colon[len - 1] == '\n' || colon[len - 1] == '\r' || colon[len - 1] == ' ')) --len;
-                    if (len >= cap) len = cap - 1;
-                    memcpy(out, colon, len);
-                    out[len] = '\0';
-                    fclose(f);
-                    return;
-                }
-            }
-        }
-        fclose(f);
-    }
+	FILE *f = fopen("/proc/cpuinfo", "r");
+	if(f)
+	{
+		char line[512];
+		while(fgets(line, sizeof line, f))
+		{
+			if(strncmp(line, "model name", 10) == 0)
+			{
+				const char *colon = strchr(line, ':');
+				if(colon)
+				{
+					++colon;
+					while(*colon == ' ' || *colon == '\t')
+						++colon;
+					size_t len = strlen(colon);
+					while(len && (colon[len - 1] == '\n' || colon[len - 1] == '\r' || colon[len - 1] == ' '))
+						--len;
+					if(len >= cap) len = cap - 1;
+					memcpy(out, colon, len);
+					out[len] = '\0';
+					fclose(f);
+					return;
+				}
+			}
+		}
+		fclose(f);
+	}
 #endif
-    snprintf(out, cap, "unknown-cpu (%s)", mf_arch());
+	snprintf(out, cap, "unknown-cpu (%s)", mf_arch());
 }
 
-static const char *mf_hw_generation(void) {
+static const char *mf_hw_generation(void)
+{
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
-    __builtin_cpu_init();
-    if (__builtin_cpu_supports("avx512f")) return "x86_64-avx512f";
-    if (__builtin_cpu_supports("avx2")) return "x86_64-avx2";
-    return "x86_64-base";
+	__builtin_cpu_init();
+	if(__builtin_cpu_supports("avx512f")) return "x86_64-avx512f";
+	if(__builtin_cpu_supports("avx2")) return "x86_64-avx2";
+	return "x86_64-base";
 #elif defined(__aarch64__)
-    return "aarch64-base";
+	return "aarch64-base";
 #elif defined(__i386__)
-    return "i386-base";
+	return "i386-base";
 #else
-    return "unknown-generation";
+	return "unknown-generation";
 #endif
 }
 
-bool pchie_manifest_fill_platform(pchie_manifest *m, const char *backend, uint32_t threads, const char **err) {
-    char platform[96];
-    snprintf(platform, sizeof platform, "%s/%s", mf_os(), mf_arch());
-    char cpu[256];
-    mf_cpu_model(cpu, sizeof cpu);
+bool pchie_manifest_fill_platform(pchie_manifest *m, const char *backend, uint32_t threads, const char **err)
+{
+	char platform[96];
+	snprintf(platform, sizeof platform, "%s/%s", mf_os(), mf_arch());
+	char cpu[256];
+	mf_cpu_model(cpu, sizeof cpu);
 #if defined(__BYTE_ORDER__) && defined(__ORDER_LITTLE_ENDIAN__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
-    const uint8_t order = 1;
+	const uint8_t order = 1;
 #elif defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
-    const uint8_t order = 2;
+	const uint8_t order = 2;
 #else
-    const uint16_t probe = 1;
-    const uint8_t order = (*(const uint8_t *)&probe) ? 1 : 2;
+	const uint16_t probe = 1;
+	const uint8_t order = (*(const uint8_t *)&probe) ? 1 : 2;
 #endif
 #if defined(__x86_64__) && defined(__SSE2__)
-    const char *numeric = "ieee754,sse2,fp-contract-off";
+	const char *numeric = "ieee754,sse2,fp-contract-off";
 #else
-    const char *numeric = "ieee754,fp-contract-off";
+	const char *numeric = "ieee754,fp-contract-off";
 #endif
-    return pchie_manifest_set_str(m, PCHIE_MF_PLATFORM, platform, err) &&
-           pchie_manifest_set_u8(m, PCHIE_MF_BYTE_ORDER, order, err) &&
-           pchie_manifest_set_str(m, PCHIE_MF_NUMERIC_MODE, numeric, err) &&
-           pchie_manifest_set_str(m, PCHIE_MF_BACKEND, backend ? backend : "cpu", err) &&
-           pchie_manifest_set_u32(m, PCHIE_MF_THREAD_COUNT, threads, err) &&
-           pchie_manifest_set_str(m, PCHIE_MF_HARDWARE_ID, cpu, err) &&
-           pchie_manifest_set_str(m, PCHIE_MF_HARDWARE_GENERATION, mf_hw_generation(), err);
+	return pchie_manifest_set_str(m, PCHIE_MF_PLATFORM, platform, err) &&
+		   pchie_manifest_set_u8(m, PCHIE_MF_BYTE_ORDER, order, err) &&
+		   pchie_manifest_set_str(m, PCHIE_MF_NUMERIC_MODE, numeric, err) &&
+		   pchie_manifest_set_str(m, PCHIE_MF_BACKEND, backend ? backend : "cpu", err) &&
+		   pchie_manifest_set_u32(m, PCHIE_MF_THREAD_COUNT, threads, err) &&
+		   pchie_manifest_set_str(m, PCHIE_MF_HARDWARE_ID, cpu, err) &&
+		   pchie_manifest_set_str(m, PCHIE_MF_HARDWARE_GENERATION, mf_hw_generation(), err);
 }
 
-void pchie_manifest_nonce(uint8_t out[16]) {
+void pchie_manifest_nonce(uint8_t out[16])
+{
 #if !defined(_WIN32)
-    FILE *f = fopen("/dev/urandom", "rb");
-    if (f) {
-        size_t got = fread(out, 1, 16, f);
-        fclose(f);
-        if (got == 16) return;
-    }
+	FILE *f = fopen("/dev/urandom", "rb");
+	if(f)
+	{
+		size_t got = fread(out, 1, 16, f);
+		fclose(f);
+		if(got == 16) return;
+	}
 #endif
-    static unsigned counter = 0;
-    uint64_t mix = (uint64_t)time(NULL) * 0x9E3779B97F4A7C15ull;
+	static unsigned counter = 0;
+	uint64_t mix = (uint64_t)time(NULL) * 0x9E3779B97F4A7C15ull;
 #ifndef _WIN32
-    mix ^= (uint64_t)getpid() << 32;
+	mix ^= (uint64_t)getpid() << 32;
 #endif
-    mix ^= (uint64_t)(++counter) * 0xBF58476D1CE4E5B9ull;
-    for (int i = 0; i < 16; ++i) {
-        mix ^= mix >> 29;
-        mix *= 0xBF58476D1CE4E5B9ull;
-        mix ^= mix >> 32;
-        out[i] = (uint8_t)(mix >> ((i % 8) * 8));
-    }
+	mix ^= (uint64_t)(++counter) * 0xBF58476D1CE4E5B9ull;
+	for(int i = 0; i < 16; ++i)
+	{
+		mix ^= mix >> 29;
+		mix *= 0xBF58476D1CE4E5B9ull;
+		mix ^= mix >> 32;
+		out[i] = (uint8_t)(mix >> ((i % 8) * 8));
+	}
 }
 
-bool pchie_manifest_bind_to_chain(const pchie_manifest *m, struct pchie_hash_chain *chain, const char **err) {
-    uint8_t digest[32];
-    if (!pchie_manifest_digest_full(m, digest, err)) return false;
-    pchie_chain_record rec;
-    rec.kind = PCHIE_REC_CUSTOM;
-    rec.payload = digest;
-    rec.payload_len = 32;
-    return pchie_chain_append(chain, &rec, err);
+bool pchie_manifest_bind_to_chain(const pchie_manifest *m, struct pchie_hash_chain *chain, const char **err)
+{
+	uint8_t digest[32];
+	if(!pchie_manifest_digest_full(m, digest, err)) return false;
+	pchie_chain_record rec;
+	rec.kind = PCHIE_REC_CUSTOM;
+	rec.payload = digest;
+	rec.payload_len = 32;
+	return pchie_chain_append(chain, &rec, err);
 }

@@ -8,31 +8,39 @@
 #define PCHIE_C_BUDGET_HARNESS_H
 #include "pchie_c/gauntlet.h"
 
-typedef struct {
-    int node_budget, runs, unique_hashes, max_nodes, exhaust_records, off_legal;
-    bool reached_exit, pass;
-    uint8_t head_sha[32]; bool has_head;
-    uint64_t head_fnv;
-    size_t chain_length;
-    pchie_gauntlet_diff first_diff;
+typedef struct
+{
+	int node_budget, runs, unique_hashes, max_nodes, exhaust_records, off_legal;
+	bool reached_exit, pass;
+	uint8_t head_sha[32];
+	bool has_head;
+	uint64_t head_fnv;
+	size_t chain_length;
+	pchie_gauntlet_diff first_diff;
 } pchie_budget_row;
 
-typedef struct {
-    pchie_budget_row *rows; size_t n_rows;
-    bool pass;
-    char err[160];
-    uint8_t open_head_sha[32]; bool has_open;
-    size_t open_chain_length;
-    int tick_limit_used, token_limit_used, tick_exhaust_records, token_exhaust_records;
+typedef struct
+{
+	pchie_budget_row *rows;
+	size_t n_rows;
+	bool pass;
+	char err[160];
+	uint8_t open_head_sha[32];
+	bool has_open;
+	size_t open_chain_length;
+	int tick_limit_used, token_limit_used, tick_exhaust_records, token_exhaust_records;
 } pchie_budget_result;
 void pchie_budget_result_init(pchie_budget_result *r);
 void pchie_budget_result_free(pchie_budget_result *r);
 
 #define PCHIE_BUDGET_MAX_CAPS 32
-typedef struct {
-    uint64_t seed; int width, height;
-    int node_budgets[PCHIE_BUDGET_MAX_CAPS]; size_t n_node_budgets; /* default {1, 10, 100, 1000} */
-    int runs;                                                         /* default 3 */
+typedef struct
+{
+	uint64_t seed;
+	int width, height;
+	int node_budgets[PCHIE_BUDGET_MAX_CAPS];
+	size_t n_node_budgets; /* default {1, 10, 100, 1000} */
+	int runs;			   /* default 3 */
 } pchie_budget_harness;
 void pchie_budget_init(pchie_budget_harness *g);
 bool pchie_budget_set_node_budgets(pchie_budget_harness *g, const int *b, size_t n);

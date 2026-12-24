@@ -14,8 +14,9 @@
 #define PCHIE_ERR_CAP 1200
 
 /* Error text, the same wording as the C++ std::string err out-parameters. */
-typedef struct pchie_err {
-    char msg[PCHIE_ERR_CAP];
+typedef struct pchie_err
+{
+	char msg[PCHIE_ERR_CAP];
 } pchie_err;
 
 #if defined(__MINGW32__)
@@ -30,9 +31,10 @@ void pchie_err_set(pchie_err *e, const char *fmt, ...) PCHIE_PRINTF(2, 3);
 void pchie_err_clear(pchie_err *e);
 
 /* A growable byte buffer (std::vector<uint8_t> / std::string stand-in). */
-typedef struct pchie_buf {
-    uint8_t *data;
-    size_t len, cap;
+typedef struct pchie_buf
+{
+	uint8_t *data;
+	size_t len, cap;
 } pchie_buf;
 
 void pchie_buf_init(pchie_buf *b);

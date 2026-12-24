@@ -65,43 +65,53 @@
 #define PCHIE_PET_LINE_CAP 240 /* the longest line a person may say in one turn, in bytes */
 #define PCHIE_PET_NEEDS_TODO "not defined yet (TODO: waiting on JD)"
 
-typedef struct {
-    uint64_t sitting;          /* 1 for a new self */
-    bool linked;               /* this sitting's 0x74 records name a previous sitting */
-    bool prev_verified;        /* the previous sitting's journal file recomputed to that head */
-    uint8_t prev_head[32];     /* the previous sitting's final head (zero when not linked) */
-    bool has_valence, has_arousal, valence_decided, arousal_decided;
-    int valence, arousal;      /* [-100, 100] when present */
-    bool has_emotion[PCHIE_EMOTION_COUNT];
-    uint8_t emotion[PCHIE_EMOTION_COUNT];
-    size_t memory_entries;
-    uint8_t head[32];          /* the journal head right after the state was read */
-    size_t records;            /* journal length at that point */
+typedef struct
+{
+	uint64_t sitting;	   /* 1 for a new self */
+	bool linked;		   /* this sitting's 0x74 records name a previous sitting */
+	bool prev_verified;	   /* the previous sitting's journal file recomputed to that head */
+	uint8_t prev_head[32]; /* the previous sitting's final head (zero when not linked) */
+	bool has_valence, has_arousal, valence_decided, arousal_decided;
+	int valence, arousal; /* [-100, 100] when present */
+	bool has_emotion[PCHIE_EMOTION_COUNT];
+	uint8_t emotion[PCHIE_EMOTION_COUNT];
+	size_t memory_entries;
+	uint8_t head[32]; /* the journal head right after the state was read */
+	size_t records;	  /* journal length at that point */
 } pchie_pet_state;
 
-typedef struct {
-    pchie_metacognate_system sys;
-    pchie_pillars *pp;
-    pchie_pet_rec_log log;
-    char self_dir[1024];       /* empty: no folder, nothing persists */
-    uint64_t sitting;
-    bool linked, prev_verified;
-    uint8_t prev_head[32];
-    uint64_t turns;
-    bool open, seated, self_home;
-    pchie_pet_state shown;     /* the last state read (journaled reads), for display */
+typedef struct
+{
+	pchie_metacognate_system sys;
+	pchie_pillars *pp;
+	pchie_pet_rec_log log;
+	char self_dir[1024]; /* empty: no folder, nothing persists */
+	uint64_t sitting;
+	bool linked, prev_verified;
+	uint8_t prev_head[32];
+	uint64_t turns;
+	bool open, seated, self_home;
+	pchie_pet_state shown; /* the last state read (journaled reads), for display */
 } pchie_pet_session;
 
 /* Wire the harness: the system takes ownership of the interpreters and the metacognate.
  * required_bits is the seat width rule (8 for Tensor Pets, 0 for none). */
-bool pchie_pet_session_open(pchie_pet_session *ps, pchie_rec_interpreter left, pchie_rec_interpreter right,
-                            pchie_metacognate meta, int required_bits, pchie_err *err);
+bool pchie_pet_session_open(pchie_pet_session *ps,
+							pchie_rec_interpreter left,
+							pchie_rec_interpreter right,
+							pchie_metacognate meta,
+							int required_bits,
+							pchie_err *err);
 /* Seat one pack in all three seats (pchie_pet_seat_all). */
-bool pchie_pet_session_seat(pchie_pet_session *ps, const char *pack, FILE *progress, pchie_pet_seating *out,
-                            pchie_err *err);
+bool pchie_pet_session_seat(
+	pchie_pet_session *ps, const char *pack, FILE *progress, pchie_pet_seating *out, pchie_err *err);
 /* The same with seating options (a trusted verify-cache hash). */
-bool pchie_pet_session_seat_ex(pchie_pet_session *ps, const char *pack, FILE *progress, const pchie_pet_seat_opts *opts,
-                               pchie_pet_seating *out, pchie_err *err);
+bool pchie_pet_session_seat_ex(pchie_pet_session *ps,
+							   const char *pack,
+							   FILE *progress,
+							   const pchie_pet_seat_opts *opts,
+							   pchie_pet_seating *out,
+							   pchie_err *err);
 /* Bring the self home. self_dir NULL or "" keeps everything in memory. A folder with a
  * sitting.pchie starts the next sitting with a linked load; a folder without one (or a
  * missing folder) starts sitting 1. A corrupt pillar or sitting file fails closed. The

@@ -22,13 +22,14 @@ double pchie_det_pow(double base, double y); /* base > 0 */
 #include "pchie_c/maze.h"
 
 /* SearchConfig */
-typedef struct {
-    uint32_t c_puct_num, c_puct_den;         /* 3/2 */
-    uint32_t c_fpu_num, c_fpu_den;           /* 11/50 */
-    float prior_temp;                        /* 1.25 */
-    int top_k;                               /* 40 */
-    uint32_t root_noise_num, root_noise_den; /* 0/4 = off */
-    double commit_temp;                      /* 0 = most visited */
+typedef struct
+{
+	uint32_t c_puct_num, c_puct_den;		 /* 3/2 */
+	uint32_t c_fpu_num, c_fpu_den;			 /* 11/50 */
+	float prior_temp;						 /* 1.25 */
+	int top_k;								 /* 40 */
+	uint32_t root_noise_num, root_noise_den; /* 0/4 = off */
+	double commit_temp;						 /* 0 = most visited */
 } pchie_search_config;
 pchie_search_config pchie_search_config_default(void);
 
@@ -38,30 +39,39 @@ uint64_t pchie_isqrt64(uint64_t x);
 int64_t pchie_fpu_value(uint32_t num, uint32_t den, int64_t parent_value_q20, uint64_t visited_prior_q20);
 
 /* PuctSearch */
-typedef struct { int32_t token; uint32_t prior_q20; uint32_t child; double log_prob; } pchie_puct_edge;
-typedef struct {
-    uint32_t parent, edge_in, depth, tree_node;
-    uint32_t n, vl;
-    int64_t w;
-    uint64_t seed;
-    uint32_t value_q20;
-    bool expanded, terminal;
-    pchie_puct_edge *edges; /* sorted by token ascending; owned */
-    size_t n_edges;
+typedef struct
+{
+	int32_t token;
+	uint32_t prior_q20;
+	uint32_t child;
+	double log_prob;
+} pchie_puct_edge;
+typedef struct
+{
+	uint32_t parent, edge_in, depth, tree_node;
+	uint32_t n, vl;
+	int64_t w;
+	uint64_t seed;
+	uint32_t value_q20;
+	bool expanded, terminal;
+	pchie_puct_edge *edges; /* sorted by token ascending; owned */
+	size_t n_edges;
 } pchie_puct_node;
-typedef struct {
-    uint32_t leaf, parent;
-    int32_t token;
-    uint32_t *path;
-    size_t path_len, path_cap;
-    bool terminal;
+typedef struct
+{
+	uint32_t leaf, parent;
+	int32_t token;
+	uint32_t *path;
+	size_t path_len, path_cap;
+	bool terminal;
 } pchie_puct_pick;
-typedef struct {
-    pchie_search_config cfg;
-    int64_t vloss_weight_q20; /* PCHIE_PUCT_Q20 */
-    pchie_puct_node *nodes;
-    size_t n_nodes, cap_nodes;
-    bool oom;
+typedef struct
+{
+	pchie_search_config cfg;
+	int64_t vloss_weight_q20; /* PCHIE_PUCT_Q20 */
+	pchie_puct_node *nodes;
+	size_t n_nodes, cap_nodes;
+	bool oom;
 } pchie_puct_search;
 
 pchie_puct_edge pchie_puct_edge_make(int32_t token, uint32_t prior_q20);
@@ -70,7 +80,8 @@ void pchie_puct_free(pchie_puct_search *s);
 bool pchie_puct_reset(pchie_puct_search *s);
 /* Deterministic top-K at temperature T; exact ties by splitmix64(node_seed ^ token), then token. Returns the
  * count written to out (caller-sized to at least min(K, n)). */
-size_t pchie_puct_priors_from_logits(const float *lg, size_t n, int K, float temp, uint64_t node_seed, pchie_puct_edge *out);
+size_t
+pchie_puct_priors_from_logits(const float *lg, size_t n, int K, float temp, uint64_t node_seed, pchie_puct_edge *out);
 bool pchie_puct_expand(pchie_puct_search *s, uint32_t node, const pchie_puct_edge *edges, size_t n); /* copies */
 void pchie_puct_mark_terminal(pchie_puct_search *s, uint32_t node, uint32_t value_q20);
 /* *logic_error is set (and false returned) when the root is not expanded. */
@@ -85,23 +96,34 @@ bool pchie_root_noise_apply(uint32_t num, uint32_t den, pchie_puct_edge *edges, 
 int pchie_commit_select(double temperature, const pchie_puct_search *s, uint32_t node); /* -1: no visited child */
 
 /* LogitStats */
-typedef struct { const float *logits; size_t n; float max; double log_z, entropy; } pchie_logit_stats;
+typedef struct
+{
+	const float *logits;
+	size_t n;
+	float max;
+	double log_z, entropy;
+} pchie_logit_stats;
 void pchie_logit_stats_init(pchie_logit_stats *st, const float *logits, size_t n);
 double pchie_logit_stats_log_prob(const pchie_logit_stats *st, int32_t token);
 
 /* LeafContext / LogProbLeafEvaluator: V = sigmoid(sum ln P / L^alpha - beta H) * G */
-typedef struct {
-    uint32_t depth;
-    double sum_log_prob, entropy;
-    bool gate_pass;
-    const float *hidden_state;
-    size_t hidden_size;
+typedef struct
+{
+	uint32_t depth;
+	double sum_log_prob, entropy;
+	bool gate_pass;
+	const float *hidden_state;
+	size_t hidden_size;
 } pchie_leaf_context;
 pchie_leaf_context pchie_leaf_context_default(void);
 double pchie_leaf_eval(double alpha, double beta, const pchie_leaf_context *ctx);
 
 /* TurnBoundaryTerminalPolicy: negatives dropped, sorted, unique. */
-typedef struct { int32_t *stops; size_t n; } pchie_terminal_policy;
+typedef struct
+{
+	int32_t *stops;
+	size_t n;
+} pchie_terminal_policy;
 bool pchie_terminal_policy_init(pchie_terminal_policy *p, const int32_t *tokens, size_t n);
 void pchie_terminal_policy_free(pchie_terminal_policy *p);
 bool pchie_terminal_policy_is_terminal(const pchie_terminal_policy *p, int32_t token);

@@ -34,10 +34,11 @@
  * streams, pchie_c/interleave_vision.h). The stream carries no positions: position is
  * implicit in the interleave, which is exactly why a lone stream cannot be read as the
  * text. */
-typedef struct {
-    uint8_t *bytes;
-    size_t len, cap;
-    int side;
+typedef struct
+{
+	uint8_t *bytes;
+	size_t len, cap;
+	int side;
 } pchie_it_stream;
 
 void pchie_it_stream_init(pchie_it_stream *s, int side);
@@ -53,8 +54,8 @@ bool pchie_it_split(const uint8_t *text, size_t len, pchie_it_stream *left, pchi
  * the only place the full text is reassembled. Requires left->len == right->len or
  * left->len == right->len + 1 (the interleave's only two shapes). out must have room
  * for left->len + right->len bytes; *out_len receives the total. */
-bool pchie_it_rebuild(const pchie_it_stream *left, const pchie_it_stream *right, uint8_t *out, size_t *out_len,
-                      pchie_err *err);
+bool pchie_it_rebuild(
+	const pchie_it_stream *left, const pchie_it_stream *right, uint8_t *out, size_t *out_len, pchie_err *err);
 
 /* SHA-256 over the stream's canonical bytes (side, length, bytes): the stream's
  * identity for journals and determinism checks. */

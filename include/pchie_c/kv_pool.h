@@ -21,36 +21,38 @@
 
 #define PCHIE_KV_PAGE_TOKENS 16u
 
-typedef struct pchie_kv_table { /* one branch's view of the pool */
-    int32_t *pages;             /* logical page -> physical page (-1 = released) */
-    size_t n, cap;
+typedef struct pchie_kv_table
+{					/* one branch's view of the pool */
+	int32_t *pages; /* logical page -> physical page (-1 = released) */
+	size_t n, cap;
 } pchie_kv_table;
 
 /* Called after a CoW copy (src page -> dst page) so a mirror arena (GPU) can copy too. Returning false
  * undoes the copy and fails the write (the C++ hook threw). */
 typedef bool (*pchie_kv_copy_hook)(void *ctx, int32_t src, int32_t dst);
 
-typedef struct pchie_kv_pool {
-    uint32_t layers, heads, dim, max_pages;
-    size_t page_floats;
-    float *arena;
-    uint32_t *refs;
-    int32_t *free_list; /* descending; the last entry is the lowest id */
-    uint32_t n_free;
-    uint64_t cow_copies, overwrite_violations;
-    pchie_kv_copy_hook on_copy;
-    void *on_copy_ctx;
-    const char *err; /* static text of the last failure */
-    /* Occurrence-audit scratch (C1, T1-A03). The audit sorts a copy of a table's live page ids;
-     * it used to malloc that copy on every call, which left one allocation inside the unwind
-     * releases of the two-pool owners, after their preflights had already succeeded: under
-     * allocation exhaustion a release could fail mid-unwind and strand references. The scratch
-     * is pool-owned, grows monotonically and is never shrunk, so the first successful audit on a
-     * pool sizes it for every table the pool can hold, and every later audit on that pool is
-     * allocation-free. An audit that cannot grow the scratch still fails before any mutation,
-     * like every audit failure. Freed by pchie_kv_pool_free. */
-    int32_t *audit_ids;
-    size_t audit_ids_cap;
+typedef struct pchie_kv_pool
+{
+	uint32_t layers, heads, dim, max_pages;
+	size_t page_floats;
+	float *arena;
+	uint32_t *refs;
+	int32_t *free_list; /* descending; the last entry is the lowest id */
+	uint32_t n_free;
+	uint64_t cow_copies, overwrite_violations;
+	pchie_kv_copy_hook on_copy;
+	void *on_copy_ctx;
+	const char *err; /* static text of the last failure */
+	/* Occurrence-audit scratch (C1, T1-A03). The audit sorts a copy of a table's live page ids;
+	 * it used to malloc that copy on every call, which left one allocation inside the unwind
+	 * releases of the two-pool owners, after their preflights had already succeeded: under
+	 * allocation exhaustion a release could fail mid-unwind and strand references. The scratch
+	 * is pool-owned, grows monotonically and is never shrunk, so the first successful audit on a
+	 * pool sizes it for every table the pool can hold, and every later audit on that pool is
+	 * allocation-free. An audit that cannot grow the scratch still fails before any mutation,
+	 * like every audit failure. Freed by pchie_kv_pool_free. */
+	int32_t *audit_ids;
+	size_t audit_ids_cap;
 } pchie_kv_pool;
 
 bool pchie_kv_pool_init(pchie_kv_pool *p, uint32_t layers, uint32_t kv_heads, uint32_t head_dim, uint32_t max_pages);
@@ -67,14 +69,18 @@ bool pchie_kv_table_copy(pchie_kv_table *dst, const pchie_kv_table *src);
  * run before a commit that must not fail part way. */
 bool pchie_kv_table_validate(pchie_kv_pool *p, const pchie_kv_table *t);
 
-bool pchie_kv_fork(pchie_kv_pool *p, const pchie_kv_table *parent, pchie_kv_table *out); /* share every live page; failure takes no references */
+bool pchie_kv_fork(pchie_kv_pool *p,
+				   const pchie_kv_table *parent,
+				   pchie_kv_table *out); /* share every live page; failure takes no references */
 bool pchie_kv_release(pchie_kv_pool *p, pchie_kv_table *t);
 /* Pointers for writing token pos of layer (CoW on first write to a shared page). NULL on failure. */
 float *pchie_kv_k_write(pchie_kv_pool *p, pchie_kv_table *t, uint32_t layer, uint32_t pos);
 float *pchie_kv_v_write(pchie_kv_pool *p, pchie_kv_table *t, uint32_t layer, uint32_t pos);
 /* NULL (and *err set to a static message) when outside the layer or page table. Thread-safe reads. */
-const float *pchie_kv_k_read(const pchie_kv_pool *p, const pchie_kv_table *t, uint32_t layer, uint32_t pos, const char **err);
-const float *pchie_kv_v_read(const pchie_kv_pool *p, const pchie_kv_table *t, uint32_t layer, uint32_t pos, const char **err);
+const float *
+pchie_kv_k_read(const pchie_kv_pool *p, const pchie_kv_table *t, uint32_t layer, uint32_t pos, const char **err);
+const float *
+pchie_kv_v_read(const pchie_kv_pool *p, const pchie_kv_table *t, uint32_t layer, uint32_t pos, const char **err);
 /* Drop pages that hold only positions < first_needed (sliding window ring cap). */
 bool pchie_kv_trim_before(pchie_kv_pool *p, pchie_kv_table *t, uint32_t first_needed);
 /* Keep only the pages holding positions < n_tokens (step back / fork at an earlier node). */

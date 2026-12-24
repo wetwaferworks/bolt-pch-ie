@@ -131,29 +131,47 @@
 #include <stdint.h>
 
 /* Journal event codes (payload byte 0 of the PCHIE_REC_CUSTOM records this module seals). */
-enum {
-    PCHIE_META_EV_QUERY = 1,       /* lp(query) */
-    PCHIE_META_EV_FEED_VISION = 2, /* u8 side | stream digest[32] | u64be sample count */
-    PCHIE_META_EV_FEED_TENSOR = 3, /* lp(source) | data digest[32] | u64be byte count */
-    PCHIE_META_EV_CONSULT = 4,     /* u8 side | lp(interpreter name) */
-    PCHIE_META_EV_SWAP = 5,        /* u8 side */
-    PCHIE_META_EV_READING = 6,     /* u8 side | reading digest[32] */
-    PCHIE_META_EV_ANSWER = 7,      /* lp(answer) */
-    PCHIE_META_EV_FEED_TEXT = 8,   /* u8 side | stream digest[32] | u64be byte count */
-    PCHIE_META_EV_PILLAR_SAMPLE = 9, /* u8 side | u8 pillar kind | u64be swap count | sample digest[32] | reading digest[32] */
-    PCHIE_META_EV_BIRTHMARK = 10,    /* lp(lineage hash hex, 64 chars): the seated child's birthmark */
-    PCHIE_META_EV_FEED_HEMI = 11, /* u8 side | lp(source) | identity digest[32] | u64be generation | u64be total bytes (tensor payload) | u32be tensors | u32be bits | u64be file bytes (whole file) */
-    PCHIE_META_EV_LOAD_PACK = 12, /* u8 side | lp(pack path): a directed pack load issued to this hemisphere */
-    PCHIE_META_EV_REPLACE = 13,   /* u8 side | lp(old interpreter name) | lp(new interpreter name) */
-    PCHIE_META_EV_STATE_TABLE = 14, /* lp(name) | u32be states | u32be symbols | u32be initial | u32be sentinel pairs | table digest[32] */
-    PCHIE_META_EV_STATE_TRANSITION = 15, /* u8 side | u32be symbol | u32be from state | u32be to state | u64be step (1-based ordinal of this transition) */
-    PCHIE_META_EV_EMOTION_CONTRIB = 16, /* u8 side | u8 values[34]: a hemisphere's emotion contribution, sealed by the metacognate before it is recorded into the emotion pillar (the pillar journaling carries no side, so provenance lives here) */
-    PCHIE_META_EV_SEAT_REFUSED = 18, /* u8 seat | u8 required bits | u8 found bits (0 = header unreadable) | lp(pack path): a pack was refused a seat by the seat policy */
-    PCHIE_META_EV_VERIFY_REUSED = 19, /* u8 seat | u8 how (1 = streamed and verified earlier in this sitting, 2 = the verify cache) | u64be file bytes | identity digest[32] | lp(pack path) | lp(where it was verified, plain words with no date). Dec 7, 2026: the file mtime is no longer sealed, so the journal head depends only on the pack and the inputs */
-    PCHIE_META_EV_READING_SHARED = 20, /* u8 from side | u8 to side | reading digest[32] | lp(why): one hemisphere's reading was given to the other instead of a second identical engine run */
-    PCHIE_META_EV_LOAD_PACK_DONE = 21, /* u8 side | u8 outcome (1 = bound, 0 = failed) | lp(pack path) | identity digest[32] | u64be generation | u64be total bytes | u32be tensors | u32be bits | u64be file bytes: how a directed pack load (event 12) ended */
-    PCHIE_META_EV_LINK_UNVERIFIED = 22, /* u64be previous sitting | claimed previous head[32] | lp(why): this sitting links to a previous one whose journal could not be replayed, so the link is asserted, not checked */
-    PCHIE_META_EV_INTERVENTION = 17 /* u8 side | lp(intent): a mood-directed intervention issued by the metacognate to ONE hemisphere; carries an intent descriptor and nothing else, and changes no emotion value */
+enum
+{
+	PCHIE_META_EV_QUERY = 1,	   /* lp(query) */
+	PCHIE_META_EV_FEED_VISION = 2, /* u8 side | stream digest[32] | u64be sample count */
+	PCHIE_META_EV_FEED_TENSOR = 3, /* lp(source) | data digest[32] | u64be byte count */
+	PCHIE_META_EV_CONSULT = 4,	   /* u8 side | lp(interpreter name) */
+	PCHIE_META_EV_SWAP = 5,		   /* u8 side */
+	PCHIE_META_EV_READING = 6,	   /* u8 side | reading digest[32] */
+	PCHIE_META_EV_ANSWER = 7,	   /* lp(answer) */
+	PCHIE_META_EV_FEED_TEXT = 8,   /* u8 side | stream digest[32] | u64be byte count */
+	PCHIE_META_EV_PILLAR_SAMPLE =
+		9, /* u8 side | u8 pillar kind | u64be swap count | sample digest[32] | reading digest[32] */
+	PCHIE_META_EV_BIRTHMARK = 10, /* lp(lineage hash hex, 64 chars): the seated child's birthmark */
+	PCHIE_META_EV_FEED_HEMI = 11, /* u8 side | lp(source) | identity digest[32] | u64be generation | u64be total bytes
+									 (tensor payload) | u32be tensors | u32be bits | u64be file bytes (whole file) */
+	PCHIE_META_EV_LOAD_PACK = 12, /* u8 side | lp(pack path): a directed pack load issued to this hemisphere */
+	PCHIE_META_EV_REPLACE = 13,	  /* u8 side | lp(old interpreter name) | lp(new interpreter name) */
+	PCHIE_META_EV_STATE_TABLE =
+		14, /* lp(name) | u32be states | u32be symbols | u32be initial | u32be sentinel pairs | table digest[32] */
+	PCHIE_META_EV_STATE_TRANSITION = 15, /* u8 side | u32be symbol | u32be from state | u32be to state | u64be step
+											(1-based ordinal of this transition) */
+	PCHIE_META_EV_EMOTION_CONTRIB =
+		16, /* u8 side | u8 values[34]: a hemisphere's emotion contribution, sealed by the metacognate before it is
+			   recorded into the emotion pillar (the pillar journaling carries no side, so provenance lives here) */
+	PCHIE_META_EV_SEAT_REFUSED = 18, /* u8 seat | u8 required bits | u8 found bits (0 = header unreadable) | lp(pack
+										path): a pack was refused a seat by the seat policy */
+	PCHIE_META_EV_VERIFY_REUSED =
+		19, /* u8 seat | u8 how (1 = streamed and verified earlier in this sitting, 2 = the verify cache) | u64be file
+			   bytes | identity digest[32] | lp(pack path) | lp(where it was verified, plain words with no date). Dec 7,
+			   2026: the file mtime is no longer sealed, so the journal head depends only on the pack and the inputs */
+	PCHIE_META_EV_READING_SHARED = 20, /* u8 from side | u8 to side | reading digest[32] | lp(why): one hemisphere's
+										  reading was given to the other instead of a second identical engine run */
+	PCHIE_META_EV_LOAD_PACK_DONE = 21, /* u8 side | u8 outcome (1 = bound, 0 = failed) | lp(pack path) | identity
+										  digest[32] | u64be generation | u64be total bytes | u32be tensors | u32be bits
+										  | u64be file bytes: how a directed pack load (event 12) ended */
+	PCHIE_META_EV_LINK_UNVERIFIED =
+		22, /* u64be previous sitting | claimed previous head[32] | lp(why): this sitting links to a previous one whose
+			   journal could not be replayed, so the link is asserted, not checked */
+	PCHIE_META_EV_INTERVENTION =
+		17 /* u8 side | lp(intent): a mood-directed intervention issued by the metacognate to ONE hemisphere; carries an
+			  intent descriptor and nothing else, and changes no emotion value */
 };
 
 /* The bound on an intervention's intent descriptor (bytes, excluding the NUL). The
@@ -167,9 +185,9 @@ enum {
  * stream, and handed to exactly one hemisphere. pchie_rec_feed_stream is the only way
  * through a port, and it can only ever return the bound stream. */
 typedef struct pchie_rec_feed pchie_rec_feed;
-int pchie_rec_feed_side(const pchie_rec_feed *f);                       /* PCHIE_IV_LEFT or PCHIE_IV_RIGHT */
-const pchie_iv_stream *pchie_rec_feed_stream(const pchie_rec_feed *f);  /* the one bound stream, never the other */
-size_t pchie_rec_feed_count(const pchie_rec_feed *f);                   /* samples in the bound stream */
+int pchie_rec_feed_side(const pchie_rec_feed *f);					   /* PCHIE_IV_LEFT or PCHIE_IV_RIGHT */
+const pchie_iv_stream *pchie_rec_feed_stream(const pchie_rec_feed *f); /* the one bound stream, never the other */
+size_t pchie_rec_feed_count(const pchie_rec_feed *f);				   /* samples in the bound stream */
 /* The port's bound TEXT stream (its hemisphere's alternating characters), or NULL if no
  * text has been fed to this port. Same law as the vision stream: only its own side's. */
 const pchie_it_stream *pchie_rec_feed_text(const pchie_rec_feed *f);
@@ -177,21 +195,22 @@ const pchie_it_stream *pchie_rec_feed_text(const pchie_rec_feed *f);
 /* ---- a reading: what a hemisphere hands up to the metacognate ----
  * The interpreter's text plus the sample descriptors it interpreted. The descriptors are
  * what let the metacognate (and only the metacognate) reconstruct the full picture. */
-typedef struct {
-    pchie_buf text;
-    pchie_iv_sample *samples; /* owned copy */
-    size_t n_samples;
-    uint8_t digest[32]; /* SHA-256 of the reading's canonical bytes */
-    /* The EMOTION EXCEPTION rides the reading (Dec 6, 2026): an interpreter whose
-     * consultation wells up emotion sets has_emotion and fills emotion with its own
-     * side's 34-category vector (vocabulary order). The system records it as that
-     * side's contribution (pchie_metacognate_system_contribute_emotion's path) right after
-     * the reading is sealed. The vector is NOT folded into the reading digest: it is
-     * sealed by its own journal record (PCHIE_META_EV_EMOTION_CONTRIB), which carries
-     * the contributing side. Set these fields AFTER building the reading (a rebuild
-     * through pchie_rec_reading_from_feed resets them, like everything else here). */
-    bool has_emotion;
-    uint8_t emotion[PCHIE_EMOTION_COUNT];
+typedef struct
+{
+	pchie_buf text;
+	pchie_iv_sample *samples; /* owned copy */
+	size_t n_samples;
+	uint8_t digest[32]; /* SHA-256 of the reading's canonical bytes */
+	/* The EMOTION EXCEPTION rides the reading (Dec 6, 2026): an interpreter whose
+	 * consultation wells up emotion sets has_emotion and fills emotion with its own
+	 * side's 34-category vector (vocabulary order). The system records it as that
+	 * side's contribution (pchie_metacognate_system_contribute_emotion's path) right after
+	 * the reading is sealed. The vector is NOT folded into the reading digest: it is
+	 * sealed by its own journal record (PCHIE_META_EV_EMOTION_CONTRIB), which carries
+	 * the contributing side. Set these fields AFTER building the reading (a rebuild
+	 * through pchie_rec_reading_from_feed resets them, like everything else here). */
+	bool has_emotion;
+	uint8_t emotion[PCHIE_EMOTION_COUNT];
 } pchie_rec_reading;
 void pchie_rec_reading_init(pchie_rec_reading *r);
 void pchie_rec_reading_free(pchie_rec_reading *r);
@@ -200,61 +219,70 @@ void pchie_rec_reading_free(pchie_rec_reading *r);
 bool pchie_rec_reading_from_feed(pchie_rec_reading *r, const pchie_rec_feed *feed, const char *text);
 
 /* ---- hemisphere interpreter interface ---- */
-typedef struct pchie_rec_interp_ops {
-    /* The hemisphere swap step. Invoked exactly once per consultation, before interpret.
-     * Contract duty (P5): the swap resets the interpreter's context, KV cache included,
-     * so interpret starts clean; see the adapter contract in the header comment. */
-    bool (*swap)(void *self, pchie_err *err);
-    /* Interpret the stream bound to this hemisphere's own feed port, and nothing else. */
-    bool (*interpret)(void *self, const pchie_rec_feed *feed, pchie_rec_reading *out, pchie_err *err);
-    /* Interpret a SAMPLE of pillar content the metacognate issued (bytes only: the
-     * hemisphere never sees the pillar itself). May be NULL if the interpreter does not
-     * take pillar samples. Invoked after swap, like interpret. */
-    bool (*interpret_sample)(void *self, int pillar, const uint8_t *sample, size_t len, pchie_rec_reading *out,
-                             pchie_err *err);
-    const char *(*name)(const void *self);
-    void (*destroy)(void *self); /* may be NULL */
-    /* Directed pack load (optional, may be NULL): rebind this interpreter to the named
-     * pack, in place, keeping the same slot. Invoked only through
-     * pchie_metacognate_system_switch_hemisphere_pack, which journals the direction before the
-     * call. DUTY: the P5 reset duty of swap applies in full: the rebind must reset the
-     * interpreter's context, KV cache included, so the first interpretation under the
-     * new pack starts clean and nothing from the old pack's consultations crosses over.
-     * FAILURE DUTY: on any failure (false), the interpreter must still hold the pack it
-     * had before the call, so the harness's record of the side stays true; check
-     * everything that can fail before letting go of the old pack.
-     * An interpreter without this op refuses directed loads; the plain swap remains
-     * the undirected rebind for adapters that manage their own pair of precisions. */
-    bool (*load_pack)(void *self, const char *pack_path, pchie_err *err);
+typedef struct pchie_rec_interp_ops
+{
+	/* The hemisphere swap step. Invoked exactly once per consultation, before interpret.
+	 * Contract duty (P5): the swap resets the interpreter's context, KV cache included,
+	 * so interpret starts clean; see the adapter contract in the header comment. */
+	bool (*swap)(void *self, pchie_err *err);
+	/* Interpret the stream bound to this hemisphere's own feed port, and nothing else. */
+	bool (*interpret)(void *self, const pchie_rec_feed *feed, pchie_rec_reading *out, pchie_err *err);
+	/* Interpret a SAMPLE of pillar content the metacognate issued (bytes only: the
+	 * hemisphere never sees the pillar itself). May be NULL if the interpreter does not
+	 * take pillar samples. Invoked after swap, like interpret. */
+	bool (*interpret_sample)(
+		void *self, int pillar, const uint8_t *sample, size_t len, pchie_rec_reading *out, pchie_err *err);
+	const char *(*name)(const void *self);
+	void (*destroy)(void *self); /* may be NULL */
+	/* Directed pack load (optional, may be NULL): rebind this interpreter to the named
+	 * pack, in place, keeping the same slot. Invoked only through
+	 * pchie_metacognate_system_switch_hemisphere_pack, which journals the direction before the
+	 * call. DUTY: the P5 reset duty of swap applies in full: the rebind must reset the
+	 * interpreter's context, KV cache included, so the first interpretation under the
+	 * new pack starts clean and nothing from the old pack's consultations crosses over.
+	 * FAILURE DUTY: on any failure (false), the interpreter must still hold the pack it
+	 * had before the call, so the harness's record of the side stays true; check
+	 * everything that can fail before letting go of the old pack.
+	 * An interpreter without this op refuses directed loads; the plain swap remains
+	 * the undirected rebind for adapters that manage their own pair of precisions. */
+	bool (*load_pack)(void *self, const char *pack_path, pchie_err *err);
 } pchie_rec_interp_ops;
-typedef struct {
-    const pchie_rec_interp_ops *ops;
-    void *self;
+typedef struct
+{
+	const pchie_rec_interp_ops *ops;
+	void *self;
 } pchie_rec_interpreter;
 
 /* ---- metacognate (main model) interface ---- */
-typedef struct pchie_metacognate_ops {
-    /* Compose the harness answer from the query and BOTH hemispheres' readings. This is
-     * the only callback in the system that ever sees both sides at once. */
-    bool (*compose)(void *self, const char *query, const pchie_rec_reading *left, const pchie_rec_reading *right,
-                    pchie_buf *answer, pchie_err *err);
-    const char *(*name)(const void *self);
-    void (*destroy)(void *self); /* may be NULL */
+typedef struct pchie_metacognate_ops
+{
+	/* Compose the harness answer from the query and BOTH hemispheres' readings. This is
+	 * the only callback in the system that ever sees both sides at once. */
+	bool (*compose)(void *self,
+					const char *query,
+					const pchie_rec_reading *left,
+					const pchie_rec_reading *right,
+					pchie_buf *answer,
+					pchie_err *err);
+	const char *(*name)(const void *self);
+	void (*destroy)(void *self); /* may be NULL */
 } pchie_metacognate_ops;
-typedef struct {
-    const pchie_metacognate_ops *ops;
-    void *self;
+typedef struct
+{
+	const pchie_metacognate_ops *ops;
+	void *self;
 } pchie_metacognate;
 
 /* ---- the system: two interpreters, one metacognate, one journal ---- */
 /* The identity of a pack that has been streamed and verified into a slot. */
-typedef struct {
-    uint64_t generation;  /* the pack's generation hash, recomputed over the stream */
-    uint64_t total_bytes; /* codes + scales bytes streamed (the tensor payload only; this feeds the identity digest) */
-    uint64_t file_bytes;  /* the whole pack file on disk: payload plus header, directory and alignment padding */
-    uint32_t tensors;     /* tensor count */
-    int bits;             /* 4, 6, or 8 */
-    bool loaded;
+typedef struct
+{
+	uint64_t generation;  /* the pack's generation hash, recomputed over the stream */
+	uint64_t total_bytes; /* codes + scales bytes streamed (the tensor payload only; this feeds the identity digest) */
+	uint64_t file_bytes;  /* the whole pack file on disk: payload plus header, directory and alignment padding */
+	uint32_t tensors;	  /* tensor count */
+	int bits;			  /* 4, 6, or 8 */
+	bool loaded;
 } pchie_metacognate_pack_identity;
 
 /* A pack verification that later seats may reuse instead of streaming the whole pack
@@ -266,42 +294,47 @@ typedef struct {
  * (pchie_metacognate_system_trust_verified) re-streams the body and requires that digest
  * to match, so a body replaced under a preserved header is refused at that boundary
  * (B13 repair, Dec 11, 2026). */
-typedef struct {
-    bool valid;
-    int how;                 /* 1 = streamed and verified in this sitting, 2 = taken from a verify cache */
-    char path[1024];
-    uint64_t file_bytes, mtime_ns;  /* mtime_ns: modification time, nanoseconds since 1970 (100 ns steps on Windows) */
-    uint64_t generation, total_bytes;
-    uint32_t tensors;
-    int bits;
-    uint8_t digest[32];      /* the identity digest the stream produced */
-    uint8_t body_digest[32]; /* SHA-256 over every tensor byte the stream carried, in stream order */
-    char where[200];         /* plain words: where and when it was verified */
+typedef struct
+{
+	bool valid;
+	int how; /* 1 = streamed and verified in this sitting, 2 = taken from a verify cache */
+	char path[1024];
+	uint64_t file_bytes, mtime_ns; /* mtime_ns: modification time, nanoseconds since 1970 (100 ns steps on Windows) */
+	uint64_t generation, total_bytes;
+	uint32_t tensors;
+	int bits;
+	uint8_t digest[32];		 /* the identity digest the stream produced */
+	uint8_t body_digest[32]; /* SHA-256 over every tensor byte the stream carried, in stream order */
+	char where[200];		 /* plain words: where and when it was verified */
 } pchie_pack_verify_memo;
 
-typedef struct {
-    pchie_rec_interpreter interp[2]; /* [PCHIE_IV_LEFT], [PCHIE_IV_RIGHT] */
-    pchie_metacognate metacognate;
-    pchie_rec_feed *feed[2];         /* owned ports; feed[i] is bound to stream side i only */
-    pchie_hash_chain journal;        /* the harness hash chain (SHA-256 v1) */
-    uint64_t consultations[2];       /* completed consultations per hemisphere */
-    uint64_t swaps[2];               /* swap invocations per hemisphere */
-    uint64_t feed_events;            /* vision + text + tensor feeds journaled */
-    bool fed[2];                     /* vision has been fed to this hemisphere */
-    bool text_fed[2];                /* text has been fed to this hemisphere */
-    pchie_pillars *pillars;          /* the five pillars, attached at the metacognate (or NULL) */
-    pchie_metacognate_pack_identity metacognate_pack; /* the child pack loaded into the metacognate slot */
-    pchie_metacognate_pack_identity hemi_pack[2]; /* the verified pack recorded for each hemisphere slot */
-    pchie_state_table *state_table;      /* the attached exact-state table (or NULL); caller-owned, like the pillars */
-    int required_pack_bits;              /* seat policy: 4, 6 or 8 = only packs of that width may take a seat; 0 = any (default) */
-    bool reuse_verification;             /* seats reuse one verified stream of an unchanged pack (off by default) */
-    pchie_pack_verify_memo verify_memo;  /* the verification they reuse */
+typedef struct
+{
+	pchie_rec_interpreter interp[2]; /* [PCHIE_IV_LEFT], [PCHIE_IV_RIGHT] */
+	pchie_metacognate metacognate;
+	pchie_rec_feed *feed[2];						  /* owned ports; feed[i] is bound to stream side i only */
+	pchie_hash_chain journal;						  /* the harness hash chain (SHA-256 v1) */
+	uint64_t consultations[2];						  /* completed consultations per hemisphere */
+	uint64_t swaps[2];								  /* swap invocations per hemisphere */
+	uint64_t feed_events;							  /* vision + text + tensor feeds journaled */
+	bool fed[2];									  /* vision has been fed to this hemisphere */
+	bool text_fed[2];								  /* text has been fed to this hemisphere */
+	pchie_pillars *pillars;							  /* the five pillars, attached at the metacognate (or NULL) */
+	pchie_metacognate_pack_identity metacognate_pack; /* the child pack loaded into the metacognate slot */
+	pchie_metacognate_pack_identity hemi_pack[2];	  /* the verified pack recorded for each hemisphere slot */
+	pchie_state_table *state_table; /* the attached exact-state table (or NULL); caller-owned, like the pillars */
+	int required_pack_bits;	 /* seat policy: 4, 6 or 8 = only packs of that width may take a seat; 0 = any (default) */
+	bool reuse_verification; /* seats reuse one verified stream of an unchanged pack (off by default) */
+	pchie_pack_verify_memo verify_memo; /* the verification they reuse */
 } pchie_metacognate_system;
 
 /* Wire the three models into the harness and open the journal. The system takes ownership
  * of the models (their destroy ops run in pchie_metacognate_system_destroy). */
-bool pchie_metacognate_system_init(pchie_metacognate_system *s, pchie_rec_interpreter left, pchie_rec_interpreter right,
-                           pchie_metacognate meta, pchie_err *err);
+bool pchie_metacognate_system_init(pchie_metacognate_system *s,
+								   pchie_rec_interpreter left,
+								   pchie_rec_interpreter right,
+								   pchie_metacognate meta,
+								   pchie_err *err);
 /* Feed the interleaving-vision streams: left_stream (side PCHIE_IV_LEFT) is bound to the
  * left hemisphere's port only, right_stream to the right's only. May be called again to
  * re-feed; every call is journaled (the metacognate is constantly fed). False if a
@@ -310,11 +343,14 @@ bool pchie_metacognate_system_init(pchie_metacognate_system *s, pchie_rec_interp
  * by contrast, copies). The caller must keep both streams alive and unmodified while
  * they are bound, and may free or regenerate them only after re-feeding or destroying
  * the system. */
-bool pchie_metacognate_system_feed_vision(pchie_metacognate_system *s, const pchie_iv_stream *left_stream,
-                                  const pchie_iv_stream *right_stream, pchie_err *err);
+bool pchie_metacognate_system_feed_vision(pchie_metacognate_system *s,
+										  const pchie_iv_stream *left_stream,
+										  const pchie_iv_stream *right_stream,
+										  pchie_err *err);
 /* The NanoTensor feed: weight/context bytes delivered to the metacognate, journaled by
  * digest (the bytes themselves are the caller's to keep). */
-bool pchie_metacognate_system_feed_tensor(pchie_metacognate_system *s, const char *source, const void *data, size_t n, pchie_err *err);
+bool pchie_metacognate_system_feed_tensor(
+	pchie_metacognate_system *s, const char *source, const void *data, size_t n, pchie_err *err);
 /* The NanoTensor PACK feed: stream a real .nq2 pack (U4/U6/U8) into the harness through
  * pchie_c/nq2_stream.h, verifying the pack's generation identity and byte counts as it
  * flows, and journal the feed (source = the pack path, digest = the verified stream's
@@ -344,12 +380,16 @@ const pchie_metacognate_pack_identity *pchie_metacognate_system_metacognate_pack
  * slot keeps its previous identity; the other hemisphere is never touched. This is
  * the harness-side record of a seating: directing a live interpreter to bind the
  * pack is pchie_metacognate_system_switch_hemisphere_pack, below. */
-bool pchie_metacognate_system_load_hemisphere_pack(pchie_metacognate_system *s, int side, const char *pack_path, pchie_err *err);
+bool pchie_metacognate_system_load_hemisphere_pack(pchie_metacognate_system *s,
+												   int side,
+												   const char *pack_path,
+												   pchie_err *err);
 /* The pack identity currently recorded on a hemisphere slot (loaded == false until a
  * pack has been loaded into that side, or after that side's interpreter was replaced:
  * a replacement's pack is unknown to the harness until it is named again). NULL for
  * a side that is not PCHIE_IV_LEFT or PCHIE_IV_RIGHT. */
-const pchie_metacognate_pack_identity *pchie_metacognate_system_hemisphere_pack(const pchie_metacognate_system *s, int side);
+const pchie_metacognate_pack_identity *pchie_metacognate_system_hemisphere_pack(const pchie_metacognate_system *s,
+																				int side);
 /* DIRECT a hemisphere to bind the named pack. The switch is transactional, in the same
  * verify-then-seal-then-record order as load_hemisphere_pack:
  *   1. the seat policy reads the header (a refusal seals PCHIE_META_EV_SEAT_REFUSED);
@@ -366,7 +406,10 @@ const pchie_metacognate_pack_identity *pchie_metacognate_system_hemisphere_pack(
  *      (pchie_metacognate_system_hemisphere_pack). A failed load leaves it as it was; if
  *      the outcome itself cannot be sealed the side's identity is cleared (unknown).
  * Refused, with nothing journaled, if the interpreter has no load_pack op. */
-bool pchie_metacognate_system_switch_hemisphere_pack(pchie_metacognate_system *s, int side, const char *pack_path, pchie_err *err);
+bool pchie_metacognate_system_switch_hemisphere_pack(pchie_metacognate_system *s,
+													 int side,
+													 const char *pack_path,
+													 pchie_err *err);
 /* Seat policy: allow only packs of one width (4, 6 or 8; 0 lifts the rule) into the two
  * hemisphere seats and the metacognate seat. With a width set, load_hemisphere_pack,
  * load_metacognate_pack and switch_hemisphere_pack call pchie_metacognate_system_check_seat_pack
@@ -389,7 +432,9 @@ bool pchie_metacognate_system_require_pack_bits(pchie_metacognate_system *s, int
  * is re-derived at the trust boundary where a verification crosses sittings. --reverify
  * (reuse off) streams every seat. */
 void pchie_metacognate_system_reuse_verification(pchie_metacognate_system *s, bool on);
-bool pchie_metacognate_system_trust_verified(pchie_metacognate_system *s, const pchie_pack_verify_memo *m, pchie_err *err);
+bool pchie_metacognate_system_trust_verified(pchie_metacognate_system *s,
+											 const pchie_pack_verify_memo *m,
+											 pchie_err *err);
 const pchie_pack_verify_memo *pchie_metacognate_system_verify_memo(const pchie_metacognate_system *s);
 /* The file's size and modification time (nanoseconds since 1970), as the memo records them. */
 bool pchie_pack_file_stamp(const char *path, uint64_t *bytes, uint64_t *mtime_ns);
@@ -397,22 +442,39 @@ bool pchie_pack_file_stamp(const char *path, uint64_t *bytes, uint64_t *mtime_ns
  * (PCHIE_META_EV_LINK_UNVERIFIED): the previous sitting's number, the head it claims, and a
  * plain reason with no paths or clocks. Called before the linked load, so anyone reading the
  * chain sees the link is asserted rather than replayed. */
-bool pchie_metacognate_system_note_unverified_link(pchie_metacognate_system *s, uint64_t prev_sitting,
-                                                   const uint8_t claimed_head[32], const char *why, pchie_err *err);
+bool pchie_metacognate_system_note_unverified_link(pchie_metacognate_system *s,
+												   uint64_t prev_sitting,
+												   const uint8_t claimed_head[32],
+												   const char *why,
+												   pchie_err *err);
 /* Seal that side 'from''s reading was given to side 'to' instead of a second engine run. */
-bool pchie_metacognate_system_note_shared_reading(pchie_metacognate_system *s, int from, int to, const uint8_t digest[32],
-                                                  const char *why, pchie_err *err);
+bool pchie_metacognate_system_note_shared_reading(
+	pchie_metacognate_system *s, int from, int to, const uint8_t digest[32], const char *why, pchie_err *err);
 /* The seats, for the guard below. */
-enum { PCHIE_SEAT_LEFT = PCHIE_IV_LEFT, PCHIE_SEAT_RIGHT = PCHIE_IV_RIGHT, PCHIE_SEAT_METACOGNATE = 2 };
+enum
+{
+	PCHIE_SEAT_LEFT = PCHIE_IV_LEFT,
+	PCHIE_SEAT_RIGHT = PCHIE_IV_RIGHT,
+	PCHIE_SEAT_METACOGNATE = 2
+};
 /* Guard results: zero is allowed, anything else is a refusal. */
-enum { PCHIE_SEAT_OK = 0, PCHIE_SEAT_ERR_WIDTH = 1, PCHIE_SEAT_ERR_UNREADABLE = 2, PCHIE_SEAT_ERR_BAD_SEAT = 3 };
+enum
+{
+	PCHIE_SEAT_OK = 0,
+	PCHIE_SEAT_ERR_WIDTH = 1,
+	PCHIE_SEAT_ERR_UNREADABLE = 2,
+	PCHIE_SEAT_ERR_BAD_SEAT = 3
+};
 /* The seat guard: may this pack take this seat? Returns PCHIE_SEAT_OK (0) when no width rule
  * is set or the pack's width matches it. Otherwise returns a nonzero PCHIE_SEAT_ERR_* code
  * (WIDTH: wrong width; UNREADABLE: the header cannot be read as a .nq2 pack; BAD_SEAT: seat
  * is not one of the three), sets err to a plain message, and seals one
  * PCHIE_META_EV_SEAT_REFUSED record naming the seat, the required and the found width and
  * the pack path. Nothing is streamed, seated or bound on a refusal. */
-int pchie_metacognate_system_check_seat_pack(pchie_metacognate_system *s, int seat, const char *pack_path, pchie_err *err);
+int pchie_metacognate_system_check_seat_pack(pchie_metacognate_system *s,
+											 int seat,
+											 const char *pack_path,
+											 pchie_err *err);
 /* REPLACE one hemisphere's interpreter with another, live: the exchange is journaled
  * first (PCHIE_META_EV_REPLACE: side, old name, new name), then the old interpreter is
  * destroyed and the new one takes the slot. Everything metacognate-side persists
@@ -426,8 +488,10 @@ int pchie_metacognate_system_check_seat_pack(pchie_metacognate_system *s, int se
  * must meet the init requirements (swap + interpret); an invalid replacement is
  * refused before anything is journaled or destroyed. The system takes ownership of
  * the new interpreter (its destroy op runs in pchie_metacognate_system_destroy). */
-bool pchie_metacognate_system_replace_interpreter(pchie_metacognate_system *s, int side, pchie_rec_interpreter new_interp,
-                                          pchie_err *err);
+bool pchie_metacognate_system_replace_interpreter(pchie_metacognate_system *s,
+												  int side,
+												  pchie_rec_interpreter new_interp,
+												  pchie_err *err);
 /* Seal the seated child's BIRTHMARK into the journal: lineage_hash_hex is the 64-char
  * hex lineage hash from the child's .birthmark.txt (JD's birthmarking scheme: the two
  * parents' whole-file SHA-256 digests, the child's SHA-256, and the hash binding the
@@ -439,8 +503,10 @@ bool pchie_metacognate_system_seal_birthmark(pchie_metacognate_system *sys, cons
 /* Feed TEXT under the interleaving law: left_text (side PCHIE_IV_LEFT) is bound to the
  * left hemisphere's port only, right_text to the right's only; crossed streams refused.
  * Every call is journaled. */
-bool pchie_metacognate_system_feed_text(pchie_metacognate_system *s, const pchie_it_stream *left_text,
-                                const pchie_it_stream *right_text, pchie_err *err);
+bool pchie_metacognate_system_feed_text(pchie_metacognate_system *s,
+										const pchie_it_stream *left_text,
+										const pchie_it_stream *right_text,
+										pchie_err *err);
 /* Reassemble the full text from the two ports: the METACOGNATE's operation, the only
  * place the whole text exists in the harness. Requires text fed to both hemispheres. */
 bool pchie_metacognate_system_rebuild_text(pchie_metacognate_system *s, pchie_buf *out, pchie_err *err);
@@ -454,8 +520,12 @@ void pchie_metacognate_system_attach_pillars(pchie_metacognate_system *s, pchie_
  * reading lands in *out. The whole event is journaled (PCHIE_META_EV_PILLAR_SAMPLE).
  * Sampling is always metacognate-initiated and metacognate-mediated: this function is
  * the only path by which pillar content reaches a hemisphere. */
-bool pchie_metacognate_system_sample_pillar(pchie_metacognate_system *s, int side, pchie_pillar_kind kind, size_t max_entries,
-                                    pchie_rec_reading *out, pchie_err *err);
+bool pchie_metacognate_system_sample_pillar(pchie_metacognate_system *s,
+											int side,
+											pchie_pillar_kind kind,
+											size_t max_entries,
+											pchie_rec_reading *out,
+											pchie_err *err);
 /* Write a full EMOTION vector into the attached pillars: all 34 category intensities
  * (U8, in pchie_pillars_emotion_name order) land through the pillars' typed emotion
  * API, so each write is an ordinary pillar act, sealed by the bound journal under the
@@ -466,8 +536,9 @@ bool pchie_metacognate_system_sample_pillar(pchie_metacognate_system *s, int sid
  * a proposal until the model decides it. Refused when no pillars are attached. If a
  * seal fails mid-vector the update stops there: the categories already written stand
  * (the accepted seal-first corner of the pillars module), the rest are untouched. */
-bool pchie_metacognate_system_update_emotion(pchie_metacognate_system *s, const uint8_t values[PCHIE_EMOTION_COUNT],
-                                     pchie_err *err);
+bool pchie_metacognate_system_update_emotion(pchie_metacognate_system *s,
+											 const uint8_t values[PCHIE_EMOTION_COUNT],
+											 pchie_err *err);
 /* Read the current EMOTION vector at the metacognate level: the 34 intensities in
  * vocabulary order; a category the self has not set reads as 0. False when no pillars
  * are attached. (Each category read is an ordinary journaled pillar read.) */
@@ -487,8 +558,10 @@ bool pchie_metacognate_system_emotion(const pchie_metacognate_system *s, uint8_t
  * this for any reading that carries a vector (pchie_rec_reading.has_emotion); if a
  * hemisphere reports emotion in a consultation while no pillars are attached, the
  * answer is refused rather than let the report vanish unrecorded. */
-bool pchie_metacognate_system_contribute_emotion(pchie_metacognate_system *s, int side,
-                                         const uint8_t values[PCHIE_EMOTION_COUNT], pchie_err *err);
+bool pchie_metacognate_system_contribute_emotion(pchie_metacognate_system *s,
+												 int side,
+												 const uint8_t values[PCHIE_EMOTION_COUNT],
+												 pchie_err *err);
 /* The hemisphere-facing half of the exception: read the CURRENT INTEGRATED emotion
  * vector from the top-level emotion file, for the named side. Read-only by
  * construction: *out receives a copy of the recorded vector, no write path to the
@@ -497,8 +570,9 @@ bool pchie_metacognate_system_contribute_emotion(pchie_metacognate_system *s, in
  * integrated record... the file is top-level, not per-hemisphere. False for a bad
  * side or when no pillars are attached. Every OTHER pillar keeps the original law:
  * this getter names EMOTION in its signature and can return nothing else. */
-bool pchie_metacognate_system_hemisphere_emotion(const pchie_metacognate_system *s, int side,
-                                         uint8_t out[PCHIE_EMOTION_COUNT]);
+bool pchie_metacognate_system_hemisphere_emotion(const pchie_metacognate_system *s,
+												 int side,
+												 uint8_t out[PCHIE_EMOTION_COUNT]);
 /* Verify the emotion record and present the interpretation pair in one call: the
  * persisted top-level emotion file in dir is verified against the live emotion
  * pillar (fail-closed parse, canonical digest equality; see
@@ -511,9 +585,11 @@ bool pchie_metacognate_system_hemisphere_emotion(const pchie_metacognate_system 
  * mood and the emotion agree, and no congruence or consistency score is computed
  * anywhere in the harness: whether a mood fits an emotion is the metacognate model's
  * interpretation to make, not a harness arithmetic to fake. */
-bool pchie_metacognate_system_verify_emotion_mood(pchie_metacognate_system *s, const char *dir,
-                                          uint8_t emotion_out[PCHIE_EMOTION_COUNT], pchie_buf *mood_out,
-                                          pchie_err *err);
+bool pchie_metacognate_system_verify_emotion_mood(pchie_metacognate_system *s,
+												  const char *dir,
+												  uint8_t emotion_out[PCHIE_EMOTION_COUNT],
+												  pchie_buf *mood_out,
+												  pchie_err *err);
 /* Issue a MOOD-DIRECTED INTERVENTION to ONE chosen hemisphere (JD, Dec 6, 2026):
  * after the metacognate sets or decides mood, it may direct one side to change what
  * wells up next. The whole act is one sealed record (PCHIE_META_EV_INTERVENTION:
@@ -548,8 +624,8 @@ const pchie_state_table *pchie_metacognate_system_state_table(const pchie_metaco
  * symbol, or a SENTINEL cell refuses the proposal BEFORE anything is sealed, leaving
  * the table's state and the journal exactly as they were. A refused proposal is not
  * an event; an executed transition always is. */
-bool pchie_metacognate_system_state_propose(pchie_metacognate_system *s, int side, uint32_t symbol, uint32_t *to_out,
-                                    pchie_err *err);
+bool pchie_metacognate_system_state_propose(
+	pchie_metacognate_system *s, int side, uint32_t symbol, uint32_t *to_out, pchie_err *err);
 /* Run the query loop: query to the metacognate, both hemispheres consulted (swap, then
  * interpret their own stream), the metacognate composes the answer. Requires vision to
  * have been fed to both hemispheres. (A text-only system reassembles text through

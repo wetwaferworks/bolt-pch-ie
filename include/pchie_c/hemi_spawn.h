@@ -18,7 +18,8 @@ int pchie_run_program(const char *const *argv, size_t argc);
  * *out is malloc'd (NUL-terminated, *out_len units without the NUL); free it. ok as in C++. */
 bool pchie_windows_command_line(const char *const *argv, size_t argc, uint16_t **out, size_t *out_len);
 /* The same with explicit byte lengths (an argument holding a NUL byte is refused, as in C++). */
-bool pchie_windows_command_line_n(const char *const *argv, const size_t *lens, size_t argc, uint16_t **out, size_t *out_len);
+bool pchie_windows_command_line_n(
+	const char *const *argv, const size_t *lens, size_t argc, uint16_t **out, size_t *out_len);
 
 /* A path given on the command line: not empty, at most 1024 bytes, no control characters, and
  * none of the characters Windows refuses in a path (" < > | ? *). len lets a NUL be checked. */

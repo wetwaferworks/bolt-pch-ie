@@ -15,29 +15,38 @@ int pchie_ternary_convert_entry(int argc, char **argv);
 int pchie_ternary_pack_entry(int argc, char **argv);
 int pchie_generate_entry(int argc, char **argv);
 
-typedef struct sub { const char *cmd, *prog; int (*entry)(int, char **); } sub;
+typedef struct sub
+{
+	const char *cmd, *prog;
+	int (*entry)(int, char **);
+} sub;
 static const sub kSubs[] = {{"hemispheres", "pchie_hemispheres", pchie_hemispheres_entry},
-                            {"ternary-convert", "pchie_ternary_convert", pchie_ternary_convert_entry},
-                            {"ternary-pack", "pchie_ternary_pack", pchie_ternary_pack_entry},
-                            {"generate", "pchie_generate", pchie_generate_entry}};
+							{"ternary-convert", "pchie_ternary_convert", pchie_ternary_convert_entry},
+							{"ternary-pack", "pchie_ternary_pack", pchie_ternary_pack_entry},
+							{"generate", "pchie_generate", pchie_generate_entry}};
 
-static int usage(void) {
-    fprintf(stderr, "usage: pchie_c COMMAND [ARGS...]\ncommands:\n");
-    for (size_t i = 0; i < sizeof kSubs / sizeof kSubs[0]; ++i) fprintf(stderr, "  %-16s (as %s)\n", kSubs[i].cmd, kSubs[i].prog);
-    return 2;
+static int usage(void)
+{
+	fprintf(stderr, "usage: pchie_c COMMAND [ARGS...]\ncommands:\n");
+	for(size_t i = 0; i < sizeof kSubs / sizeof kSubs[0]; ++i)
+		fprintf(stderr, "  %-16s (as %s)\n", kSubs[i].cmd, kSubs[i].prog);
+	return 2;
 }
 
 void pchie_utf8_args(int *argc, char ***argv); /* pchie_c/common.h: UTF-8 arguments on Windows */
-int main(int argc, char **argv) {
-    pchie_utf8_args(&argc, &argv);
-    if (argc < 2) return usage();
-    for (size_t i = 0; i < sizeof kSubs / sizeof kSubs[0]; ++i) {
-        if (strcmp(argv[1], kSubs[i].cmd) == 0) {
-            static char prog[64];
-            snprintf(prog, sizeof prog, "%s", kSubs[i].prog);
-            argv[1] = prog;
-            return kSubs[i].entry(argc - 1, argv + 1);
-        }
-    }
-    return usage();
+int main(int argc, char **argv)
+{
+	pchie_utf8_args(&argc, &argv);
+	if(argc < 2) return usage();
+	for(size_t i = 0; i < sizeof kSubs / sizeof kSubs[0]; ++i)
+	{
+		if(strcmp(argv[1], kSubs[i].cmd) == 0)
+		{
+			static char prog[64];
+			snprintf(prog, sizeof prog, "%s", kSubs[i].prog);
+			argv[1] = prog;
+			return kSubs[i].entry(argc - 1, argv + 1);
+		}
+	}
+	return usage();
 }

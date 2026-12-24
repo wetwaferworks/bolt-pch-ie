@@ -6,20 +6,27 @@
 #define PCHIE_C_DISPATCH_H
 #include "pchie_c/thread_pool.h"
 
-typedef struct pchie_dispatcher {
-    bool (*parallel_for)(void *self, int count, pchie_job_fn fn, void *ctx);
-    int (*size)(void *self);
-    void *self;
+typedef struct pchie_dispatcher
+{
+	bool (*parallel_for)(void *self, int count, pchie_job_fn fn, void *ctx);
+	int (*size)(void *self);
+	void *self;
 } pchie_dispatcher;
 
-static inline bool pchie_dispatch(const pchie_dispatcher *d, int count, pchie_job_fn fn, void *ctx) {
-    if (!d) {
-        bool ok = true;
-        for (int i = 0; i < count; ++i)
-            if (!fn(ctx, i)) { ok = false; break; }
-        return ok;
-    }
-    return d->parallel_for(d->self, count, fn, ctx);
+static inline bool pchie_dispatch(const pchie_dispatcher *d, int count, pchie_job_fn fn, void *ctx)
+{
+	if(!d)
+	{
+		bool ok = true;
+		for(int i = 0; i < count; ++i)
+			if(!fn(ctx, i))
+			{
+				ok = false;
+				break;
+			}
+		return ok;
+	}
+	return d->parallel_for(d->self, count, fn, ctx);
 }
 /* A dispatcher that runs every item on the caller, in order (SerialJobDispatcher). */
 pchie_dispatcher pchie_serial_dispatcher(void);

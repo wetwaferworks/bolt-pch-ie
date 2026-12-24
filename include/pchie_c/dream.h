@@ -84,46 +84,51 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum {
-    PCHIE_DREAM_EV_REST = 27,        /* u64be max_duration_ms: the ACT of resting, with its bound */
-    PCHIE_DREAM_EV_SLEEP = 28,       /* u64be sleep id | u64be max_duration_ms: the ACT of sleeping */
-    PCHIE_DREAM_EV_DREAM = 29,       /* the dream's METADATA record, layout at pchie_dreamer_dream below */
-    PCHIE_DREAM_EV_WAKE = 30,        /* u64be sleep id (0 from rest) | u8 dreamt: the ACT of waking */
-    PCHIE_DREAM_EV_PONDER_OWED = 31  /* u64be dream id | u64be sleep id: JD's amendment; classified PONDER */
+enum
+{
+	PCHIE_DREAM_EV_REST = 27,		/* u64be max_duration_ms: the ACT of resting, with its bound */
+	PCHIE_DREAM_EV_SLEEP = 28,		/* u64be sleep id | u64be max_duration_ms: the ACT of sleeping */
+	PCHIE_DREAM_EV_DREAM = 29,		/* the dream's METADATA record, layout at pchie_dreamer_dream below */
+	PCHIE_DREAM_EV_WAKE = 30,		/* u64be sleep id (0 from rest) | u8 dreamt: the ACT of waking */
+	PCHIE_DREAM_EV_PONDER_OWED = 31 /* u64be dream id | u64be sleep id: JD's amendment; classified PONDER */
 };
 
 /* The cognitive states (paper sections 2 and 6). DREAMING and WAKING are
  * transient inside their calls; AWAKE, RESTING and SLEEPING are the states a
  * caller observes between calls. */
-enum {
-    PCHIE_DREAM_STATE_AWAKE = 0,
-    PCHIE_DREAM_STATE_RESTING = 1,
-    PCHIE_DREAM_STATE_SLEEPING = 2,
-    PCHIE_DREAM_STATE_DREAMING = 3,
-    PCHIE_DREAM_STATE_WAKING = 4
+enum
+{
+	PCHIE_DREAM_STATE_AWAKE = 0,
+	PCHIE_DREAM_STATE_RESTING = 1,
+	PCHIE_DREAM_STATE_SLEEPING = 2,
+	PCHIE_DREAM_STATE_DREAMING = 3,
+	PCHIE_DREAM_STATE_WAKING = 4
 };
 
 /* The research modes (paper section 9). */
-enum {
-    PCHIE_DREAM_MODE_REST_ONLY = 0,     /* DREAM-00: rest without dream inference; dream() refuses in this mode */
-    PCHIE_DREAM_MODE_CHRONOLOGICAL = 1, /* DREAM-01: chronological experiential replay */
-    PCHIE_DREAM_MODE_RANDOM = 2,        /* DREAM-02: randomized experiential fragment replay */
-    PCHIE_DREAM_MODE_RANDOM_EXCITED = 3 /* DREAM-03: randomized fragments + the recorded excitation coefficient */
+enum
+{
+	PCHIE_DREAM_MODE_REST_ONLY = 0,		/* DREAM-00: rest without dream inference; dream() refuses in this mode */
+	PCHIE_DREAM_MODE_CHRONOLOGICAL = 1, /* DREAM-01: chronological experiential replay */
+	PCHIE_DREAM_MODE_RANDOM = 2,		/* DREAM-02: randomized experiential fragment replay */
+	PCHIE_DREAM_MODE_RANDOM_EXCITED = 3 /* DREAM-03: randomized fragments + the recorded excitation coefficient */
 };
 
 /* Termination reasons carried in the dream record. */
-enum {
-    PCHIE_DREAM_TERM_COMPLETED = 0, /* the selection filled its (possibly alpha-jittered) count */
-    PCHIE_DREAM_TERM_BUDGET = 1     /* the eligible pool ran out before the count was filled */
+enum
+{
+	PCHIE_DREAM_TERM_COMPLETED = 0, /* the selection filled its (possibly alpha-jittered) count */
+	PCHIE_DREAM_TERM_BUDGET = 1		/* the eligible pool ran out before the count was filled */
 };
 
 /* Hemisphere execution policy: recorded in the dream result and honored by
  * the engine layer above this one; the selection itself is the metacognate's. */
-enum {
-    PCHIE_DREAM_HEMI_METACOGNATE = 0,
-    PCHIE_DREAM_HEMI_BOTH = 1,
-    PCHIE_DREAM_HEMI_LEFT = 2,
-    PCHIE_DREAM_HEMI_RIGHT = 3
+enum
+{
+	PCHIE_DREAM_HEMI_METACOGNATE = 0,
+	PCHIE_DREAM_HEMI_BOTH = 1,
+	PCHIE_DREAM_HEMI_LEFT = 2,
+	PCHIE_DREAM_HEMI_RIGHT = 3
 };
 
 /* Excitation algorithm version recorded in every dream record. Version 1 is
@@ -168,88 +173,106 @@ enum {
  * carries). These are the derivation inputs layout 1 never recorded;
  * with them a layout-2 dream's derivation re-verifies from the journal
  * alone, ceiling-filtered dreams included. */
-enum { PCHIE_DREAM_EXT_BYTES = 26 };
-
-enum {
-    PCHIE_DREAM_MAX_FRAGMENTS = 64, /* the most fragments one dream may select */
-    PCHIE_DREAM_DEFAULT_FRAGMENTS = 6,
-    PCHIE_DREAM_MAX_MODELS = 3, /* left, right, metacognate */
-    PCHIE_DREAM_MODEL_NAME_CAP = 64
+enum
+{
+	PCHIE_DREAM_EXT_BYTES = 26
 };
-enum { PCHIE_DREAM_MODEL_LEFT = 0, PCHIE_DREAM_MODEL_RIGHT = 1, PCHIE_DREAM_MODEL_META = 2 };
 
-typedef struct {
-    uint64_t max_duration_ms; /* the rest's bound, recorded in the act seal; 0 = caller-managed */
+enum
+{
+	PCHIE_DREAM_MAX_FRAGMENTS = 64, /* the most fragments one dream may select */
+	PCHIE_DREAM_DEFAULT_FRAGMENTS = 6,
+	PCHIE_DREAM_MAX_MODELS = 3, /* left, right, metacognate */
+	PCHIE_DREAM_MODEL_NAME_CAP = 64
+};
+enum
+{
+	PCHIE_DREAM_MODEL_LEFT = 0,
+	PCHIE_DREAM_MODEL_RIGHT = 1,
+	PCHIE_DREAM_MODEL_META = 2
+};
+
+typedef struct
+{
+	uint64_t max_duration_ms; /* the rest's bound, recorded in the act seal; 0 = caller-managed */
 } pchie_rest_config;
 
-typedef struct {
-    uint64_t max_duration_ms; /* sleep is a BOUNDED state (paper section 2): must be nonzero */
+typedef struct
+{
+	uint64_t max_duration_ms; /* sleep is a BOUNDED state (paper section 2): must be nonzero */
 } pchie_sleep_config;
 
-typedef struct {
-    int mode;                    /* PCHIE_DREAM_MODE_* */
-    size_t window;               /* journal records back from the snapshot tip to consider; 0 = the whole snapshot */
-    size_t fragment_count;       /* fragments wanted; 0 selects PCHIE_DREAM_DEFAULT_FRAGMENTS */
-    size_t max_fragment_len;     /* a fragment's journal payload ceiling in bytes; 0 = no limit */
-    double alpha;                /* the excitation coefficient (paper section 3); mode 3 only, >= 0 */
-    size_t max_generated_tokens; /* budget, recorded; generation is the engine layer's, never this module's */
-    uint64_t max_duration_ms;    /* budget, recorded; this layer takes no clock readings */
-    int hemisphere_policy;       /* PCHIE_DREAM_HEMI_*, recorded */
+typedef struct
+{
+	int mode;					 /* PCHIE_DREAM_MODE_* */
+	size_t window;				 /* journal records back from the snapshot tip to consider; 0 = the whole snapshot */
+	size_t fragment_count;		 /* fragments wanted; 0 selects PCHIE_DREAM_DEFAULT_FRAGMENTS */
+	size_t max_fragment_len;	 /* a fragment's journal payload ceiling in bytes; 0 = no limit */
+	double alpha;				 /* the excitation coefficient (paper section 3); mode 3 only, >= 0 */
+	size_t max_generated_tokens; /* budget, recorded; generation is the engine layer's, never this module's */
+	uint64_t max_duration_ms;	 /* budget, recorded; this layer takes no clock readings */
+	int hemisphere_policy;		 /* PCHIE_DREAM_HEMI_*, recorded */
 } pchie_dream_config;
 
 /* One experiential fragment as the caller knows it: its journal index (the
  * identifier the dream record cites) and its journal payload length (the only
  * size fact the eligibility filter needs; the chain retains heads, not
  * payloads, so contents are never handed to this module at all). */
-typedef struct {
-    uint64_t journal_index;
-    uint32_t payload_len;
+typedef struct
+{
+	uint64_t journal_index;
+	uint32_t payload_len;
 } pchie_episodic_fragment;
 
 /* A READ-ONLY view of the journal's recent history (the paper's
  * EpisodicSnapshot). Fragments are in ascending journal order. There is no
  * non-const path from this module back into the journal: the snapshot is
  * borrowed, never stored, never written through. */
-typedef struct {
-    const pchie_episodic_fragment *fragments;
-    size_t count;
-    size_t journal_length;   /* the journal length the snapshot was taken at */
-    uint8_t journal_head[32]; /* the journal head the snapshot was taken at */
+typedef struct
+{
+	const pchie_episodic_fragment *fragments;
+	size_t count;
+	size_t journal_length;	  /* the journal length the snapshot was taken at */
+	uint8_t journal_head[32]; /* the journal head the snapshot was taken at */
 } pchie_episodic_snapshot;
 
-typedef struct {
-    uint64_t max_duration_ms;
-    size_t journal_length; /* the journal length after the act seal */
+typedef struct
+{
+	uint64_t max_duration_ms;
+	size_t journal_length; /* the journal length after the act seal */
 } pchie_rest_result;
 
-typedef struct {
-    uint64_t sleep_id;
-    uint64_t max_duration_ms;
-    size_t journal_length;
+typedef struct
+{
+	uint64_t sleep_id;
+	uint64_t max_duration_ms;
+	size_t journal_length;
 } pchie_sleep_result;
 
-typedef struct {
-    uint64_t dream_id;
-    uint64_t sleep_id;
-    int mode;
-    uint64_t seed;
-    double alpha;        /* the coefficient as recorded (milli precision in the seal) */
-    size_t window;       /* the window as applied */
-    size_t eligible;     /* fragments eligible in the snapshot under the config */
-    size_t n_fragments;  /* fragments selected, in dream order */
-    uint64_t fragment_index[PCHIE_DREAM_MAX_FRAGMENTS]; /* the selected journal indices, in order */
-    size_t generated_tokens;                            /* always 0 at this layer, recorded honestly */
-    int termination;                                    /* PCHIE_DREAM_TERM_* */
-    int hemisphere_policy;
-    size_t journal_length; /* the journal length after the dream seal */
+typedef struct
+{
+	uint64_t dream_id;
+	uint64_t sleep_id;
+	int mode;
+	uint64_t seed;
+	double alpha;										/* the coefficient as recorded (milli precision in the seal) */
+	size_t window;										/* the window as applied */
+	size_t eligible;									/* fragments eligible in the snapshot under the config */
+	size_t n_fragments;									/* fragments selected, in dream order */
+	uint64_t fragment_index[PCHIE_DREAM_MAX_FRAGMENTS]; /* the selected journal indices, in order */
+	size_t generated_tokens;							/* always 0 at this layer, recorded honestly */
+	int termination;									/* PCHIE_DREAM_TERM_* */
+	int hemisphere_policy;
+	size_t journal_length; /* the journal length after the dream seal */
 } pchie_dream_result;
 
-typedef struct {
-    uint64_t sleep_id;   /* the sleep woken from; 0 when waking from rest */
-    bool dreamt;         /* a dream occurred in that sleep */
-    bool ponder_owed;    /* JD's amendment: a PONDER OWED citation was sealed at this wake */
-    uint64_t dream_id;   /* the dream the citation names; 0 when no dream occurred */
-    size_t journal_length;
+typedef struct
+{
+	uint64_t sleep_id; /* the sleep woken from; 0 when waking from rest */
+	bool dreamt;	   /* a dream occurred in that sleep */
+	bool ponder_owed;  /* JD's amendment: a PONDER OWED citation was sealed at this wake */
+	uint64_t dream_id; /* the dream the citation names; 0 when no dream occurred */
+	size_t journal_length;
 } pchie_wake_result;
 
 typedef struct pchie_dreamer pchie_dreamer;
@@ -301,8 +324,12 @@ bool pchie_dreamer_sleep(pchie_dreamer *d, const pchie_sleep_config *cfg, pchie_
  * +/- alpha * 25% of the pool before drawing, the web room's documented
  * alpha semantics carried to the native layer. The dream record is
  * terminal: nothing in this module can act on it. */
-bool pchie_dreamer_dream(pchie_dreamer *d, const pchie_episodic_snapshot *history, const pchie_dream_config *cfg,
-                         uint64_t seed, pchie_dream_result *out, pchie_err *err);
+bool pchie_dreamer_dream(pchie_dreamer *d,
+						 const pchie_episodic_snapshot *history,
+						 const pchie_dream_config *cfg,
+						 uint64_t seed,
+						 pchie_dream_result *out,
+						 pchie_err *err);
 /* wake(): RESTING|SLEEPING -> AWAKE. Seals one WAKE act event (30). After a
  * dreamt sleep it additionally seals the PONDER OWED citation (31) naming
  * the dream, JD's amendment sequenced at the wake, and reports it in the

@@ -23,127 +23,187 @@
 #endif
 #include "pchie_c/posix_compat.h"
 
-static const char *seterr(const char **err, const char *m) { if (err) *err = m; return m; }
-
-static bool unique_suffix(char *out, size_t cap, const char **err) {
-    uint8_t r[12];
-    if (!pchie_os_random_bytes(r, sizeof r)) { seterr(err, "no OS random bytes for a temp file name"); return false; }
-    static const char *d = "0123456789abcdef";
-    int n = snprintf(out, cap, ".tmp.%ld.", (long)getpid());
-    if (n < 0 || (size_t)n >= cap) return false;
-    if (cap - (size_t)n < 25) return false;
-    char *p = out + n;
-    for (int i = 0; i < 12; ++i) { *p++ = d[r[i] >> 4]; *p++ = d[r[i] & 15]; }
-    *p = 0;
-    return true;
+static const char *seterr(const char **err, const char *m)
+{
+	if(err) *err = m;
+	return m;
 }
 
-static bool write_all_fd(int fd, const char *data, size_t n) {
-    size_t off = 0;
-    while (off < n) {
-        const ssize_t w = write(fd, data + off, n - off);
-        if (w < 0 && errno == EINTR) continue;
-        if (w <= 0) return false;
-        off += (size_t)w;
-    }
-    return true;
+static bool unique_suffix(char *out, size_t cap, const char **err)
+{
+	uint8_t r[12];
+	if(!pchie_os_random_bytes(r, sizeof r))
+	{
+		seterr(err, "no OS random bytes for a temp file name");
+		return false;
+	}
+	static const char *d = "0123456789abcdef";
+	int n = snprintf(out, cap, ".tmp.%ld.", (long)getpid());
+	if(n < 0 || (size_t)n >= cap) return false;
+	if(cap - (size_t)n < 25) return false;
+	char *p = out + n;
+	for(int i = 0; i < 12; ++i)
+	{
+		*p++ = d[r[i] >> 4];
+		*p++ = d[r[i] & 15];
+	}
+	*p = 0;
+	return true;
 }
 
-bool pchie_anchor_durable_write(const char *path, const char *data, size_t n, const char **err) {
-    if (!path) { seterr(err, "write fail"); return false; }
-    if (!data) data = "";
-    char suf[64];
-    if (!unique_suffix(suf, sizeof suf, err)) return false;
-    char tmp[1088];
-    if (snprintf(tmp, sizeof tmp, "%s%s", path, suf) >= (int)sizeof tmp) { seterr(err, "write fail"); return false; }
-    const int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-    if (fd < 0) { seterr(err, "cannot create temp"); return false; }
-    bool ok = write_all_fd(fd, data, n) && fsync(fd) == 0;
-    ok = (close(fd) == 0) && ok;
-    if (!ok || rename(tmp, path) != 0) {
-        unlink(tmp);
-        seterr(err, "write fail");
-        return false;
-    }
-    char parent[1024];
-    const char *slash = strrchr(path, '/');
-    if (!slash) snprintf(parent, sizeof parent, ".");
-    else {
-        size_t pl = (size_t)(slash - path);
-        if (pl == 0) pl = 1; /* "/" */
-        if (pl >= sizeof parent) pl = sizeof parent - 1;
-        memcpy(parent, path, pl);
-        parent[pl] = 0;
-        if (slash == path) memcpy(parent, "/", 2);
-    }
-    const int dfd = open(parent, O_RDONLY | O_CLOEXEC);
-    if (dfd >= 0) { if (fsync(dfd) != 0) { /* best-effort dir sync */ } close(dfd); }
-    return true;
+static bool write_all_fd(int fd, const char *data, size_t n)
+{
+	size_t off = 0;
+	while(off < n)
+	{
+		const ssize_t w = write(fd, data + off, n - off);
+		if(w < 0 && errno == EINTR) continue;
+		if(w <= 0) return false;
+		off += (size_t)w;
+	}
+	return true;
 }
 
-bool pchie_anchor_durable_append(const char *path, const char *data, size_t n, const char **err) {
-    if (!path) { seterr(err, "append fail"); return false; }
-    if (!data) data = "";
-    const int fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
-    if (fd < 0) { seterr(err, "cannot open for append"); return false; }
-    bool ok = write_all_fd(fd, data, n) && fsync(fd) == 0;
-    ok = (close(fd) == 0) && ok;
-    if (!ok) { seterr(err, "append fail"); return false; }
-    return true;
+bool pchie_anchor_durable_write(const char *path, const char *data, size_t n, const char **err)
+{
+	if(!path)
+	{
+		seterr(err, "write fail");
+		return false;
+	}
+	if(!data) data = "";
+	char suf[64];
+	if(!unique_suffix(suf, sizeof suf, err)) return false;
+	char tmp[1088];
+	if(snprintf(tmp, sizeof tmp, "%s%s", path, suf) >= (int)sizeof tmp)
+	{
+		seterr(err, "write fail");
+		return false;
+	}
+	const int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+	if(fd < 0)
+	{
+		seterr(err, "cannot create temp");
+		return false;
+	}
+	bool ok = write_all_fd(fd, data, n) && fsync(fd) == 0;
+	ok = (close(fd) == 0) && ok;
+	if(!ok || rename(tmp, path) != 0)
+	{
+		unlink(tmp);
+		seterr(err, "write fail");
+		return false;
+	}
+	char parent[1024];
+	const char *slash = strrchr(path, '/');
+	if(!slash)
+		snprintf(parent, sizeof parent, ".");
+	else
+	{
+		size_t pl = (size_t)(slash - path);
+		if(pl == 0) pl = 1; /* "/" */
+		if(pl >= sizeof parent) pl = sizeof parent - 1;
+		memcpy(parent, path, pl);
+		parent[pl] = 0;
+		if(slash == path) memcpy(parent, "/", 2);
+	}
+	const int dfd = open(parent, O_RDONLY | O_CLOEXEC);
+	if(dfd >= 0)
+	{
+		if(fsync(dfd) != 0)
+		{ /* best-effort dir sync */
+		}
+		close(dfd);
+	}
+	return true;
 }
 
-bool pchie_anchor_lock_acquire(pchie_anchor_lock *lk, const char *path, char *err, size_t err_cap) {
-    if (!lk || !path) return false;
-    memset(lk, 0, sizeof *lk);
-    lk->fd = -1;
-    if (strlen(path) >= sizeof lk->path) {
-        if (err && err_cap) snprintf(err, err_cap, "cannot open lock %s", path);
-        return false;
-    }
-    memcpy(lk->path, path, strlen(path) + 1);
-    const int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-    if (fd < 0) {
-        if (err && err_cap) {
-            if (errno == EEXIST) snprintf(err, err_cap, "%s", PCHIE_ANCHOR_BUSY);
-            else snprintf(err, err_cap, "cannot open lock %s", path);
-        }
-        return false;
-    }
-    lk->fd = fd;
-    /* Stamp the claim with the holder's identity (C1, C1-A01): a lock left behind by a crash
-     * must be distinguishable from a live writer's lock, which is what makes transactional
-     * recovery possible without weakening the claim while the holder lives. Best effort: an
-     * unstamped lock is treated as held by an unknown holder, never as stale. */
-    {
-        char host[128];
-        host[0] = 0;
+bool pchie_anchor_durable_append(const char *path, const char *data, size_t n, const char **err)
+{
+	if(!path)
+	{
+		seterr(err, "append fail");
+		return false;
+	}
+	if(!data) data = "";
+	const int fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
+	if(fd < 0)
+	{
+		seterr(err, "cannot open for append");
+		return false;
+	}
+	bool ok = write_all_fd(fd, data, n) && fsync(fd) == 0;
+	ok = (close(fd) == 0) && ok;
+	if(!ok)
+	{
+		seterr(err, "append fail");
+		return false;
+	}
+	return true;
+}
+
+bool pchie_anchor_lock_acquire(pchie_anchor_lock *lk, const char *path, char *err, size_t err_cap)
+{
+	if(!lk || !path) return false;
+	memset(lk, 0, sizeof *lk);
+	lk->fd = -1;
+	if(strlen(path) >= sizeof lk->path)
+	{
+		if(err && err_cap) snprintf(err, err_cap, "cannot open lock %s", path);
+		return false;
+	}
+	memcpy(lk->path, path, strlen(path) + 1);
+	const int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+	if(fd < 0)
+	{
+		if(err && err_cap)
+		{
+			if(errno == EEXIST)
+				snprintf(err, err_cap, "%s", PCHIE_ANCHOR_BUSY);
+			else
+				snprintf(err, err_cap, "cannot open lock %s", path);
+		}
+		return false;
+	}
+	lk->fd = fd;
+	/* Stamp the claim with the holder's identity (C1, C1-A01): a lock left behind by a crash
+	 * must be distinguishable from a live writer's lock, which is what makes transactional
+	 * recovery possible without weakening the claim while the holder lives. Best effort: an
+	 * unstamped lock is treated as held by an unknown holder, never as stale. */
+	{
+		char host[128];
+		host[0] = 0;
 #if !defined(_WIN32)
-        if (gethostname(host, sizeof host - 1) != 0) snprintf(host, sizeof host, "?");
-        host[sizeof host - 1] = 0;
+		if(gethostname(host, sizeof host - 1) != 0) snprintf(host, sizeof host, "?");
+		host[sizeof host - 1] = 0;
 #else
-        snprintf(host, sizeof host, "?");
+		snprintf(host, sizeof host, "?");
 #endif
-        uint8_t r[8];
-        unsigned long long nonce = 0;
-        if (pchie_os_random_bytes(r, sizeof r))
-            for (int i = 0; i < 8; ++i) nonce = (nonce << 8) | (unsigned long long)r[i];
-        char stamp[256];
-        const int sn = snprintf(stamp, sizeof stamp, "pid=%ld host=%s nonce=%016llx\n", (long)getpid(), host, nonce);
-        if (sn > 0) {
-            const ssize_t w = write(fd, stamp, (size_t)sn);
-            (void)w;
-            (void)fsync(fd);
-        }
-    }
-    return true;
+		uint8_t r[8];
+		unsigned long long nonce = 0;
+		if(pchie_os_random_bytes(r, sizeof r))
+			for(int i = 0; i < 8; ++i)
+				nonce = (nonce << 8) | (unsigned long long)r[i];
+		char stamp[256];
+		const int sn = snprintf(stamp, sizeof stamp, "pid=%ld host=%s nonce=%016llx\n", (long)getpid(), host, nonce);
+		if(sn > 0)
+		{
+			const ssize_t w = write(fd, stamp, (size_t)sn);
+			(void)w;
+			(void)fsync(fd);
+		}
+	}
+	return true;
 }
 
-void pchie_anchor_lock_release(pchie_anchor_lock *lk) {
-    if (!lk) return;
-    if (lk->fd >= 0) {
-        close(lk->fd);
-        lk->fd = -1;
-    }
-    if (lk->path[0]) unlink(lk->path);
-    lk->path[0] = 0;
+void pchie_anchor_lock_release(pchie_anchor_lock *lk)
+{
+	if(!lk) return;
+	if(lk->fd >= 0)
+	{
+		close(lk->fd);
+		lk->fd = -1;
+	}
+	if(lk->path[0]) unlink(lk->path);
+	lk->path[0] = 0;
 }

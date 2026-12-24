@@ -22,44 +22,47 @@
 
 #define PCHIE_HEMI_GRID 8 /* t = i / 8, i = 0 (ternary) .. 8 (Q4) */
 
-typedef struct pchie_hemi_options {
-    const char *cmd, *gguf, *ternary, *data, *mjolnir; /* "" when not given */
-    int tail_from, train_mazes, holdout_mazes, size, classroom_rounds, swap_rounds;
-    int threads, chunk, step_cap;
-    uint64_t seed;
-    bool save_model;
+typedef struct pchie_hemi_options
+{
+	const char *cmd, *gguf, *ternary, *data, *mjolnir; /* "" when not given */
+	int tail_from, train_mazes, holdout_mazes, size, classroom_rounds, swap_rounds;
+	int threads, chunk, step_cap;
+	uint64_t seed;
+	bool save_model;
 } pchie_hemi_options;
 
 void pchie_hemi_options_default(pchie_hemi_options *o);
 
 /* The model runtime. A captured trunk state is opaque to the driver. */
-typedef struct pchie_hemi_backend_ops {
-    /* Load the model named by o->gguf (Gemma4Model::load). */
-    bool (*load)(void *self, const pchie_hemi_options *o, pchie_err *err);
-    int (*n_layer)(const void *self);
-    int (*n_layer_kv)(const void *self);
-    /* Caches, thread pool and the GPU trunk up to (at most) tail_from (CudaBackend::init). */
-    bool (*attach)(void *self, int tail_from, pchie_err *err);
-    /* Tokenize the six move names and run the instruction prefix; tokens += prefix tokens.
-     * The driver times this call as trunk work, as the C++ tool timed its prefix loop. */
-    bool (*prefix)(void *self, double *tokens, pchie_err *err);
-    int (*gpu_layers)(const void *self);
-    uint64_t (*gguf_directory_digest)(const void *self);
-    pchie_weight_overlay (*overlay)(void *self);
-    /* Run the trunk over one state's text; capture the residual entering tail_from at the last
-     * token, and the full forward pass's six move logits. tokens += tokens run. */
-    void *(*trunk)(void *self, const pchie_maze *g, double *tokens);
-    /* The tail and the six head rows for the weights in place now. */
-    void (*tail_logits)(void *self, const void *cap, float out[PCHIE_GRID_ACTIONS]);
-    const float *(*full_logits)(const void *cap);
-    void (*release)(void *self, void *cap);
-    void (*destroy)(void *self);
+typedef struct pchie_hemi_backend_ops
+{
+	/* Load the model named by o->gguf (Gemma4Model::load). */
+	bool (*load)(void *self, const pchie_hemi_options *o, pchie_err *err);
+	int (*n_layer)(const void *self);
+	int (*n_layer_kv)(const void *self);
+	/* Caches, thread pool and the GPU trunk up to (at most) tail_from (CudaBackend::init). */
+	bool (*attach)(void *self, int tail_from, pchie_err *err);
+	/* Tokenize the six move names and run the instruction prefix; tokens += prefix tokens.
+	 * The driver times this call as trunk work, as the C++ tool timed its prefix loop. */
+	bool (*prefix)(void *self, double *tokens, pchie_err *err);
+	int (*gpu_layers)(const void *self);
+	uint64_t (*gguf_directory_digest)(const void *self);
+	pchie_weight_overlay (*overlay)(void *self);
+	/* Run the trunk over one state's text; capture the residual entering tail_from at the last
+	 * token, and the full forward pass's six move logits. tokens += tokens run. */
+	void *(*trunk)(void *self, const pchie_maze *g, double *tokens);
+	/* The tail and the six head rows for the weights in place now. */
+	void (*tail_logits)(void *self, const void *cap, float out[PCHIE_GRID_ACTIONS]);
+	const float *(*full_logits)(const void *cap);
+	void (*release)(void *self, void *cap);
+	void (*destroy)(void *self);
 } pchie_hemi_backend_ops;
 
-typedef struct pchie_hemi_backend {
-    const pchie_hemi_backend_ops *ops;
-    void *self;
-    const char *tool_name; /* the name printed in messages, "pchie_hemispheres" */
+typedef struct pchie_hemi_backend
+{
+	const pchie_hemi_backend_ops *ops;
+	void *self;
+	const char *tool_name; /* the name printed in messages, "pchie_hemispheres" */
 } pchie_hemi_backend;
 
 /* main() of the tool with the given backend (argv[0] is the program name). */

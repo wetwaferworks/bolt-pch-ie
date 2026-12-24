@@ -1,6 +1,26 @@
+# JD Style ... .clang-format (built and validated 2026-12-24, clang-format 18.1.3)
+# Derived from JD's two hand-written examples (pchie_bytes_put, pchie_ncm_bind).
+# See REPORT.md and ITERATION-LOG.md in this directory for match results and
+# the list of things this file cannot express.
 BasedOnStyle: LLVM
+
+# Tabs for indentation, no whitespace padding ("tab no whitespace").
+UseTab: Always
 IndentWidth: 4
-ColumnLimit: 120
-AllowShortFunctionsOnASingleLine: Empty
+TabWidth: 4
+
+# Bracket expansion: a block that earns braces gets them on their own lines.
+BreakBeforeBraces: Allman
+
+# One parameter per line when a signature wraps; first parameter stays
+# on the function's line (JD's signature layout).
+BinPackParameters: false
+
+# Single-statement guards ride on the if's own line.
 AllowShortIfStatementsOnASingleLine: WithoutElse
+
+# No space before parentheses: if(, while(, name(.
+SpaceBeforeParens: Never
+
+ColumnLimit: 120
 SortIncludes: Never

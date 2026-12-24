@@ -65,33 +65,36 @@
 #define PCHIE_C_EVENT_LEDGER_H
 
 /* Ratified Dec 10, 2026: the generation module's single code (web gen.h). */
-enum {
-    PCHIE_GEN_EV_GENERATE = 34 /* the completed generation act; layout at
-                                  pchie_gen_begin in the web tree's gen.h */
+enum
+{
+	PCHIE_GEN_EV_GENERATE = 34 /* the completed generation act; layout at
+								  pchie_gen_begin in the web tree's gen.h */
 };
 
 /* Ratified Dec 10, 2026: the art module's block (web art.h). Payload
  * layouts are documented in the web tree's art.h and are unchanged. */
-enum {
-    PCHIE_ART_EV_CREATE = 48,  /* u8 w | u8 h | u8 palette count */
-    PCHIE_ART_EV_OP = 49,      /* u8 op kind | u8 color | i32be x0 | i32be y0 |
-                                  i32be x1 | i32be y1 | i32be r | u8 filled:
-                                  one drawing op */
-    PCHIE_ART_EV_UNDO = 50,    /* u32be op count after the undo */
-    PCHIE_ART_EV_REDO = 51,    /* u32be op count after the redo */
-    PCHIE_ART_EV_SAVE = 52,    /* u64be artwork id | hash[32] | u8 origin |
-                                  lp title: the artwork record as saved */
-    PCHIE_ART_EV_DISPLAY = 53, /* u64be artwork id | u8 slot (1..15) */
-    PCHIE_ART_EV_REMOVE = 54,  /* u64be artwork id | u8 slot (1..15) */
-    PCHIE_ART_EV_ARCHIVE = 55  /* u64be artwork id */
+enum
+{
+	PCHIE_ART_EV_CREATE = 48,  /* u8 w | u8 h | u8 palette count */
+	PCHIE_ART_EV_OP = 49,	   /* u8 op kind | u8 color | i32be x0 | i32be y0 |
+								  i32be x1 | i32be y1 | i32be r | u8 filled:
+								  one drawing op */
+	PCHIE_ART_EV_UNDO = 50,	   /* u32be op count after the undo */
+	PCHIE_ART_EV_REDO = 51,	   /* u32be op count after the redo */
+	PCHIE_ART_EV_SAVE = 52,	   /* u64be artwork id | hash[32] | u8 origin |
+								  lp title: the artwork record as saved */
+	PCHIE_ART_EV_DISPLAY = 53, /* u64be artwork id | u8 slot (1..15) */
+	PCHIE_ART_EV_REMOVE = 54,  /* u64be artwork id | u8 slot (1..15) */
+	PCHIE_ART_EV_ARCHIVE = 55  /* u64be artwork id */
 };
 
 /* The ledger's bounds, for tools that scan or validate code spaces. */
-enum {
-    PCHIE_LEDGER_FIRST_CODE = 1,       /* metacognate QUERY */
-    PCHIE_LEDGER_LAST_CODE = 55,       /* ART_ARCHIVE */
-    PCHIE_LEDGER_FIRST_FREE_CODE = 35, /* 35..47 unallocated, reserved */
-    PCHIE_LEDGER_LAST_FREE_CODE = 47
+enum
+{
+	PCHIE_LEDGER_FIRST_CODE = 1,	   /* metacognate QUERY */
+	PCHIE_LEDGER_LAST_CODE = 55,	   /* ART_ARCHIVE */
+	PCHIE_LEDGER_FIRST_FREE_CODE = 35, /* 35..47 unallocated, reserved */
+	PCHIE_LEDGER_LAST_FREE_CODE = 47
 };
 
 #endif /* PCHIE_C_EVENT_LEDGER_H */

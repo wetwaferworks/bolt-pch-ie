@@ -17,29 +17,40 @@
 #define PCHIE_MAINLINE_FORK 0u
 #define PCHIE_KV_BLOCK_SIZE 16u
 
-typedef struct { uint32_t *v; size_t n, cap; } pchie_u32s;
+typedef struct
+{
+	uint32_t *v;
+	size_t n, cap;
+} pchie_u32s;
 bool pchie_u32s_push(pchie_u32s *a, uint32_t x);
 bool pchie_u32s_copy(pchie_u32s *dst, const pchie_u32s *src); /* dst must be empty/initialized */
 void pchie_u32s_free(pchie_u32s *a);
 
-typedef struct {
-    uint64_t handshake_tick;
-    uint32_t node_id, fork_id, parent_node_id;
-    uint64_t parent_tick;
-    uint32_t token_id, seq_pos;
-    uint64_t step_seed, model_state_hash;
-    pchie_u32s kv_block_table, child_node_ids;
+typedef struct
+{
+	uint64_t handshake_tick;
+	uint32_t node_id, fork_id, parent_node_id;
+	uint64_t parent_tick;
+	uint32_t token_id, seq_pos;
+	uint64_t step_seed, model_state_hash;
+	pchie_u32s kv_block_table, child_node_ids;
 } pchie_token_record;
 
-typedef struct { uint32_t fork_id, origin_node_id; uint64_t origin_tick; uint32_t head_node_id; } pchie_fork_desc;
+typedef struct
+{
+	uint32_t fork_id, origin_node_id;
+	uint64_t origin_tick;
+	uint32_t head_node_id;
+} pchie_fork_desc;
 
-typedef struct {
-    pchie_token_record *nodes;
-    size_t n_nodes, cap_nodes;
-    pchie_fork_desc *forks;
-    size_t n_forks, cap_forks;
-    uint32_t cursor_node_id, active_fork_id;
-    bool oom;
+typedef struct
+{
+	pchie_token_record *nodes;
+	size_t n_nodes, cap_nodes;
+	pchie_fork_desc *forks;
+	size_t n_forks, cap_forks;
+	uint32_t cursor_node_id, active_fork_id;
+	bool oom;
 } pchie_vtree;
 
 void pchie_vtree_init(pchie_vtree *t);
@@ -52,21 +63,27 @@ uint32_t pchie_vtree_fork_at(pchie_vtree *t, uint64_t target_tick);
 uint32_t pchie_vtree_return_to_mainline(pchie_vtree *t);
 bool pchie_vtree_goto_position(pchie_vtree *t, uint64_t tick, uint32_t fork_id);
 /* Takes ownership of *kv_table (it is left empty). PCHIE_INVALID_ID on OOM or no cursor. */
-uint32_t pchie_vtree_append_generated(pchie_vtree *t, uint64_t tick, uint32_t token_id, uint64_t next_seed,
-                                      uint64_t logit_digest, pchie_u32s *kv_table);
-uint32_t pchie_vtree_append_child(pchie_vtree *t, uint32_t parent, uint32_t slot, uint64_t tick, uint32_t token_id,
-                                  uint64_t seed, uint64_t logit_digest);
+uint32_t pchie_vtree_append_generated(
+	pchie_vtree *t, uint64_t tick, uint32_t token_id, uint64_t next_seed, uint64_t logit_digest, pchie_u32s *kv_table);
+uint32_t pchie_vtree_append_child(pchie_vtree *t,
+								  uint32_t parent,
+								  uint32_t slot,
+								  uint64_t tick,
+								  uint32_t token_id,
+								  uint64_t seed,
+								  uint64_t logit_digest);
 uint64_t pchie_vtree_digest(const pchie_vtree *t);
 
-typedef struct {
-    size_t bytes_per_token, bytes_per_block;
-    uint32_t max_blocks;
-    uint8_t *arena;
-    uint32_t *ref_count;
-    uint32_t *free_list; /* sorted DESCENDING; the last entry is the lowest free id */
-    uint32_t n_free;
-    bool failed;
-    const char *err;
+typedef struct
+{
+	size_t bytes_per_token, bytes_per_block;
+	uint32_t max_blocks;
+	uint8_t *arena;
+	uint32_t *ref_count;
+	uint32_t *free_list; /* sorted DESCENDING; the last entry is the lowest free id */
+	uint32_t n_free;
+	bool failed;
+	const char *err;
 } pchie_kv_cow;
 
 bool pchie_kv_cow_init(pchie_kv_cow *kv, uint32_t layers, uint32_t kv_heads, uint32_t head_dim, uint32_t max_blocks);
@@ -79,7 +96,11 @@ static inline uint32_t pchie_kv_cow_ref(const pchie_kv_cow *kv, uint32_t b) { re
 
 /* Q4_0 (18 bytes / 32 weights) */
 #pragma pack(push, 1)
-typedef struct { uint16_t d_fp16; uint8_t qs[16]; } pchie_block_q4_0;
+typedef struct
+{
+	uint16_t d_fp16;
+	uint8_t qs[16];
+} pchie_block_q4_0;
 #pragma pack(pop)
 _Static_assert(sizeof(pchie_block_q4_0) == 18, "Q4_0 block must be 18 bytes");
 float pchie_dot_q4_0_q8_0(const pchie_block_q4_0 *w_row, const pchie_block_q8_0 *x_vec, int num_blocks);
@@ -88,15 +109,16 @@ void pchie_quantize_row_q8_0(const float *src, pchie_block_q8_0 *dst, int k_elem
 /* the stateful splitmix64 of the rollout stub (advances *state) */
 uint64_t pchie_splitmix64_next(uint64_t *state);
 
-typedef struct {
-    uint64_t tree_digest, mainline_head_hash;
-    uint32_t nodes, forks;
-    bool kv_fully_released;
+typedef struct
+{
+	uint64_t tree_digest, mainline_head_hash;
+	uint32_t nodes, forks;
+	bool kv_fully_released;
 } pchie_rollout_result;
 
 /* False only on OOM or a KV error (the C++ would throw); a failed step-back check gives the all-zero result. */
-bool pchie_run_single_rollout(uint64_t seed, uint32_t mainline_len, uint32_t num_forks, uint32_t fork_len,
-                              pchie_rollout_result *out);
+bool pchie_run_single_rollout(
+	uint64_t seed, uint32_t mainline_len, uint32_t num_forks, uint32_t fork_len, pchie_rollout_result *out);
 /* out[0..n-1]; threads 1..16 (0 means 1). */
 bool pchie_run_rollouts(uint32_t n, uint32_t threads, uint64_t base_seed, pchie_rollout_result *out);
 uint64_t pchie_combine_rollout_digests(const pchie_rollout_result *r, size_t n);
