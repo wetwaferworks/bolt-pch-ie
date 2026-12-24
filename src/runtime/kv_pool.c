@@ -27,6 +27,7 @@ void pchie_kv_pool_free(pchie_kv_pool *p) {
     free(p->arena);
     free(p->refs);
     free(p->free_list);
+    free(p->audit_ids);
     const char *e = p->err;
     memset(p, 0, sizeof *p);
     p->err = e;
@@ -86,41 +87,97 @@ static int32_t alloc_page(pchie_kv_pool *p) {
     return pg;
 }
 
+/* Occurrence audit over t[from, to): gather the live page ids, sort them, and check each distinct
+ * page against the pool, counting repeated ids. AUDIT_FORK requires refs + occurrences to stay
+ * within the counter; AUDIT_RELEASE requires refs to cover every occurrence. Nothing is mutated,
+ * so a failed audit leaves the pool and the table exactly as they were. */
+enum audit_mode { AUDIT_FORK, AUDIT_RELEASE };
+static int cmp_asc(const void *a, const void *b) {
+    const int32_t x = *(const int32_t *)a, y = *(const int32_t *)b;
+    return (x > y) - (x < y);
+}
+static bool table_audit(pchie_kv_pool *p, const pchie_kv_table *t, size_t from, size_t to, enum audit_mode mode) {
+    if (to > t->n) to = t->n;
+    if (from >= to) return true;
+    size_t live = 0;
+    for (size_t i = from; i < to; ++i) {
+        const int32_t pg = t->pages[i];
+        if (pg == -1) continue;
+        if (pg < 0) {
+            p->err = "KV page id below the released sentinel";
+            return false;
+        }
+        ++live;
+    }
+    if (live == 0) return true;
+    /* Pool-owned scratch, grown monotonically (C1, T1-A03): after the first successful audit on
+     * this pool, no audit on it allocates again, which is what makes the two-pool owners' unwind
+     * releases incapable of failing from allocation exhaustion once their preflights have run.
+     * A growth failure is an ordinary preflight failure: nothing has been mutated yet. */
+    if (live > p->audit_ids_cap) {
+        int32_t *ids = (int32_t *)realloc(p->audit_ids, live * sizeof *ids);
+        if (!ids) {
+            p->err = "out of memory auditing a KV page table";
+            return false;
+        }
+        p->audit_ids = ids;
+        p->audit_ids_cap = live;
+    }
+    int32_t *ids = p->audit_ids;
+    size_t k = 0;
+    for (size_t i = from; i < to; ++i)
+        if (t->pages[i] >= 0) ids[k++] = t->pages[i];
+    qsort(ids, live, sizeof *ids, cmp_asc);
+    bool ok = true;
+    for (size_t i = 0; i < live && ok;) {
+        size_t j = i + 1;
+        while (j < live && ids[j] == ids[i]) ++j;
+        const int32_t pg = ids[i];
+        const size_t occ = j - i;
+        if ((uint32_t)pg >= p->max_pages || p->refs[pg] == 0) {
+            p->err = "KV page is outside the pool or has no live reference";
+            ok = false;
+        } else if (mode == AUDIT_FORK && (uint64_t)p->refs[pg] + (uint64_t)occ > (uint64_t)UINT32_MAX) {
+            p->err = "KV ref count overflow";
+            ok = false;
+        } else if (mode == AUDIT_RELEASE && (uint64_t)p->refs[pg] < (uint64_t)occ) {
+            p->err = "KV page has fewer references than the table holds";
+            ok = false;
+        }
+        i = j;
+    }
+    return ok;
+}
+bool pchie_kv_table_validate(pchie_kv_pool *p, const pchie_kv_table *t) {
+    return table_audit(p, t, 0, t->n, AUDIT_RELEASE);
+}
+
 bool pchie_kv_fork(pchie_kv_pool *p, const pchie_kv_table *parent, pchie_kv_table *out) {
+    /* Preflight the whole parent table, cumulative reference delta included, before copying or
+     * taking a single reference: a failed fork takes no references at all. (The C++ fork left the
+     * references already taken when a later page failed; that divergence is intentional, see the
+     * header's error contract.) */
+    if (!table_audit(p, parent, 0, parent->n, AUDIT_FORK)) return false;
     pchie_kv_table t;
     if (!pchie_kv_table_copy(&t, parent)) {
         p->err = "out of memory for a KV page table";
         return false;
     }
-    for (size_t i = 0; i < t.n; ++i) {
-        const int32_t pg = t.pages[i];
-        if (pg < 0) continue;
-        /* As the C++ fork: a failure part way leaves the references already taken. */
-        if (!checked_ref(p, pg)) {
-            pchie_kv_table_free(&t);
-            return false;
-        }
-        if (p->refs[pg] == UINT32_MAX) {
-            p->err = "KV ref count overflow";
-            pchie_kv_table_free(&t);
-            return false;
-        }
-        p->refs[pg]++;
-    }
+    for (size_t i = 0; i < t.n; ++i)
+        if (t.pages[i] >= 0) p->refs[t.pages[i]]++;
     *out = t;
     return true;
 }
 
-/* Release logical pages [from, to) of t; the free list is sorted once at the end (also on failure). */
+/* Release logical pages [from, to) of t; the range is audited before anything is dropped, so a
+ * failure mutates nothing. The free list is sorted once at the end. */
 static bool drop_range(pchie_kv_pool *p, pchie_kv_table *t, size_t from, size_t to) {
-    bool dirty = false, ok = true;
-    for (size_t lp = from; lp < to && lp < t->n; ++lp) {
+    if (!table_audit(p, t, from, to, AUDIT_RELEASE)) return false;
+    bool dirty = false;
+    const size_t end = to < t->n ? to : t->n;
+    for (size_t lp = from; lp < end; ++lp) {
         int32_t *pg = &t->pages[lp];
         if (*pg < 0) continue;
-        if (!checked_ref(p, *pg)) {
-            ok = false;
-            break;
-        }
         if (--p->refs[*pg] == 0) {
             p->free_list[p->n_free++] = *pg;
             dirty = true;
@@ -128,7 +185,7 @@ static bool drop_range(pchie_kv_pool *p, pchie_kv_table *t, size_t from, size_t 
         *pg = -1;
     }
     if (dirty) resort(p);
-    return ok;
+    return true;
 }
 bool pchie_kv_release(pchie_kv_pool *p, pchie_kv_table *t) {
     if (!drop_range(p, t, 0, t->n)) return false;

@@ -110,6 +110,31 @@ bool pchie_anchor_lock_acquire(pchie_anchor_lock *lk, const char *path, char *er
         return false;
     }
     lk->fd = fd;
+    /* Stamp the claim with the holder's identity (C1, C1-A01): a lock left behind by a crash
+     * must be distinguishable from a live writer's lock, which is what makes transactional
+     * recovery possible without weakening the claim while the holder lives. Best effort: an
+     * unstamped lock is treated as held by an unknown holder, never as stale. */
+    {
+        char host[128];
+        host[0] = 0;
+#if !defined(_WIN32)
+        if (gethostname(host, sizeof host - 1) != 0) snprintf(host, sizeof host, "?");
+        host[sizeof host - 1] = 0;
+#else
+        snprintf(host, sizeof host, "?");
+#endif
+        uint8_t r[8];
+        unsigned long long nonce = 0;
+        if (pchie_os_random_bytes(r, sizeof r))
+            for (int i = 0; i < 8; ++i) nonce = (nonce << 8) | (unsigned long long)r[i];
+        char stamp[256];
+        const int sn = snprintf(stamp, sizeof stamp, "pid=%ld host=%s nonce=%016llx\n", (long)getpid(), host, nonce);
+        if (sn > 0) {
+            const ssize_t w = write(fd, stamp, (size_t)sn);
+            (void)w;
+            (void)fsync(fd);
+        }
+    }
     return true;
 }
 

@@ -125,8 +125,12 @@ int main(int argc, char **argv) {
         pchie_buf_free(&d);
         printf("decode+special hash %016llx\n", (unsigned long long)h);
     }
-    /* ---- a run, forks and batches */
-    if (!pchie_g4_init_cache(&M, 128, 8, false, &e)) die(&e);
+    /* ---- a run, forks and batches. The cache keeps swa history (keep_swa_history=true) so the
+     * fork_at(12) block below forks back over retained history. With trimming on, the swa pages
+     * covering positions 0 to 31 are gone by position 40 and the child's forwards read recycled
+     * page content (the defect behind register claim T1-G4; this block re-based on a keep_swa
+     * cache under JD's adjudication, option (a), 2026-12-22). */
+    if (!pchie_g4_init_cache(&M, 128, 8, true, &e)) die(&e);
     pchie_g4_branch a = pchie_g4_new_branch(), b, c, d, f, g, x2;
     for (int s = 0; s < 40; ++s) {
         fwd(&a, rtok(), "a", s);

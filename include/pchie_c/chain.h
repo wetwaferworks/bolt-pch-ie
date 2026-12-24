@@ -113,6 +113,31 @@ uint64_t pchie_chain_fnv_head_u64(const pchie_hash_chain *c);
 /* ChainEpoch.h: re-root a ratcheted chain at a fork/resume point; no-op (false) for every other chain. */
 bool pchie_reroot_if_ratcheted(pchie_hash_chain *c, const char *event, const char *site, const uint64_t *where, size_t n_where);
 
+/* ---- prepared (transactional) restore: C1, closing T1-ATOMIC ----
+ * Gizmo's five-step transaction sequence, chain half. Prepare validates the inputs and stages the
+ * restored state (for a ratchet chain: restored, then re-rooted) on a private copy of the chain;
+ * the staged head, length and detached flag are read back into the prep record so the caller can
+ * verify them before publishing. Commit publishes the staged state in one struct copy and fires
+ * the restore notification (the observer call pchie_chain_restore_head used to make). A failed
+ * prepare leaves the live chain bit-for-bit untouched: in particular it is never left detached by
+ * a restore whose re-root then failed, which is the state the pre-C1 stepback rollback could
+ * strand. Prepare the official chain itself, not a wrapper pointing at it (official must be NULL
+ * or the chain itself); commit preserves the live chain's official link and observer. */
+typedef struct {
+    pchie_hash_chain staged; /* private working copy; valid only while valid is true */
+    uint8_t head[32];        /* staged head, read back after staging */
+    size_t head_len;
+    size_t length;           /* staged length (snapshot length + 1 for a ratchet chain) */
+    bool detached;           /* staged detached flag (always false in a valid prep) */
+    bool valid;
+} pchie_chain_restore_prep;
+bool pchie_chain_prepare_restore(pchie_chain_restore_prep *prep, const pchie_hash_chain *chain,
+                                 const uint8_t *head, size_t head_len, size_t length,
+                                 const char *event, const char *site, const uint64_t *where, size_t n_where,
+                                 const char **err);
+void pchie_chain_commit_restore(pchie_hash_chain *chain, pchie_chain_restore_prep *prep);
+void pchie_chain_restore_prep_dispose(pchie_chain_restore_prep *prep);
+
 /* ChainGeneration.h */
 typedef enum { PCHIE_GEN_SHA256_V1 = 1, PCHIE_GEN_RATCHET_V2 = 2 } pchie_chain_generation;
 #define PCHIE_DEFAULT_CHAIN_GENERATION PCHIE_GEN_SHA256_V1

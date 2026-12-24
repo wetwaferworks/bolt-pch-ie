@@ -473,6 +473,76 @@ bool pchie_reroot_if_ratcheted(pchie_hash_chain *c, const char *event, const cha
     return pchie_chain_reroot(r, event, run, h, 32, NULL);
 }
 
+/* ---- prepared (transactional) restore (C1, T1-ATOMIC) ---- */
+bool pchie_chain_prepare_restore(pchie_chain_restore_prep *prep, const pchie_hash_chain *chain,
+                                 const uint8_t *head, size_t head_len, size_t length,
+                                 const char *event, const char *site, const uint64_t *where, size_t n_where,
+                                 const char **err) {
+    memset(prep, 0, sizeof *prep);
+    if (!chain || !head || head_len == 0 || head_len > 32) {
+        if (err) *err = "chain restore: a snapshot head of 1 to 32 bytes is required";
+        return false;
+    }
+    if (chain->official && chain->official != chain) {
+        if (err) *err = "chain restore: prepare the official chain itself, not a wrapper around it";
+        return false;
+    }
+    prep->staged = *chain;
+    /* The staged copy must be self-contained: its genesis pointers name its own arrays, and the
+     * re-root below must land on the copy, never on the live chain. */
+    if (prep->staged.genesis.run_id == chain->run_id) prep->staged.genesis.run_id = prep->staged.run_id;
+    if (prep->staged.genesis.harness_version == chain->harness_version)
+        prep->staged.genesis.harness_version = prep->staged.harness_version;
+    if (prep->staged.genesis.generation == chain->generation) prep->staged.genesis.generation = prep->staged.generation;
+    prep->staged.official = NULL;
+    prep->staged.observer = NULL; /* staging is silent; commit fires the one notification */
+    prep->staged.observer_ctx = NULL;
+    chain_restore_inner(&prep->staged, head, head_len, length);
+    if (prep->staged.type == PCHIE_CHAIN_RATCHET &&
+        !pchie_reroot_if_ratcheted(&prep->staged, event, site, where, n_where)) {
+        pchie_chain_destroy(&prep->staged);
+        memset(prep, 0, sizeof *prep);
+        if (err) *err = "chain restore: the restored head cannot be re-rooted; the live chain is untouched";
+        return false;
+    }
+    /* Verify the staged state before it may be published. */
+    prep->head_len = pchie_chain_head(&prep->staged, prep->head);
+    prep->length = prep->staged.length;
+    prep->detached = prep->staged.detached;
+    const size_t want = length + (prep->staged.type == PCHIE_CHAIN_RATCHET ? 1u : 0u);
+    if (prep->detached || prep->length != want) {
+        pchie_chain_destroy(&prep->staged);
+        memset(prep, 0, sizeof *prep);
+        if (err) *err = "chain restore: the staged state failed verification; the live chain is untouched";
+        return false;
+    }
+    prep->valid = true;
+    return true;
+}
+void pchie_chain_commit_restore(pchie_hash_chain *chain, pchie_chain_restore_prep *prep) {
+    if (!chain || !prep || !prep->valid) return;
+    pchie_hash_chain *official = chain->official;
+    void (*observer)(void *, const pchie_hash_chain *, const pchie_chain_record *) = chain->observer;
+    void *observer_ctx = chain->observer_ctx;
+    *chain = prep->staged;
+    chain->official = official;
+    chain->observer = observer;
+    chain->observer_ctx = observer_ctx;
+    /* Genesis pointers must name THIS struct's arrays, not the staging copy's. */
+    if (chain->genesis.run_id == prep->staged.run_id) chain->genesis.run_id = chain->run_id;
+    if (chain->genesis.harness_version == prep->staged.harness_version)
+        chain->genesis.harness_version = chain->harness_version;
+    if (chain->genesis.generation == prep->staged.generation) chain->genesis.generation = chain->generation;
+    if (chain->observer) chain->observer(chain->observer_ctx, chain, NULL); /* the restore notification */
+    pchie_chain_destroy(&prep->staged); /* wipe the duplicate staged secrets; the live copy stays */
+    prep->valid = false;
+}
+void pchie_chain_restore_prep_dispose(pchie_chain_restore_prep *prep) {
+    if (!prep) return;
+    pchie_chain_destroy(&prep->staged);
+    prep->valid = false;
+}
+
 const char *pchie_chain_generation_id(pchie_chain_generation g) {
     return g == PCHIE_GEN_RATCHET_V2 ? PCHIE_RATCHET_GENERATION_ID : "pchie.seal.v1-sha256";
 }

@@ -479,6 +479,7 @@ void pchie_anchor_record_free(pchie_anchor_record *a) {
     if (!a) return;
     free(a->run_id); free(a->label); free(a->weights_sha256); free(a->chain_head_sha256);
     free(a->prev_anchor_sha256); free(a->emitted_utc); free(a->chain_generation); free(a->epoch_id);
+    free(a->receipt_sha256); free(a->receipt_sig_sha256);
     memset(a, 0, sizeof *a);
 }
 bool pchie_anchor_label_ok(const char *l) {
@@ -494,6 +495,14 @@ bool pchie_anchor_canonical(const pchie_anchor_record *a, pchie_buf *out) {
     const char *t = a->emitted_utc ? a->emitted_utc : "";
     char nbuf[32];
     snprintf(nbuf, sizeof nbuf, "%llu", (unsigned long long)a->chain_length);
+    /* C1-R05: a record carrying either receipt digest takes the v3 form. v1 and v2
+     * records canonicalize exactly as before, so every established leaf is unchanged. */
+    if ((a->receipt_sha256 && a->receipt_sha256[0]) || (a->receipt_sig_sha256 && a->receipt_sig_sha256[0])) {
+        return pchie_buf_printf(out, "pchie.anchor.v3|run_id=%s|label=%s|weights_sha256=%s|chain_head_sha256=%s|chain_length=%s|chain_generation=%s|epoch_id=%s|receipt_sha256=%s|receipt_sig_sha256=%s|prev_anchor_sha256=%s|emitted_utc=%s",
+                                rid, lab, w, h, nbuf, a->chain_generation ? a->chain_generation : "",
+                                a->epoch_id ? a->epoch_id : "", a->receipt_sha256 ? a->receipt_sha256 : "",
+                                a->receipt_sig_sha256 ? a->receipt_sig_sha256 : "", p, t);
+    }
     if (!a->chain_generation || !a->chain_generation[0]) {
         return pchie_buf_printf(out, "pchie.anchor.v1|run_id=%s|label=%s|weights_sha256=%s|chain_head_sha256=%s|chain_length=%s|prev_anchor_sha256=%s|emitted_utc=%s",
                                 rid, lab, w, h, nbuf, p, t);
@@ -509,10 +518,19 @@ void pchie_anchor_record_hash(const pchie_anchor_record *a, uint8_t out[32]) {
     pchie_buf_free(&b);
 }
 static bool starts(const char *s, const char *p) { return s && p && !strncmp(s, p, strlen(p)); }
+static bool hex64_ok(const char *s) {
+    if (!s || strlen(s) != 64) return false;
+    for (int i = 0; i < 64; ++i) {
+        const char c = s[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
+    }
+    return true;
+}
 bool pchie_anchor_record_parse(const char *line, pchie_anchor_record *out, const char **err) {
     pchie_anchor_record_init(out);
+    const bool v3 = starts(line, "pchie.anchor.v3|");
     const bool v2 = starts(line, "pchie.anchor.v2|");
-    if (!v2 && !starts(line, "pchie.anchor.v1|")) { seterr(err, "not an anchor record"); return false; }
+    if (!v3 && !v2 && !starts(line, "pchie.anchor.v1|")) { seterr(err, "not an anchor record"); return false; }
     const char *p = line + 16;
     while (*p) {
         const char *bar = strchr(p, '|');
@@ -531,8 +549,10 @@ bool pchie_anchor_record_parse(const char *line, pchie_anchor_record *out, const
         else if (!strcmp(key, "chain_length")) out->chain_length = strtoull(val, NULL, 10);
         else if (!strcmp(key, "prev_anchor_sha256")) out->prev_anchor_sha256 = dup_str(val);
         else if (!strcmp(key, "emitted_utc")) out->emitted_utc = dup_str(val);
-        else if (v2 && !strcmp(key, "chain_generation")) out->chain_generation = dup_str(val);
-        else if (v2 && !strcmp(key, "epoch_id")) out->epoch_id = dup_str(val);
+        else if ((v2 || v3) && !strcmp(key, "chain_generation")) out->chain_generation = dup_str(val);
+        else if ((v2 || v3) && !strcmp(key, "epoch_id")) out->epoch_id = dup_str(val);
+        else if (v3 && !strcmp(key, "receipt_sha256")) out->receipt_sha256 = dup_str(val);
+        else if (v3 && !strcmp(key, "receipt_sig_sha256")) out->receipt_sig_sha256 = dup_str(val);
         else { pchie_anchor_record_free(out); seterr(err, "unknown field"); return false; }
         p += n;
         if (*p == '|') ++p;
@@ -541,6 +561,24 @@ bool pchie_anchor_record_parse(const char *line, pchie_anchor_record *out, const
         pchie_anchor_record_free(out);
         seterr(err, "v2 anchor record needs chain_generation and epoch_id");
         return false;
+    }
+    if (v3) {
+        /* C1-R05: v3 exists to bind the receipt. At least one receipt digest must be
+         * present, each present digest must be a full SHA-256 hex, and the generation
+         * pair follows the v2 discipline (both set or both empty). The canonical
+         * round-trip below rejects anything else, including a v3 record whose fields
+         * would canonicalize to v1 or v2. */
+        const bool has_r = out->receipt_sha256 && out->receipt_sha256[0];
+        const bool has_s = out->receipt_sig_sha256 && out->receipt_sig_sha256[0];
+        const bool gen_set = out->chain_generation && out->chain_generation[0];
+        const bool epoch_set = out->epoch_id && out->epoch_id[0];
+        if ((!has_r && !has_s) || (has_r && !hex64_ok(out->receipt_sha256)) ||
+            (has_s && !hex64_ok(out->receipt_sig_sha256)) || (gen_set != epoch_set)) {
+            pchie_anchor_record_free(out);
+            seterr(err, "v3 anchor record needs at least one well-formed receipt digest and a "
+                        "consistent chain_generation/epoch_id pair");
+            return false;
+        }
     }
     pchie_buf c;
     pchie_buf_init(&c);
@@ -1292,13 +1330,18 @@ bool pchie_anchor_sign_persist(const char *key_path, const char *text, uint8_t *
         seterr(err, "signing key exhausted: every one-time leaf has been used");
         return false;
     }
-    pchie_hbs_key adv;
-    memset(&adv, 0, sizeof adv);
-    if (!pchie_hbs_key_from_seed(&adv, k.I, 16, k.seed, k.next_q + 1, err)) {
-        pchie_hbs_key_free(&k);
-        pchie_anchor_lock_release(&lk);
-        return false;
-    }
+    /* P2 (register claim P2-ANCHOR-DEADBUILD): the advanced key persisted here
+     * carries only I, the seed, and next_q (pchie_anchor_save_key serializes
+     * exactly those), so the second full HBS tree build the old code performed
+     * for it was dead work: roughly a million SHA-256 evaluations inside the
+     * signing lock on every emit, doubling the critical section the anchor
+     * log lock is held across in pchie_anchor_make_sth's caller. A shallow
+     * copy with T NULL persists identically; pchie_hbs_key_free handles the
+     * NULL tree. The signing key k keeps its own full tree for the signature
+     * below. */
+    pchie_hbs_key adv = k;
+    adv.T = NULL;
+    adv.next_q = k.next_q + 1;
     const bool saved = pchie_anchor_save_key(key_path, &adv, err);
     pchie_hbs_key_free(&adv);
     if (!saved) { pchie_hbs_key_free(&k); pchie_anchor_lock_release(&lk); return false; }

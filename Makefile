@@ -4,7 +4,9 @@ BUILD ?= build
 MJ_HEMI ?= $(abspath build-mjolnir/mj_hemi)
 # The 7227c05 C++ tree (only the visnav extract check reads it).
 ORIG_SRC ?= src-orig
-CPPFLAGS = -Iinclude -Isrc/ternary $(EXTRA_CPPFLAGS)
+CPPFLAGS = -Iinclude -Isrc/ternary -Ithird_party/monocypher $(EXTRA_CPPFLAGS)
+# The build directory carries one generated header (pchie_build_id.h, P1 build identity).
+CPPFLAGS += -I$(BUILD)
 OPENMP ?= 1
 CFLAGS = -std=c11 -Wall -Wextra -Werror -O2 -ffp-contract=off -fno-fast-math
 # Deterministic math: no libm builtins contracted or swapped, no x87 excess precision. pc_math is bit-identical
@@ -22,6 +24,8 @@ NVCC ?= /tmp/pc2/cuda13/bin/nvcc
 CUDA_ARCH ?= -gencode arch=compute_86,code=sm_86 -gencode arch=compute_89,code=sm_89 -gencode arch=compute_86,code=compute_86
 NVCCFLAGS = -O2 -fmad=false -prec-div=true -prec-sqrt=true -ftz=false -Xcompiler -ffp-contract=off -Iinclude $(CUDA_ARCH)
 SRC = $(wildcard src/*.c src/ternary/*.c src/runtime/*.c src/ternary_core/*.c src/core/*.c src/harness/*.c src/research/*.c src/rl/*.c src/auth/*.c src/anchor/*.c src/neml/*.c src/maze/*.c src/trace/*.c src/vision/*.c)
+# P2: vendored Monocypher 4.0.2 (Ed25519 for receipts; third_party/monocypher/UPSTREAM.md).
+SRC += third_party/monocypher/monocypher.c third_party/monocypher/monocypher-ed25519.c
 # Optional CUDA lives in accel/. CUDA=0 (default) never lists an accel path, so `rm -r accel`
 # leaves the core build and thread-gate unchanged. CUDA=1 is compile-only on this box (no GPU).
 ifeq ($(CUDA),1)
@@ -32,10 +36,10 @@ CUDA_HOME ?= $(abspath $(dir $(NVCC))..)
 LDLIBS += -L$(CUDA_HOME)/lib64 -L$(CUDA_HOME)/lib -lcudart_static -lstdc++ -ldl -lrt  # nvcc host stubs need the C++ runtime (guards, personality)
 endif
 OBJ = $(patsubst %.c,$(BUILD)/%.o,$(SRC)) $(CUDA_OBJ)
-TOOLS = pchie_generate_c pchie_cuda_gate_c pchie_hemispheres_synthetic make_g4_fixture pchie_hemispheres_c make_synthetic pchie_ternary_convert pchie_ternary_pack pchie_write_l6_stubs pchie_visnav_extract pc_math_proof pchie_tesla_watcher pchie_anchor pchie_ternary_measure pchie_neml pchie_plug_server pchie_research_tool pchie_pet pchie_playground
-.PHONY: all test clean windows scan fuzz-smoke mcp-test
-TESTS = cuda_lane_emu g4_dump hemi_set_fuzz ternary_manifest_fuzz test_hemispheres parity_hemi_dump test_e2e
-CORE_TESTS = test_ternary test_ternary_research test_det_math test_pc_math test_kernels test_crypto_util test_ratchet_chain test_hash_chain test_threadpool test_cuda_limits test_search_rules test_strict_standin_gate test_pch_gate test_join_order test_htn_domain test_htn_planner test_rl_flags test_minijson_limits test_gguf_types test_spine test_harness_eval test_research test_trace_grader test_stageb_door test_rl_contract test_rl_run_compare test_neml test_visnav_pure test_rl_l1l2 test_interleave_vision test_metacognate test_interleave_text test_pillars test_nq2_stream test_feed_pack test_state_table test_u8_seat_guard test_glimmer_argv test_pet_verify_cache test_glimmer_kv_reused test_pet_session test_pet_engine_setup test_pet_modes test_pet_emotion_probe test_speaker_tag test_reflect test_dream test_dream_provenance test_body test_event_ledger
+TOOLS = pchie_generate_c pchie_cuda_gate_c pchie_hemispheres_synthetic make_g4_fixture pchie_hemispheres_c make_synthetic pchie_ternary_convert pchie_ternary_pack pchie_write_l6_stubs pchie_visnav_extract pc_math_proof pchie_tesla_watcher pchie_anchor pchie_ternary_measure pchie_neml pchie_plug_server pchie_research_tool pchie_pet pchie_playground pchie_manifest_check pchie_receipt pchie_verify
+.PHONY: all test clean windows scan fuzz-smoke mcp-test g4-fidelity-test
+TESTS = cuda_lane_emu g4_dump g4_fidelity hemi_set_fuzz ternary_manifest_fuzz test_hemispheres parity_hemi_dump test_e2e
+CORE_TESTS = test_ternary test_ternary_research test_det_math test_pc_math test_kernels test_crypto_util test_ratchet_chain test_hash_chain test_threadpool test_cuda_limits test_search_rules test_strict_standin_gate test_pch_gate test_join_order test_htn_domain test_htn_planner test_rl_flags test_minijson_limits test_gguf_types test_spine test_harness_eval test_research test_trace_grader test_stageb_door test_rl_contract test_rl_run_compare test_neml test_visnav_pure test_rl_l1l2 test_interleave_vision test_metacognate test_interleave_text test_pillars test_nq2_stream test_feed_pack test_state_table test_u8_seat_guard test_glimmer_argv test_pet_verify_cache test_glimmer_kv_reused test_pet_session test_pet_engine_setup test_pet_modes test_pet_emotion_probe test_speaker_tag test_reflect test_dream test_dream_provenance test_body test_event_ledger test_kv_ownership test_run_manifest test_receipt test_chain_restore test_kv_fault_injection test_anchor_recovery test_c1_integration test_c1_refinements
 TESTS += $(CORE_TESTS) test_mcp_stdio test_tesla_stream test_anchor_unit test_anchor_verifier
 # Tests that load the tiny Gemma4 fixture (PCHIE_MODEL); their output must equal the C++ test's on the same file.
 MODEL_TESTS = test_mcts_search test_rollouts_at test_pch_stack test_ncm_candidate test_ncm_join test_maze test_mirror_sim test_gauntlet test_injection test_budget test_scaled_pit_maze test_trace_curriculum test_retry test_maze_rl
@@ -43,6 +47,29 @@ TESTS += $(MODEL_TESTS)
 all: $(addprefix $(BUILD)/,$(TOOLS)) $(addprefix $(BUILD)/,$(TESTS)) $(BUILD)/pchie_c$(EXE) peachy
 $(BUILD)/libpchie_c.a: $(OBJ)
 	$(AR) rcs $@ $^
+# P1 build identity (docs/Run-Manifest-Schema-v1.md, Section 5): the tree hash is the
+# SHA-256 of the sorted per-file SHA-256 lines over the source tree that produced the
+# binaries; commit and dirty state come from git when available. The header is only
+# replaced when its content changes, so an unchanged tree does not cascade rebuilds.
+# Fix run 2026-12-22 (review finding H1): the header's prerequisites must cover the
+# recipe's FULL input set. The old rule named only $(SRC), include/pchie_c/*.h and the
+# Makefile, so an edit confined to tests/, tools/, include/pchie/**, src/**/*.h,
+# src/mcp/mcp_stdio.c or third_party/**/*.h changed the true recipe hash without ever
+# regenerating the header, and the register recorded the stale value as the build's
+# identity (C1 and C1-R both). The cmp guard below still prevents cascade rebuilds
+# when the regenerated content is unchanged.
+TREE_HASH_INPUTS := $(shell find include src tests tools third_party -type f \( -name '*.c' -o -name '*.h' \) 2>/dev/null) Makefile
+$(BUILD)/pchie_build_id.h: $(TREE_HASH_INPUTS)
+	@mkdir -p $(BUILD)
+	@{ printf '%s\n' '/* generated by the Makefile: build identity for the P1 run manifest. Not source; do not edit. */'; \
+	  printf '#define PCHIE_BUILD_TREE_SHA256_HEX "%s"\n' "$$( { find include src tests tools third_party -type f \( -name '*.c' -o -name '*.h' \) -print; echo Makefile; } | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-64 )"; \
+	  printf '#define PCHIE_BUILD_COMMIT_STR "%s"\n' "$$( git rev-parse HEAD 2>/dev/null || echo unknown )"; \
+	  printf '#define PCHIE_BUILD_DIRTY_INT %s\n' "$$( if git status --porcelain 2>/dev/null | grep -q .; then echo 1; else echo 0; fi )"; \
+	  printf '#define PCHIE_BUILD_COMPILER_STR "%s"\n' "$$( $(CC) --version 2>/dev/null | head -n 1 | sed 's/[\\"]/\\&/g' )"; \
+	  printf '#define PCHIE_BUILD_FLAGS_STR "%s"\n' "$(CFLAGS) $(CPPFLAGS)"; \
+	 } > $@.tmp
+	@cmp -s $@.tmp $@ 2>/dev/null || mv $@.tmp $@; rm -f $@.tmp
+$(BUILD)/src/core/run_manifest.o: $(BUILD)/pchie_build_id.h
 $(BUILD)/accel/cuda/pchie_g4_cuda.o: accel/cuda/pchie_g4_cuda.cu include/pchie_c/g4_kernels.h include/pchie_c/g4_cuda_ops.h
 	@mkdir -p $(dir $@)
 	$(NVCC) $(NVCCFLAGS) -c $< -o $@
@@ -74,8 +101,15 @@ scan: $(BUILD)/src/mcp/mcp_stdio.o
 	@! find include src tests tools fuzz -type f | grep -Ei '\.(py|cpp|cc|cxx|hpp|cu|cuh)$$'
 	@if [ -d accel ]; then ! find accel -type f | grep -Ei '\.(py|cpp|cc|cxx|hpp)$$'; fi
 	@if [ -d accel ]; then ! grep -REn 'pthread_mutex|pthread_cond|sem_(init|wait|post|timedwait|trywait|destroy)|std::mutex' accel; fi
-$(addprefix $(BUILD)/,$(CORE_TESTS) $(MODEL_TESTS) test_tesla_stream test_anchor_unit test_anchor_verifier): $(BUILD)/%: tests/%.c $(BUILD)/libpchie_c.a
+$(filter-out $(BUILD)/test_kv_ownership $(BUILD)/test_kv_fault_injection,$(addprefix $(BUILD)/,$(CORE_TESTS) $(MODEL_TESTS) test_tesla_stream test_anchor_unit test_anchor_verifier)): $(BUILD)/%: tests/%.c $(BUILD)/libpchie_c.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
+# The T1 ownership suite injects allocation failure through a wrapped realloc (Gadget's kit).
+$(BUILD)/test_kv_ownership: tests/test_kv_ownership.c $(BUILD)/libpchie_c.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD)/libpchie_c.a -Wl,--wrap=realloc $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
+# The C1 fault-injection suite (T1-A03) wraps malloc as well as realloc: it fails the Nth
+# allocation inside each ownership operation and asserts failure atomicity at every ordinal.
+$(BUILD)/test_kv_fault_injection: tests/test_kv_fault_injection.c $(BUILD)/libpchie_c.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD)/libpchie_c.a -Wl,--wrap=malloc,--wrap=realloc $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
 core-test: $(addprefix $(BUILD)/,$(CORE_TESTS)) $(BUILD)/test_tesla_stream $(BUILD)/pchie_tesla_watcher$(EXE) $(BUILD)/test_anchor_unit $(BUILD)/test_anchor_verifier $(BUILD)/pchie_anchor$(EXE) $(BUILD)/pchie_ternary_measure$(EXE) $(BUILD)/pchie_neml$(EXE) $(BUILD)/pchie_plug_server$(EXE) $(BUILD)/pchie_research_tool$(EXE)
 	@for t in $(CORE_TESTS); do $(BUILD)/$$t > $(BUILD)/$$t.log 2>&1 || { cat $(BUILD)/$$t.log; echo "$$t FAILED"; exit 1; }; tail -n 1 $(BUILD)/$$t.log; done
 	@$(BUILD)/test_tesla_stream --watcher $(BUILD)/pchie_tesla_watcher$(EXE) > $(BUILD)/test_tesla_stream.log 2>&1 || { cat $(BUILD)/test_tesla_stream.log; echo "test_tesla_stream FAILED"; exit 1; }; tail -n 1 $(BUILD)/test_tesla_stream.log
@@ -135,6 +169,8 @@ fuzz-smoke: $(BUILD)/hemi_set_fuzz $(BUILD)/ternary_manifest_fuzz
 	$(BUILD)/ternary_manifest_fuzz 200000 1 | grep -x 'pchie_ternary_manifest_fuzz: 200000 inputs, 25833 accepted, no crash, no invariant broken'
 $(BUILD)/g4_dump: tests/g4_dump.c $(BUILD)/libpchie_c.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
+$(BUILD)/g4_fidelity: tests/g4_fidelity.c $(BUILD)/libpchie_c.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
 
 # Gemma4 runtime parity: the tiny synthetic GGUF, dumps whose SHA256 came from the C++ oracle
 # (parity/g4/ref/g4_ref_dump.cpp), and generate run hashes recorded from the original pchie_generate.
@@ -152,6 +188,17 @@ g4-test: $(BUILD)/g4_dump$(EXE) $(BUILD)/make_g4_fixture$(EXE) $(BUILD)/pchie_ge
 	  got=$$($(BUILD)/pchie_generate_c $(BUILD)/g4/tiny.gguf $$t $$n $$m "$$p" 2>&1 | grep -o 'run hash=0x[0-9A-F]*'); \
 	  if [ "$$got" != "$$h" ]; then echo "g4 generate MISMATCH t=$$t n=$$n $$m '$$p': $$got vs $$h"; fail=1; fi; \
 	done < tests/golden/g4_generate.txt; [ $$fail = 0 ] && echo "g4 generate: 24/24 run hashes match the original"
+
+# Fresh-prefix reconstruction (register claim T1-G4-FIDELITY, Gizmo's T1-G4 review Section 3): a branch
+# forked back to position 12 after advancing to 40 with swa history retained must be bit-identical to a
+# fresh branch replayed directly to 12, over the state at 12 and six subsequent forward passes, and the
+# comparison output must itself be identical at 1, 4 and 8 threads. Standalone target: not wired into
+# the test target, so the established battery is unchanged.
+g4-fidelity-test: $(BUILD)/g4_fidelity$(EXE) $(BUILD)/make_g4_fixture$(EXE)
+	@mkdir -p $(BUILD)/g4
+	$(BUILD)/make_g4_fixture $(BUILD)/g4/tiny.gguf > /dev/null
+	@for t in 1 4 8; do $(BUILD)/g4_fidelity $(BUILD)/g4/tiny.gguf $$t > $(BUILD)/g4_fidelity_$$t.txt || { cat $(BUILD)/g4_fidelity_$$t.txt; echo "g4 fidelity: DIVERGENT at $$t threads"; exit 1; }; done
+	@cmp -s $(BUILD)/g4_fidelity_1.txt $(BUILD)/g4_fidelity_4.txt && cmp -s $(BUILD)/g4_fidelity_1.txt $(BUILD)/g4_fidelity_8.txt && echo "g4 fidelity: fresh-prefix reconstruction identical, and identical at 1 4 8 threads" || { echo "g4 fidelity: thread mismatch"; diff $(BUILD)/g4_fidelity_1.txt $(BUILD)/g4_fidelity_4.txt; diff $(BUILD)/g4_fidelity_1.txt $(BUILD)/g4_fidelity_8.txt; exit 1; }
 
 $(BUILD)/cuda_lane_emu: tests/cuda_lane_emu.c include/pchie_c/g4_kernels.h
 	@mkdir -p $(dir $@)

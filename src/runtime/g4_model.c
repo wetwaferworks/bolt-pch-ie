@@ -441,6 +441,9 @@ pchie_g4_branch pchie_g4_new_branch(void) {
     b.n_past = 0;
     return b;
 }
+/* The checked two-pool owner for G4 branches (the same discipline as the stack helper's fork in
+ * pch_stack.c): stage both tables in a fresh branch, publish only on success, and unwind exactly
+ * what was acquired when the second pool fails. out must not alias b. */
 bool pchie_g4_fork(pchie_g4_model *m, const pchie_g4_branch *b, pchie_g4_branch *out, pchie_err *err) {
     pchie_g4_branch n = pchie_g4_new_branch();
     if (!pchie_kv_fork(&m->pool_swa, &b->swa, &n.swa)) {
@@ -449,7 +452,17 @@ bool pchie_g4_fork(pchie_g4_model *m, const pchie_g4_branch *b, pchie_g4_branch 
     }
     if (!pchie_kv_fork(&m->pool_glob, &b->glob, &n.glob)) {
         pchie_err_set(err, "%s", m->pool_glob.err);
-        pchie_kv_table_free(&n.swa); /* the C++ fork leaked the swa references here too; keep them */
+        /* The C++ fork leaked the swa references here; release them instead. The release cannot
+         * fail from allocation exhaustion: the fork's audit already sized this pool's audit
+         * scratch for this table (C1, T1-A03), so the release's audit allocates nothing, and its
+         * checks pass on a table a successful fork just produced. That claim is proven by the
+         * allocation fault-injection suite (tests/test_kv_fault_injection.c), not assumed. If a
+         * release ever did fail, the arrays are kept (their entries are the only record of the
+         * references) rather than freed, and the failure still propagates. */
+        if (pchie_kv_release(&m->pool_swa, &n.swa)) {
+            pchie_kv_table_free(&n.swa);
+            pchie_kv_table_free(&n.glob);
+        }
         return false;
     }
     n.n_past = b->n_past;
@@ -457,6 +470,16 @@ bool pchie_g4_fork(pchie_g4_model *m, const pchie_g4_branch *b, pchie_g4_branch 
     return true;
 }
 bool pchie_g4_release(pchie_g4_model *m, pchie_g4_branch *b, pchie_err *err) {
+    /* Preflight both tables before releasing either: a corrupt table fails the whole release with
+     * nothing dropped, instead of leaving the branch half released. */
+    if (!pchie_kv_table_validate(&m->pool_swa, &b->swa)) {
+        pchie_err_set(err, "%s", m->pool_swa.err);
+        return false;
+    }
+    if (!pchie_kv_table_validate(&m->pool_glob, &b->glob)) {
+        pchie_err_set(err, "%s", m->pool_glob.err);
+        return false;
+    }
     if (!pchie_kv_release(&m->pool_swa, &b->swa)) {
         pchie_err_set(err, "%s", m->pool_swa.err);
         return false;
@@ -470,20 +493,38 @@ bool pchie_g4_release(pchie_g4_model *m, pchie_g4_branch *b, pchie_err *err) {
     pchie_kv_table_free(&b->glob);
     return true;
 }
+/* Every page covering positions [0, n_tokens) must still be present: a fork_at child is a full
+ * branch at an earlier node, and pages trimmed out of the parent cannot be rebuilt here. */
+static bool table_history_complete(const pchie_kv_table *t, uint32_t n_tokens) {
+    const size_t need = ((size_t)n_tokens + PCHIE_KV_PAGE_TOKENS - 1) / PCHIE_KV_PAGE_TOKENS;
+    if (t->n < need) return false;
+    for (size_t i = 0; i < need; ++i)
+        if (t->pages[i] < 0) return false;
+    return true;
+}
 bool pchie_g4_fork_at(pchie_g4_model *m, const pchie_g4_branch *b, uint32_t n_tokens, pchie_g4_branch *out, pchie_err *err) {
+    /* Bounds and history are preflighted before any reference is taken. */
+    if (n_tokens > b->n_past) {
+        pchie_err_set(err, "fork_at: position %u is beyond the branch's %u tokens", n_tokens, b->n_past);
+        return false;
+    }
+    if (!table_history_complete(&b->swa, n_tokens) || !table_history_complete(&b->glob, n_tokens)) {
+        pchie_err_set(err, "fork_at: history below position %u was trimmed and cannot be rebuilt", n_tokens);
+        return false;
+    }
     pchie_g4_branch n;
     if (!pchie_g4_fork(m, b, &n, err)) return false;
     n.n_past = n_tokens;
     if (!pchie_kv_truncate(&m->pool_swa, &n.swa, n_tokens)) {
         pchie_err_set(err, "%s", m->pool_swa.err);
-        pchie_kv_table_free(&n.swa);
-        pchie_kv_table_free(&n.glob);
+        /* Fix run 2026-12-22 (review L8): the cleanup release takes no error
+         * pointer here, so a release failure cannot mask the primary error. */
+        pchie_g4_release(m, &n, NULL);
         return false;
     }
     if (!pchie_kv_truncate(&m->pool_glob, &n.glob, n_tokens)) {
         pchie_err_set(err, "%s", m->pool_glob.err);
-        pchie_kv_table_free(&n.swa);
-        pchie_kv_table_free(&n.glob);
+        pchie_g4_release(m, &n, NULL);
         return false;
     }
     *out = n;

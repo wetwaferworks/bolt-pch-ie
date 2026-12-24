@@ -48,11 +48,20 @@ void pchie_dualpool_init(pchie_dualpool_store *s, pchie_kv_pool *swa, pchie_kv_p
 }
 static void release_snap(pchie_dualpool_store *s, pchie_dualpool_snap *sn) {
     if (!sn->valid) return;
+    /* Snapshot tables are store-owned and were produced by audited forks, so these releases cannot
+     * fail for them; the void callers (free, invalidate) have no error channel to propagate to. */
     pchie_kv_release(s->swa, &sn->branch.swa);
     pchie_kv_release(s->glob, &sn->branch.glob);
     pchie_kv_table_free(&sn->branch.swa);
     pchie_kv_table_free(&sn->branch.glob);
     sn->valid = false;
+}
+/* Release both tables of a staged branch and free its arrays (cleanup for a branch that was never
+ * published). A staged table always passes release; if one ever did not, its array is kept, since
+ * the entries are the only record of the references it holds. */
+static void release_staged(pchie_dualpool_store *s, pchie_g4_branch *b) {
+    if (pchie_kv_release(s->swa, &b->swa)) pchie_kv_table_free(&b->swa);
+    if (pchie_kv_release(s->glob, &b->glob)) pchie_kv_table_free(&b->glob);
 }
 void pchie_dualpool_free(pchie_dualpool_store *s) {
     for (size_t i = 0; i < s->n; ++i) release_snap(s, &s->snaps[i]);
@@ -60,12 +69,16 @@ void pchie_dualpool_free(pchie_dualpool_store *s) {
     s->snaps = NULL;
     s->n = s->cap = 0;
 }
+/* The checked two-pool owner (the same discipline as pchie_g4_fork): stage both tables, publish
+ * only on success, unwind exactly what was acquired when the second pool fails. */
 static bool fork_branch(pchie_dualpool_store *s, const pchie_g4_branch *b, pchie_g4_branch *out) {
     pchie_g4_branch n = pchie_g4_new_branch();
     if (!pchie_kv_fork(s->swa, &b->swa, &n.swa)) return false;
     if (!pchie_kv_fork(s->glob, &b->glob, &n.glob)) {
-        pchie_kv_release(s->swa, &n.swa);
-        pchie_kv_table_free(&n.swa);
+        if (pchie_kv_release(s->swa, &n.swa)) {
+            pchie_kv_table_free(&n.swa);
+            pchie_kv_table_free(&n.glob);
+        }
         return false;
     }
     n.n_past = b->n_past;
@@ -74,13 +87,23 @@ static bool fork_branch(pchie_dualpool_store *s, const pchie_g4_branch *b, pchie
 }
 bool pchie_dualpool_snapshot(pchie_dualpool_store *s, uint32_t node_id, const pchie_g4_branch *b, const uint8_t *head,
                              size_t head_len, size_t chain_length) {
+    if (head_len > 32) return false; /* reject a wrong head length instead of clipping it */
+    /* Build the independent replacement first, while the old record is still fully accessible;
+     * nothing is released until the replacement exists. Forking before any growth also keeps a
+     * borrowed b valid even when b aliases a stored snapshot. */
+    pchie_g4_branch nb;
+    if (!fork_branch(s, b, &nb)) return false;
     if (node_id >= s->n) {
         const size_t need = (size_t)node_id + 1;
         if (need > s->cap) {
             size_t c = s->cap ? s->cap : 16;
-            while (c < need) c *= 2;
+            while (c < need) {
+                if (c > (size_t)-1 / 2) { release_staged(s, &nb); return false; }
+                c *= 2;
+            }
+            if (c > (size_t)-1 / sizeof(pchie_dualpool_snap)) { release_staged(s, &nb); return false; }
             pchie_dualpool_snap *p = realloc(s->snaps, c * sizeof *p);
-            if (!p) return false;
+            if (!p) { release_staged(s, &nb); return false; }
             s->snaps = p;
             s->cap = c;
         }
@@ -88,10 +111,9 @@ bool pchie_dualpool_snapshot(pchie_dualpool_store *s, uint32_t node_id, const pc
         s->n = need;
     }
     pchie_dualpool_snap *sn = &s->snaps[node_id];
-    release_snap(s, sn);
+    release_snap(s, sn); /* the old record goes away only now, at the no-fail commit */
     sn->node_id = node_id;
-    if (!fork_branch(s, b, &sn->branch)) return false;
-    if (head_len > 32) head_len = 32;
+    sn->branch = nb;
     memcpy(sn->head, head, head_len);
     sn->head_len = head_len;
     sn->chain_length = chain_length;
@@ -106,10 +128,16 @@ bool pchie_dualpool_rollback(pchie_dualpool_store *s, uint32_t node_id, pchie_g4
                              size_t *head_len, size_t *chain_length) {
     const pchie_dualpool_snap *sn = pchie_dualpool_find(s, node_id);
     if (!sn) return false;
-    pchie_kv_release(s->swa, &out->swa);
-    pchie_kv_release(s->glob, &out->glob);
+    if (out == &sn->branch) return false; /* a snapshot cannot roll back onto itself */
+    /* Preflight the destination's tables, then build the replacement: a failed rollback leaves the
+     * live branch, the checkpoint and every output parameter exactly as they were. */
+    if (!pchie_kv_table_validate(s->swa, &out->swa) || !pchie_kv_table_validate(s->glob, &out->glob)) return false;
     pchie_g4_branch nb;
     if (!fork_branch(s, &sn->branch, &nb)) return false;
+    /* Commit. The releases cannot fail: both tables were validated above and the fork only added
+     * references, so every count they are checked against has only grown. */
+    pchie_kv_release(s->swa, &out->swa);
+    pchie_kv_release(s->glob, &out->glob);
     pchie_kv_table_free(&out->swa);
     pchie_kv_table_free(&out->glob);
     *out = nb;
@@ -137,12 +165,42 @@ bool pchie_dualpool_stepback_snapshot(pchie_dualpool_store *s, uint32_t node_id,
 }
 bool pchie_dualpool_stepback_rollback(pchie_dualpool_store *s, uint32_t node_id, pchie_g4_branch *out,
                                       pchie_hash_chain *chain) {
-    uint8_t h[32];
-    size_t hl = 0, len = 0;
-    if (!pchie_dualpool_rollback(s, node_id, out, h, &hl, &len)) return false;
-    pchie_chain_restore_head(chain, h, hl, len);
-    const uint64_t where[2] = {(uint64_t)node_id, (uint64_t)len};
-    pchie_reroot_if_ratcheted(chain, "fork", "dualpool.rollback", where, 2);
+    const pchie_dualpool_snap *sn = pchie_dualpool_find(s, node_id);
+    if (!sn) return false;
+    if (out == &sn->branch) return false; /* a snapshot cannot roll back onto itself */
+    /* T1-ATOMIC, closed in C1: Gizmo's five-step transaction sequence.
+     * (1) Validate and prepare: the destination tables are preflighted, and the chain restore,
+     *     re-root included, is staged on a private copy of the chain. Nothing live has moved.
+     * (2) Stage: the replacement branch is forked beside the live one.
+     * (3) Verify: the staged branch's tables validate against the pools (the staged chain state
+     *     was already verified inside prepare).
+     * (4) Publish: the old tables are released, the staged branch is assigned and the prepared
+     *     chain state is committed. None of these steps can fail after the checks above: the
+     *     releases were preflighted and the fork only added references.
+     * (5) Any failure before publish returns with the live branch, the snapshot and the chain
+     *     exactly as they were; in particular the chain is never left detached by a restore whose
+     *     re-root then failed, which is the state the pre-C1 sequence could strand. One observable
+     *     difference from that sequence: the chain's restore notification fires at commit, after
+     *     success is certain, instead of before a re-root that might still fail. */
+    if (!pchie_kv_table_validate(s->swa, &out->swa) || !pchie_kv_table_validate(s->glob, &out->glob)) return false;
+    const uint64_t where[2] = {(uint64_t)node_id, (uint64_t)sn->chain_length};
+    pchie_chain_restore_prep prep;
+    const char *cerr = NULL;
+    if (!pchie_chain_prepare_restore(&prep, chain, sn->head, sn->head_len, sn->chain_length,
+                                     "fork", "dualpool.rollback", where, 2, &cerr)) return false;
+    pchie_g4_branch nb;
+    if (!fork_branch(s, &sn->branch, &nb)) { pchie_chain_restore_prep_dispose(&prep); return false; }
+    if (!pchie_kv_table_validate(s->swa, &nb.swa) || !pchie_kv_table_validate(s->glob, &nb.glob)) {
+        release_staged(s, &nb);
+        pchie_chain_restore_prep_dispose(&prep);
+        return false;
+    }
+    pchie_kv_release(s->swa, &out->swa);
+    pchie_kv_release(s->glob, &out->glob);
+    pchie_kv_table_free(&out->swa);
+    pchie_kv_table_free(&out->glob);
+    *out = nb;
+    pchie_chain_commit_restore(chain, &prep);
     return true;
 }
 
@@ -217,14 +275,23 @@ bool pchie_joined_checkpoint(pchie_joined_stepback *j, uint32_t label, const pch
         j->ckpts = p;
         j->n_ckpts = (size_t)label + 1;
     }
+    /* Stage the replacement first: the previous checkpoint (tree copy and KV snapshot alike) stays
+     * intact until both halves of the new one exist, and is published over only at the end. */
+    pchie_puct_checkpoint staged;
+    memset(&staged, 0, sizeof staged);
+    staged.task_id = s->task_id;
+    if (!pchie_puct_nodes_copy(P->nodes, P->n_nodes, &staged.nodes)) { *err = "out of memory"; return false; }
+    staged.n_nodes = P->n_nodes;
+    staged.digest = pchie_mcts_digest(s);
+    if (!pchie_dualpool_stepback_snapshot(&j->ckpt_kv, label, b, kv_chain)) {
+        ckpt_clear(&staged);
+        *err = "out of memory";
+        return false;
+    }
     pchie_puct_checkpoint *c = &j->ckpts[label];
     ckpt_clear(c);
-    c->task_id = s->task_id;
-    if (!pchie_puct_nodes_copy(P->nodes, P->n_nodes, &c->nodes)) { *err = "out of memory"; return false; }
-    c->n_nodes = P->n_nodes;
-    c->digest = pchie_mcts_digest(s);
-    if (!pchie_dualpool_stepback_snapshot(&j->ckpt_kv, label, b, kv_chain)) { ckpt_clear(c); *err = "out of memory"; return false; }
-    c->valid = true;
+    staged.valid = true;
+    *c = staged;
     return true;
 }
 bool pchie_joined_step_back(pchie_joined_stepback *j, uint32_t label, pchie_mcts *s, pchie_g4_branch *out,
@@ -240,16 +307,24 @@ bool pchie_joined_step_back(pchie_joined_stepback *j, uint32_t label, pchie_mcts
     }
     pchie_puct_node *copy = NULL;
     if (!pchie_puct_nodes_copy(c->nodes, c->n_nodes, &copy)) { *err = "out of memory"; return false; }
+    /* Verify the staged copy before anything is published: the digest is a pure function of the
+     * node table, so checking the copy here replaces the old post-restore check, which could only
+     * fail after the live tree had already been switched. */
+    if (nodes_digest(copy, c->n_nodes) != c->digest) {
+        pchie_puct_nodes_free(copy, c->n_nodes);
+        *err = "checkpoint tree digest mismatch (refused before restore)";
+        return false;
+    }
     if (!pchie_dualpool_stepback_rollback(&j->ckpt_kv, label, out, kv_chain)) {
         pchie_puct_nodes_free(copy, c->n_nodes);
         *err = "kv rollback";
         return false;
     }
+    /* Commit once: swap the tree, drop the node snapshots the restore leaves stale, count it. */
     pchie_puct_free(&s->puct);
     s->puct.nodes = copy;
     s->puct.n_nodes = s->puct.cap_nodes = c->n_nodes;
     pchie_dualpool_invalidate_from(&j->node_kv, (uint32_t)c->n_nodes);
-    if (pchie_mcts_digest(s) != c->digest) { *err = "tree digest mismatch after restore"; return false; }
     ++j->step_backs;
     return true;
 }
@@ -633,6 +708,9 @@ bool pchie_pch_run(pchie_pch_stack *s, pchie_nemo_model *m, const pchie_g4_branc
     if (!pchie_pch_rl_idle(s)) { set_err(out, "rl layer engaged but not wired (scratch)"); return false; }
     if (!prepare_plan(s, domain, world_text, chain, out)) return false;
     if (n_logits == 0) { set_err(out, "no root logits"); return false; }
+    /* The local FNV chain is step-back coordination state only: it carries no ratchet, is never
+     * signed, and is not evidence of anything the engine executed (conflict C7). C1 replaces it
+     * with the versioned receipt path; until then it is explicitly bounded as non-evidence. */
     pchie_hash_chain kv_chain;
     pchie_chain_init_fnv(&kv_chain);
     pchie_chain_reset(&kv_chain, NULL);
@@ -666,7 +744,12 @@ bool pchie_pch_run(pchie_pch_stack *s, pchie_nemo_model *m, const pchie_g4_branc
     if (have_work) {
         pchie_err e;
         memset(&e, 0, sizeof e);
-        pchie_nemo_release(m, &work, &e);
+        /* Cleanup failure is a failure: a run that cannot release its work branch has not finished
+         * cleanly, and the caller hears about it instead of absorbing it silently. */
+        if (!pchie_nemo_release(m, &work, &e) && ok) {
+            set_err(out, "release failed: %s", e.msg);
+            ok = false;
+        }
     }
     if (!ok) return false;
     if (chain) out->chain_length = pchie_chain_length(chain);

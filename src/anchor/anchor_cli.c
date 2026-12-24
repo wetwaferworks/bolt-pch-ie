@@ -33,6 +33,25 @@ static int need(int argc, const char *cmd, int n, const char *usage) {
     return 0;
 }
 static int exists(const char *p) { struct stat st; return stat(p, &st) == 0; }
+/* C1-R05: SHA-256 of a file's bytes, hex. Used to bind the completed receipt and its
+ * detached signature into an emitted record by digest. */
+static bool hash_file_hex(const char *path, char out_hex[65]) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    pchie_sha256_ctx c;
+    pchie_sha256_init(&c);
+    uint8_t buf[8192];
+    size_t n;
+    bool bad = false;
+    while ((n = fread(buf, 1, sizeof buf, f)) > 0) pchie_sha256_update(&c, buf, n);
+    if (ferror(f)) bad = true;
+    fclose(f);
+    if (bad) return false;
+    uint8_t d[32];
+    pchie_sha256_final(&c, d);
+    pchie_hex(d, 32, out_hex);
+    return true;
+}
 static char *join2(const char *a, const char *b) {
     char *p;
     if (asprintf(&p, "%s/%s", a, b) < 0) return NULL;
@@ -483,7 +502,7 @@ static int Rline(int *fails, const char *name, bool ok, const char *det) {
 int pchie_anchor_main(int argc, char **argv) {
     const char *err = "";
     if (argc < 2) {
-        fprintf(stderr, "usage: pchie_anchor <init|emit|witness-keygen|witness-trust|cosign-local|witness-cosign|witness-packet|intake|verify|fingerprint|prove-inclusion|prove-consistency> ...\n");
+        fprintf(stderr, "usage: pchie_anchor <init|emit|witness-keygen|witness-trust|cosign-local|witness-cosign|witness-packet|intake|verify|fingerprint|prove-inclusion|prove-consistency|recover> ...\n");
         return 2;
     }
     const char *cmd = argv[1];
@@ -613,6 +632,24 @@ int pchie_anchor_main(int argc, char **argv) {
         if (!pchie_anchor_label_ok(a.label)) { pchie_anchor_record_free(&a); pchie_anchor_log_free(&lg); return die3("label must be Official|Scratch|Provisional"); }
         uint8_t wtmp[32];
         if (!pchie_anchor_unhex32(a.weights_sha256, wtmp, &err)) { pchie_anchor_record_free(&a); pchie_anchor_log_free(&lg); return die3(err); }
+        /* C1-R05: --receipt FILE and --receipt-sig FILE bind the completed experiment
+         * receipt and its detached signature into the record by digest (v3 form), so
+         * the transparency leaf commits to the exact receipt, not just the journal
+         * head. The files themselves stay in the published bundle; the inclusion
+         * proof remains external, and nothing in the receipt names the anchor, so
+         * there is no circular dependency. */
+        const char *rcf = argk(argc, argv, "--receipt", "");
+        const char *rsf = argk(argc, argv, "--receipt-sig", "");
+        if (rcf[0]) {
+            char hx[65];
+            if (!hash_file_hex(rcf, hx)) { pchie_anchor_record_free(&a); pchie_anchor_log_free(&lg); return die3("cannot read the --receipt file"); }
+            a.receipt_sha256 = dupstr(hx);
+        }
+        if (rsf[0]) {
+            char hx[65];
+            if (!hash_file_hex(rsf, hx)) { pchie_anchor_record_free(&a); pchie_anchor_log_free(&lg); return die3("cannot read the --receipt-sig file"); }
+            a.receipt_sig_sha256 = dupstr(hx);
+        }
         const char *cf = argk(argc, argv, "--chain-file", "");
         if (cf[0] && pchie_is_ratchet_chain_file(cf)) {
             uint8_t salt[64];
@@ -748,6 +785,9 @@ int pchie_anchor_main(int argc, char **argv) {
                (unsigned long long)a.chain_length);
         if (a.chain_generation && a.chain_generation[0])
             printf("\nchain_generation=%s\nepoch_id=%s", a.chain_generation, a.epoch_id ? a.epoch_id : "");
+        if (a.receipt_sha256 && a.receipt_sha256[0])
+            printf("\nreceipt_sha256=%s\nreceipt_sig_sha256=%s", a.receipt_sha256,
+                   a.receipt_sig_sha256 ? a.receipt_sig_sha256 : "");
         char root[65];
         pchie_hex(s.root, 32, root);
         printf("\ntree_size=%llu\nroot=%s\nfingerprint=%s\n", (unsigned long long)s.tree_size, root, fp);
@@ -1264,6 +1304,29 @@ int pchie_anchor_main(int argc, char **argv) {
         pchie_anchor_record_free(&a);
         pchie_anchor_log_free(&lg);
         return fails ? 1 : 0;
+    }
+    if (!strcmp(cmd, "recover")) {
+        if ((nr = need(argc, cmd, 3, "<dir> [--force-unstamped]"))) return nr;
+        pchie_anchor_recover_opts opts;
+        opts.allow_unstamped = 0;
+        for (int i = 3; i < argc; ++i)
+            if (!strcmp(argv[i], "--force-unstamped")) opts.allow_unstamped = 1;
+        pchie_anchor_report before;
+        const char *err = NULL;
+        (void)pchie_anchor_inspect(argv[2], &before, &err);
+        printf("state before: %s (records=%zu covered=%zu conditions=0x%x)\n", pchie_anchor_state_name(before.state),
+               before.records, before.covered, before.conditions);
+        if (before.detail[0]) printf("detail: %s\n", before.detail);
+        pchie_anchor_report after;
+        if (!pchie_anchor_recover(argv[2], &opts, &after, &err)) {
+            printf("state after: %s\n", pchie_anchor_state_name(after.state));
+            if (after.detail[0]) printf("detail: %s\n", after.detail);
+            return die3(err ? err : "recovery refused");
+        }
+        printf("state after: %s (records=%zu covered=%zu conditions=0x%x)\n", pchie_anchor_state_name(after.state),
+               after.records, after.covered, after.conditions);
+        if (after.detail[0]) printf("detail: %s\n", after.detail);
+        return after.state == PCHIE_ANCHOR_STATE_COMPLETED ? 0 : 1;
     }
     { char m[160]; snprintf(m, sizeof m, "unknown command %s", cmd); return die3(m); }
 }

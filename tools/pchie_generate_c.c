@@ -9,12 +9,15 @@
 #define _GNU_SOURCE
 #endif
 #include "pchie_c/gemma4.h"
+#include "pchie_c/run_manifest.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 #ifndef PCHIE_TOOL_ENTRY
@@ -33,6 +36,95 @@ static double now_s(void) { /* steady clock, as the C++ tool */
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 #endif
 }
+/* P1 provenance manifest (docs/Run-Manifest-Schema-v1.md): written at run start,
+ * before the first forward pass, only when PCHIE_MANIFEST_OUT names a path. Unset,
+ * the run is exactly the C++ tool's, byte for byte. Set, a manifest failure fails
+ * the run closed: a run that asked for provenance and did not get it must not
+ * masquerade as a manifested run. The generate run has no hash-chain journal (its
+ * run hash below is an FNV diagnostic, non-evidence since T1), and the manifest
+ * says so in CHAIN_MODE rather than claiming a binding it does not have. */
+static int write_run_manifest(const char *out_path, const char *model_path, const char *backend, int threads,
+                              int max_new, int chat, const char *user, const char **merr) {
+    const char *err = NULL;
+    uint8_t model_hash[32];
+    uint64_t model_bytes = 0;
+    if (!pchie_manifest_hash_file(model_path, model_hash, &model_bytes, &err)) { *merr = err; return 1; }
+    const char *base = strrchr(model_path, '/');
+    base = base ? base + 1 : model_path;
+    uint8_t nonce[16];
+    pchie_manifest_nonce(nonce);
+    char run_id[80];
+    const char *env_run = getenv("PCHIE_RUN_ID");
+    if (env_run && env_run[0]) {
+        snprintf(run_id, sizeof run_id, "%s", env_run);
+    } else {
+        static const char *H = "0123456789abcdef";
+        char *w = run_id;
+        w += snprintf(w, sizeof run_id, "generate-");
+        for (int i = 0; i < 8; ++i) { *w++ = H[nonce[i] >> 4]; *w++ = H[nonce[i] & 15]; }
+        *w = '\0';
+    }
+    /* The full effective configuration, canonical key=value form. The prompt is
+     * part of it; line breaks in it are flattened so the form stays one line
+     * per key. */
+    char prompt_flat[1024];
+    snprintf(prompt_flat, sizeof prompt_flat, "%s", user);
+    for (char *p = prompt_flat; *p; ++p)
+        if (*p == '\n' || *p == '\r') *p = ' ';
+    pchie_buf cfg;
+    pchie_buf_init(&cfg);
+    pchie_buf_printf(&cfg, "backend=%s\n", backend);
+    pchie_buf_printf(&cfg, "cache_tokens=4096\n");
+    pchie_buf_printf(&cfg, "chat=%d\n", chat);
+    pchie_buf_printf(&cfg, "max_new=%d\n", max_new);
+    pchie_buf_printf(&cfg, "model=%s\n", base);
+    pchie_buf_printf(&cfg, "prompt=%s\n", prompt_flat);
+    pchie_buf_printf(&cfg, "swa_window=2\n");
+    pchie_buf_printf(&cfg, "threads=%d\n", threads);
+    char host[256];
+    host[0] = '\0';
+#ifndef _WIN32
+    if (gethostname(host, sizeof host) != 0) host[0] = '\0';
+    host[sizeof host - 1] = '\0';
+#endif
+    pchie_manifest m;
+    pchie_manifest_init(&m);
+    bool ok = pchie_manifest_fill_build_identity(&m, &err) &&
+              pchie_manifest_fill_platform(&m, strcmp(backend, "c") == 0 ? "cpu-c" : backend, (uint32_t)threads, &err) &&
+              pchie_manifest_set_str(&m, PCHIE_MF_PROFILE, "BASE", &err) &&
+              pchie_manifest_set_str(&m, PCHIE_MF_RUN_ID, run_id, &err) &&
+              pchie_manifest_set_str(&m, PCHIE_MF_BRANCH_ID, "main", &err) &&
+              pchie_manifest_set_u64(&m, PCHIE_MF_EPOCH, 0, &err) &&
+              pchie_manifest_set_u64(&m, PCHIE_MF_LOGICAL_CLOCK_START, 0, &err) &&
+              pchie_manifest_set_str(&m, PCHIE_MF_PRODUCER_ID, "pchie_generate_c", &err) &&
+              pchie_manifest_set_str(&m, PCHIE_MF_MODEL_ID, base, &err) &&
+              pchie_manifest_set_sha256(&m, PCHIE_MF_MODEL_SHA256, model_hash, &err) &&
+              pchie_manifest_set_u64(&m, PCHIE_MF_MODEL_BYTES, model_bytes, &err) &&
+              pchie_manifest_set_str(&m, PCHIE_MF_OBSERVATION_SCHEMA, "gguf-tokenizer (pchie_g4_tok)", &err) &&
+              pchie_manifest_set_str(&m, PCHIE_MF_QUANTIZATION, "gguf per-tensor (see artifact bytes)", &err) &&
+              pchie_manifest_set_str(&m, PCHIE_MF_LOADER_VERSION, "pchie_g4_model_load (gguf)", &err) &&
+              pchie_manifest_set_u64(&m, PCHIE_MF_SEED_AGENT, 0, &err) &&
+              pchie_manifest_set_u64(&m, PCHIE_MF_SEED_ENVIRONMENT, 0, &err) &&
+              pchie_manifest_set_str(&m, PCHIE_MF_RNG_SCHEDULE,
+                                     "greedy argmax, lowest id wins ties; no stochastic draws; agent and environment seed streams declared, neither consumed",
+                                     &err) &&
+              pchie_manifest_set_str(&m, PCHIE_MF_SAMPLING_ALGORITHM, "greedy-argmax-lowest-id", &err) &&
+              pchie_manifest_set_str(&m, PCHIE_MF_NOISE_TYPE, "NONE", &err) &&
+              pchie_manifest_set_bytes(&m, PCHIE_MF_CONFIG_CANONICAL, cfg.data, cfg.len, &err) &&
+              pchie_manifest_set_str(&m, PCHIE_MF_RESOURCE_LIMITS, "cache_tokens=4096", &err) &&
+              pchie_manifest_set_str(&m, PCHIE_MF_CHAIN_MODE,
+                                     "journal: none (generate run hash is an FNV diagnostic, non-evidence)", &err) &&
+              pchie_manifest_set_bytes(&m, PCHIE_MF_INSTANCE_NONCE, nonce, 16, &err) &&
+              pchie_manifest_set_u64(&m, PCHIE_MF_START_UNIX_SECONDS, (uint64_t)time(NULL), &err) &&
+              (!host[0] || pchie_manifest_set_str(&m, PCHIE_MF_HOST_ID, host, &err)) &&
+              pchie_manifest_check_complete(&m, &err) &&
+              pchie_manifest_write_file(&m, out_path, &err);
+    pchie_manifest_free(&m);
+    pchie_buf_free(&cfg);
+    if (!ok) { *merr = err; return 1; }
+    return 0;
+}
+
 static uint64_t fold(uint64_t h, const float *lg, size_t n) {
     for (size_t i = 0; i < n; ++i) {
         uint32_t u;
@@ -72,6 +164,15 @@ int PCHIE_TOOL_ENTRY(int argc, char **argv) {
         printf("LOAD ERROR: %s\n", err.msg);
         pchie_g4_model_free(&m);
         return 1;
+    }
+    const char *manifest_out = getenv("PCHIE_MANIFEST_OUT");
+    if (manifest_out && manifest_out[0]) {
+        const char *merr = NULL;
+        if (write_run_manifest(manifest_out, argv[1], backend, threads, max_new, chat ? 1 : 0, user, &merr) != 0) {
+            printf("MANIFEST ERROR: %s\n", merr ? merr : "unknown");
+            pchie_g4_model_free(&m);
+            return 1;
+        }
     }
     pchie_buf prompt;
     pchie_buf_init(&prompt);

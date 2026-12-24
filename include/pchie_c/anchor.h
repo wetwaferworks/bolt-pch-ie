@@ -71,6 +71,15 @@ typedef struct {
     char *run_id, *label, *weights_sha256, *chain_head_sha256, *prev_anchor_sha256, *emitted_utc;
     uint64_t chain_length;
     char *chain_generation, *epoch_id; /* empty/NULL for v1 */
+    /* C1-R05: exact receipt binding. When either is set the record takes the v3
+     * canonical form and the transparency leaf commits to the completed receipt's
+     * digest and the detached signature's digest in addition to the journal head:
+     * two receipts sharing a journal head but differing anywhere produce distinct
+     * leaves. The receipt and signature live in the published bundle, so the leaf
+     * commits to their digests without any circular dependency (nothing in the
+     * receipt names the anchor). Empty/NULL for v1/v2 records, whose canonical
+     * forms are unchanged. */
+    char *receipt_sha256, *receipt_sig_sha256;
 } pchie_anchor_record;
 void pchie_anchor_record_init(pchie_anchor_record *a);
 void pchie_anchor_record_free(pchie_anchor_record *a);
@@ -151,6 +160,78 @@ bool pchie_anchor_save_key(const char *path, const pchie_hbs_key *k, const char 
 /* Reserves next_q durably under the exclusive claim, then signs. */
 bool pchie_anchor_sign_persist(const char *key_path, const char *text, uint8_t *sig, size_t *sig_len, const char **err);
 bool pchie_anchor_make_sth(const pchie_anchor_log *lg, size_t n, pchie_sth *out, const char **err);
+
+/* ---- Transactional anchor recovery (C1, amendment C1-A01) ----
+ * Before C1, an emit interrupted mid-signing left stale O_EXCL claim files behind and every
+ * later emit failed "anchor busy" forever; the only recovery was deleting the lock files by
+ * hand (register claim P2-ANCHOR-STALELOCK). Recovery is now an explicit state machine.
+ * Lock files are stamped at acquisition with the holder's pid and host (anchor_fs.c), so a
+ * lock left by a verified-dead holder on this host is distinguishable from a live writer's.
+ * The five operation states:
+ *   COMPLETED    no lock is held, the newest STH verifies and covers every record, and the
+ *                signing key is consistent with every persisted STH.
+ *   ACTIVE       a lock is held by a live holder, or by a holder whose liveness cannot be
+ *                verified (another host, an unstamped pre-C1 lock): recovery refuses.
+ *   INTERRUPTED  stale locks (verified-dead holder) and/or records appended beyond STH
+ *                coverage and/or a torn final record, with signing state consistent:
+ *                recovery removes the stale locks, truncates a torn tail (only when it is the
+ *                final line, unparseable, and beyond STH coverage: it was never acknowledged),
+ *                and issues the covering STH.
+ *   INCONSISTENT the signing state or the log itself is in doubt: the key file is unreadable,
+ *                a record or STH does not verify, or the key's next_q does not exceed every
+ *                leaf index already used by a persisted STH (a one-time index may already have
+ *                been reused, or the key file was rolled back after signatures were issued).
+ *                Recovery refuses; this state requires an operator, and no code path in this
+ *                module ever advances next_q past a suspected reuse to "repair" it.
+ *   MISSING      the directory is not an anchor log.
+ * The signing order is what makes recovery safe: sign_persist durably saves the ADVANCED key
+ * (next_q + 1) before signing with leaf next_q, and the key save is an atomic rename, so an
+ * interruption can burn a leaf (reported as a note) but can never leave next_q at or below a
+ * leaf whose signature was persisted. The recovery tests fault-inject exactly these windows. */
+typedef enum {
+    PCHIE_ANCHOR_STATE_MISSING = 0,
+    PCHIE_ANCHOR_STATE_COMPLETED,
+    PCHIE_ANCHOR_STATE_ACTIVE,
+    PCHIE_ANCHOR_STATE_INTERRUPTED,
+    PCHIE_ANCHOR_STATE_INCONSISTENT
+} pchie_anchor_state;
+#define PCHIE_ANCHOR_C_STALE_ANCHORS_LOCK (1u << 0)
+#define PCHIE_ANCHOR_C_STALE_KEY_LOCK (1u << 1)
+#define PCHIE_ANCHOR_C_UNACKED_RECORDS (1u << 2) /* appended beyond STH coverage */
+#define PCHIE_ANCHOR_C_TORN_TAIL (1u << 3)
+#define PCHIE_ANCHOR_C_BURNED_LEAVES (1u << 4) /* note only: reserved leaves never signed with */
+#define PCHIE_ANCHOR_C_KEY_UNREADABLE (1u << 5)
+#define PCHIE_ANCHOR_C_Q_REUSE_RISK (1u << 6)
+#define PCHIE_ANCHOR_C_RECORD_CORRUPT (1u << 7)
+#define PCHIE_ANCHOR_C_STH_INVALID (1u << 8)
+#define PCHIE_ANCHOR_C_LIVE_LOCK (1u << 9)
+#define PCHIE_ANCHOR_C_UNSTAMPED_LOCK (1u << 10)
+typedef struct {
+    pchie_anchor_state state;
+    uint32_t conditions;
+    size_t records;      /* parseable records in anchors.log */
+    size_t covered;      /* tree size of the newest verified STH (0 when none) */
+    int key_read;        /* the signing key file parsed */
+    uint32_t key_next_q; /* valid when key_read */
+    int have_used_q;     /* at least one persisted STH signature was read */
+    uint32_t max_used_q; /* highest one-time leaf index in any persisted STH */
+    uint32_t burned_leaves;
+    char detail[512];
+} pchie_anchor_report;
+const char *pchie_anchor_state_name(pchie_anchor_state s);
+/* Classify a log directory without changing anything. False only when the directory cannot
+ * be read at all; the classification is in *rep either way. */
+bool pchie_anchor_inspect(const char *dir, pchie_anchor_report *rep, const char **err);
+typedef struct {
+    /* Permit reclaiming lock files that carry no holder stamp. Such files predate C1 (or were
+     * left by a writer that died before stamping); reclaiming one is an operator decision,
+     * never the default, because a live pre-C1 writer cannot be distinguished from a dead one. */
+    int allow_unstamped;
+} pchie_anchor_recover_opts;
+/* Recover an INTERRUPTED log to COMPLETED. Refuses (false, *err, rep filled) for ACTIVE,
+ * INCONSISTENT and MISSING. On success *rep describes the final, re-inspected state. */
+bool pchie_anchor_recover(const char *dir, const pchie_anchor_recover_opts *opts, pchie_anchor_report *rep,
+                          const char **err);
 
 int pchie_anchor_main(int argc, char **argv);
 #endif
