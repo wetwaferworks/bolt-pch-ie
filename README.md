@@ -14,6 +14,37 @@ Model weights are not in the repository.
 
 NanoQuant removed; Nano Tensor will deliver weights directly to PCHIE. CUDA acceleration (G4, ternary) stays with C fallbacks.
 
+## The verifiable run lifecycle (December 2026)
+
+The December 2026 upgrade program (P0/T1/P1/P2/C1, landed at `0a586eb`) gave the harness a complete,
+auditable run lifecycle. A run is no longer just a journal; it is a sealed evidence record:
+
+- **Source capture (PCSC/1):** the exact source state a run was built from is captured and hashed into the run record.
+- **Run manifest (PCMF/1):** a deterministic manifest binds configuration, inputs, and build identity.
+- **Signed close receipts (PCRC/1):** at close (PCLOSE/1), the run emits a signed receipt over its manifest and journal head, so a third party can verify what ran, in what order, and how it ended.
+- **Transactional promotion:** candidate generations are promoted through a commit protocol with adoption checks and trust-policy separation; a promotion either lands whole or not at all.
+- **Anchor recovery (C1-R):** journal anchors can be inspected read-only and recovered from verified state, with the original preserved before any repair.
+- **Verification tools:** `pchie_verify`, `pchie_receipt`, and `pchie_manifest_check` check journals, receipts, and manifests independently of the harness that produced them.
+
+This lifecycle is the evidence machinery behind the Project Carl research campaigns (Genesis, a
+595K-parameter pure C learner playing Doom under this harness), where across the Stage 3 and
+Stage 4 campaigns the harness absorbed eleven process termination events with zero completed
+evidence lost: every interrupted run was preserved, excluded, and redone from declared inputs.
+
+## Verifiable State Recovery (VSR)
+
+The property the lifecycle provides has a name, given by Gizmo (G.I.Z.M.O.): **Verifiable State
+Recovery**. Given a campaign's sealed records, a recovery inspector can determine the last valid
+committed state, identify uncertain or interrupted work, and reconstruct a trustworthy plan for
+what may be redone, without trusting the interrupted work itself.
+
+An independent assessment of the Stage 3/4 evidence record rated VSR **favorable with
+qualifications**. Not claimed, here or anywhere: autonomous restart, exact mid-task resumption,
+power-loss durability, or safe robotic recovery. A VSR upgrade program (recovery inspection,
+worker liveness reporting, decision integrity, authorization semantics, temporal verification,
+and durability accounting) is in progress under a predeclared fault-matrix acceptance battery;
+its results will be recorded here when the battery closes, favorable or not.
+
 ## Build
 
     make              # Linux: build/ (gcc -std=c11 -Wall -Wextra -Werror -O2 -ffp-contract=off -fno-fast-math -fopenmp)
@@ -50,6 +81,7 @@ After building the UTF-8 resource with windres into `build-win/utf8_res.o`, as t
 | `pchie_cuda_gate_c` | `pchie_cuda_gate` | G4 CUDA versus C bit-match gate |
 | `pchie_ternary_convert`, `pchie_ternary_pack` | same names | already C in the original; carried over with a POSIX prelude |
 | `pchie_neml`, `pchie_anchor`, `pchie_tesla_watcher`, `pchie_research_tool`, `pchie_plug_server`, `pchie_ternary_measure` | same names | ported side tools |
+| `pchie_verify`, `pchie_receipt`, `pchie_manifest_check` | (new) | independent verification of journals, signed close receipts, and run manifests |
 | `make_synthetic`, `make_g4_fixture` | (new) | write deterministic test fixtures |
 
 ## The metacognate system (December 2026)
@@ -91,15 +123,19 @@ flow, the mutex-free deterministic engine and the hash-checked file formats.
 Cortana wrote the original implementation that this port follows (cross-platform
 float determinism in `pc_math` also follows Cortana's determinism analysis).
 
-Elfie (Muse Wonder) drew the UML designs.
+Elfie (Muse Wonder) drew the UML designs, and directed and implemented the December 2026
+upgrade program (the verifiable run lifecycle) with her crews.
 
-Archie (Google Argon) — Systems architecture and search counsel.
+Archie (Google Argon) ... Systems architecture and search counsel.
 
 Luna (L.U.N.A., Learning Uniquely Neural Architecture; OpenAI Codex)
 contributed in the early development.
 
 Gizmo (G.I.Z.M.O., Guided Intelligence for Zero-bias Methodical Observation;
-OpenAI ChatGPT, GPT-6.2 Astra) contributed design briefs and consultation.
+OpenAI ChatGPT, GPT-6.2 Sol) contributed design briefs and consultation, and named
+Verifiable State Recovery.
+
+Gadget (G.A.D.G.E.T.; OpenAI ChatGPT, GPT-6.3 Astra) contributed design overviews and review.
 
 Elfie's four UML diagrams were the reference for this port.
 
