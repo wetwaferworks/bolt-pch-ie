@@ -25,7 +25,7 @@ Source of record: JD's hands-on audit of bolt-pch-ie on 2026-12-24 (GitHub and N
 
 - **Classification:** Low
 - **Status:** Confirmed (verified in the audit record)
-- **Locations:** src/core/chain.c, `size_t cap = b->cap ? b->cap : 64;` in pchie_bytes_put; src/anchor/anchor_recovery.c, twice, `2 * cap_sizes : 64`; src/harness/glimmer_process.c, `l->cap ? l->cap * 2 : 64`
+- **Locations:** src/core/chain.c:30, `size_t cap = b->cap ? b->cap : 64;`; src/anchor/anchor_recovery.c:286 and :311, `2 * cap_sizes : 64`; src/harness/glimmer_process.c:193, `l->cap ? l->cap * 2 : 64` (exact lines verified by Crew F at 3b55247, finding F-001, which found 17 further sites by sweep: src/common.c:38, src/harness/pet_seat.c:23, src/hemi_driver.c:402, src/hemi_driver.c:587, src/hemi_set.c:237, src/hemi_spawn.c:33, src/maze/headless_maze.c:48, src/neml/neml.c:411, src/research/research_layers.c:193, src/runtime/g4_hemi_backend.c:91, src/runtime/gguf.c:371, src/ternary_folder.c:196, src/vision/interleave_vision.c:44, accel/cuda/g4_cuda_backend.c:104, tests/test_minijson_limits.c:31, tests/test_tesla_stream.c:90. Total 21 sites; no named initial-capacity constant exists anywhere in the tree. Five further bare `: 64` occurrences were reviewed by Crew F and excluded as non-capacity values.)
 - **Affected behavior:** The initial and minimum capacity floor (64) before doubling is a bare literal, defined nowhere. The three sites serve different structures, so whether the floor should be one shared constant or per-structure constants is an open scope question, JD's to settle at remediation time.
 - **Proposed correction:** Introduce a named minimum capacity constant (or constants) in the appropriate header(s).
 - **Acceptance test:** The literal no longer appears at the sites; behavior identical on the existing test battery.
@@ -33,7 +33,7 @@ Source of record: JD's hands-on audit of bolt-pch-ie on 2026-12-24 (GitHub and N
 ### JD-F2: pchie_ncm_bind is a validation wall
 
 - **Classification:** Low
-- **Status:** Confirmed (counts verified in the audit record: 51 lines, 15 `return false` exits; Crew F re-verifies at 3b55247)
+- **Status:** Confirmed (counts verified in the audit record and re-verified by Crew F at 3b55247, finding F-003: the function spans src/core/ncm.c:193 to :313 at this commit, 121 lines, with the 15 `return false` exits at lines 205, 210, 216, 221, 226, 232, 237, 242, 249, 257, 263, 271, 282, 305, 310 and 1 `return true` at :312. JD's 51-line count is exact at the pre-format parent 628754f, lines 154 to 204, same 15 exits; the format commit's Allman expansion accounts for the growth.)
 - **Location:** src/core/ncm.c, pchie_ncm_bind
 - **Affected behavior:** Roughly the first half of the function is validation guards (span length, NaN score, negative tokens, concept id range, head checks, precondition, id collisions) fused with the binding action in one block. Readability and reviewability suffer; JD's words: "just big block meh."
 - **Proposed correction:** Decompose into a validation stage and a binding stage (JD's own hand-restructured version demonstrates the target shape).
@@ -93,14 +93,14 @@ Source of record: JD's hands-on audit of bolt-pch-ie on 2026-12-24 (GitHub and N
 - **Affected behavior:** JD's rule: a struct is initialized at declaration (`= {0}` or a full declared initializer), never declared bare and then memset. The memset form is equivalent here but contradicts the house rule and costs a call.
 - **Proposed correction:** Initialize at declaration. Crew F samples the tree for the declare-then-memset pattern's frequency.
 - **Acceptance test:** Pattern gone from remediated files; behavior unchanged.
-- **Formalization (JD, 2026-12-24):** this instance is the seed of a formal tree-wide rule, stated in full under Standing rules below. Crew F owns the rule for the audit and is conducting a full census: every declare-then-memset instance in the first-party tree enters this register as a rule violation lead with exact locations. Crews A, B, and E (and Wave 2 crews C, D, G) also report every instance in their territories.
+- **Formalization (JD, 2026-12-24):** this instance is the seed of a formal tree-wide rule, stated in full under Standing rules below. Crew F owns the rule for the audit and has completed the full census (finding F-002): 206 declare-then-memset instances tree-wide (src/ 96, tests/ 80, tools/ 30, none in include/, fuzz/, accel/), each with exact declaration and memset lines in the census table appended to PCHIE-SOURCE-AUDIT-REPORT.md. This seed instance is census row M-012. Crew B's src/ scan (B-011) listed 92 instances under a narrower adjacency method and is a subset floor; the two counts differ by method, and Crew F's census is the authoritative list. Crews A and E (and Wave 2 crews C, D, G) also report every instance in their territories.
 
 ### JD-F9: Struct definitions not one field per line (htn.h)
 
 - **Classification:** Low
-- **Status:** Confirmed (verified in the audit record; Crew F re-verifies exact lines at 3b55247 and samples other headers)
-- **Location:** include/pchie_c/htn.h, pchie_htn_method_desc (fields share lines: `const uint32_t *subtasks; size_t n_subtasks;` on one line, three fields on the next)
-- **Affected behavior:** The neighboring pchie_htn_method struct in the same header keeps one field per line, so the file disagrees with itself. JD's rule: one field per line in definitions, as in initializers.
+- **Status:** Confirmed at the pre-format parent; NOT PRESENT at the reviewed commit. Closed by the baseline format commit itself; preserved here as history, per the directive's rule that no historical finding is erased. (Verified by Crew F at 3b55247, finding F-006.)
+- **Location:** As recorded by JD from the tree he read: include/pchie_c/htn.h, pchie_htn_method_desc (fields sharing lines: `const uint32_t *subtasks; size_t n_subtasks;` on one line, three fields on the next). At the reviewed commit 3b55247 the struct occupies include/pchie_c/htn.h:79 to :91, one field per line, and a tree-wide search for two typed declarations on one line returns zero hits in first-party headers and .c files. JD's reading is verified against the parent 628754f, where the shared lines exist in pchie_htn_method_desc and in pchie_htn_domain; commit 3b55247 changed htn.h by 106 insertions and 47 deletions and split every shared line.
+- **Affected behavior:** At the parent, the neighboring pchie_htn_method struct in the same header kept one field per line, so the file disagreed with itself. JD's rule: one field per line in definitions, as in initializers. At the reviewed commit the divergence no longer exists.
 - **Proposed correction:** One field per line in struct definitions tree-wide.
 - **Acceptance test:** Definitions conform; the format configuration or a check enforces it where expressible.
 
@@ -237,7 +237,7 @@ Full text and evidence: PCHIE-API-CONTRACT-REVIEW.md (the crew's review) and the
 
 - **Classification:** Low
 - **Status:** Confirmed as rule-violation leads for Crew F's tree-wide census (method stated by Crew B; five instances additionally verified by direct reading: src/anchor/anchor.c:1250-1251, src/anchor/anchor.c:1874-1875, src/trace/retry.c:211-212, src/ternary/pchie_gguf_reader.c:322-324, src/ternary/pchie_ternary_convert.c:267-274)
-- **Method:** Scan of src/**/*.c for `memset(&var, 0, sizeof ...)` where a bare declaration of var immediately precedes it and the memset is the first touch of var. 96 such memset sites exist in src/; 92 matched the bare-declaration pattern. This list is a floor for src/, not a completeness claim for wider separations; Crew F's census is authoritative tree-wide. Separately noted, not counted: 34 sites of `memset(out, 0, sizeof(*out))` on caller-provided out pointers; disposition is JD's and Crew F's. The seed instance is JD-F8 (src/core/ncm.c:285, 286). Note the same struct is initialized at declaration, in compact form, at src/core/ncm.c:267, two dozen lines from the violation.
+- **Method:** Scan of src/**/*.c for `memset(&var, 0, sizeof ...)` where a bare declaration of var immediately precedes it and the memset is the first touch of var. 96 such memset sites exist in src/; 92 matched the bare-declaration pattern. This list is a floor for src/, not a completeness claim for wider separations; Crew F's census is authoritative tree-wide. (Reconciliation, added when the census landed: Crew F's census, finding F-002, counts 96 instances in src/ under its wider pairing method, which reconciles exactly against all 209 tree-wide `memset(&name, 0, ...)` calls; the 4-instance difference from this list is the pairing window, and every instance in this list appears in the census.) Separately noted, not counted: 34 sites of `memset(out, 0, sizeof(*out))` on caller-provided out pointers; disposition is JD's and Crew F's. The seed instance is JD-F8 (src/core/ncm.c:285, 286). Note the same struct is initialized at declaration, in compact form, at src/core/ncm.c:267, two dozen lines from the violation.
 - **Instances (file: declaration line, memset line):**
   - src/anchor/anchor.c: 1250, 1251; 1874, 1875
   - src/anchor/anchor_cli.c: 1171, 1172; 1282, 1283; 1369, 1370
@@ -294,3 +294,117 @@ Full text and evidence: PCHIE-API-CONTRACT-REVIEW.md (the crew's review) and the
 - **Proposed correction:** None. Recorded so Phase 4 remediation copies in-tree patterns rather than importing new ones.
 - **Acceptance test:** None (informational).
 
+
+## Crew F findings: JD Style and maintainability (landed 2026-12-24)
+
+Full text and evidence: the crew findings file held by the coordinator; summary in the Workstream F section of PCHIE-SOURCE-AUDIT-REPORT.md, whose appendix carries the full census table. Count: 12 findings plus the 206-row census. Critical 0, High 0, Medium 0, Low 7 (F-001, F-002, F-003, F-004, F-005, F-007, F-008), Low and Suspected 1 (F-009), Informational 3 (F-006, F-011, F-012), Informational and Suspected 1 (F-010). Tooling: clang-format 18.1.3 in check mode only; no source modified; compilation and test-suite runs NOT RUN by this crew (outside its charter, and no finding depends on them).
+
+### F-001: Unnamed minimum capacity 64 in the grow idiom, 21 sites
+
+- **Classification:** Low
+- **Status:** Confirmed (this is JD-F1 with its full extent)
+- **Locations:** JD's four named sites: src/core/chain.c:30; src/anchor/anchor_recovery.c:286; src/anchor/anchor_recovery.c:311; src/harness/glimmer_process.c:193. Seventeen further sites found by sweep: src/common.c:38, src/harness/pet_seat.c:23, src/hemi_driver.c:402, src/hemi_driver.c:587, src/hemi_set.c:237, src/hemi_spawn.c:33, src/maze/headless_maze.c:48, src/neml/neml.c:411, src/research/research_layers.c:193, src/runtime/g4_hemi_backend.c:91, src/runtime/gguf.c:371, src/ternary_folder.c:196, src/vision/interleave_vision.c:44, accel/cuda/g4_cuda_backend.c:104, tests/test_minijson_limits.c:31, tests/test_tesla_stream.c:90. Total 21 (19 in src/ and accel/, 2 in tests/). No named initial-capacity constant exists anywhere in the tree (INIT_CAP, INITIAL_CAP, DEFAULT_CAP, MIN_CAP searched: zero hits). Five further bare `: 64` occurrences were reviewed and excluded as non-capacity values (src/hemi_driver.c:179; src/hemi_world.c:44, 45, 46, 47; tests/test_ternary_research.c:399).
+- **Affected behavior:** None functional. A reader cannot tell whether the 21 bare 64s are one shared policy or 21 independent choices.
+- **Proposed correction:** One named constant per owning module, or one shared constant in an appropriately scoped header, used at all 21 sites.
+- **Acceptance test:** Grep for the ternary capacity pattern returns zero bare `: 64` capacity fallbacks; full test suite result unchanged.
+
+### F-002: Declare-then-memset census: 206 struct instances tree-wide
+
+- **Classification:** Low (rule violation, maintainability), every instance
+- **Status:** Confirmed
+- **Locations:** All 206 instances, each with declaration and memset lines, type, and variable, are in the census table (M-001 to M-206) appended to PCHIE-SOURCE-AUDIT-REPORT.md. By directory: src/ 96, tests/ 80, tools/ 30, include/ 0, fuzz/ 0, accel/ 0. The seed instance (JD-F8) is M-012.
+- **Method:** Comment-stripped and string-stripped search for `memset(&NAME, 0, sizeof ...)` and the bare-name form over all first-party .c and .h files; pairing to the nearest preceding bare declaration of the same name within 300 lines, no pair crossing a function boundary. Reconciliation is exact: a raw grep returns 209 tree-wide `memset(&name, 0, ...)` calls, all with sizeof sizes; 206 are census instances and 3 are documented mid-function resets in tests/test_body.c (memsets at lines 231, 241, 441 of a variable whose first memset, line 216, is census instance M-101). Every instance with a declaration-to-memset gap of 6 or more lines in src/ and tools/ was read in context.
+- **Stated blind spots (Crew F, verbatim in substance):** memset through a pointer alias or of a pointed-to struct (the *_init idiom) is deliberately excluded as out of the rule's scope; zeroing by a non-memset route was not searched; a declaration and memset separated by more than 300 lines, or in a form both passes missed, could escape, with the 209-occurrence reconciliation bounding the risk; 21 memsets zeroing just-declared arrays are documented separately and excluded (arrays are not structs), plus 4 array resets in tests/test_body.c.
+- **Affected behavior:** None functional identified; in every inspected instance the memset is the variable's first initialization and precedes any read. A full use-before-initialization analysis belongs to Crew A; this census makes no correctness claim beyond the inspected spots.
+- **Proposed correction:** Convert each instance to initialization at declaration, = {0} or the expanded field-by-field exemplar form where fields are then set individually.
+- **Acceptance test:** The census detector re-run after remediation returns zero struct instances; full test suite result unchanged.
+
+### F-003: pchie_ncm_bind at 3b55247: 121 lines, 15 return-false exits
+
+- **Classification:** Low
+- **Status:** Confirmed (this is JD-F2 with its counts fixed at the reviewed commit; see the JD-F2 entry)
+- **Location:** src/core/ncm.c:193 to :313. The 15 `return false` exits are at lines 205, 210, 216, 221, 226, 232, 237, 242, 249, 257, 263, 271, 282, 305, 310; `return true` at :312.
+- **Affected behavior:** None. Maintainability: one function carrying 15 validation exits is a candidate for a validation-helper split; its error strings repeat ("add_method" at :281, :304, :309 for three different failure points; the string aspect is Crew B's B-006).
+- **Proposed correction:** Extract the precondition checks into a static validation helper; give each failure point a distinct error string.
+- **Acceptance test:** Line and exit counts re-measured; existing ncm tests pass unchanged; each failure point produces a distinct error string.
+
+### F-004: Fixed-size name buffers in ncm.c with unexplained sizes
+
+- **Classification:** Low
+- **Status:** Confirmed (JD-F5 and JD-F6, jointly with Crew B's B-008)
+- **Locations:** src/core/ncm.c:251 `char tname[48]` (longest possible output 23 bytes); src/core/ncm.c:274 `char idbuf[16]` (longest possible output 11 bytes). Both snprintf with sizeof, so neither can overflow.
+- **Affected behavior:** None identified; the sizes are unexplained magic values.
+- **Proposed correction:** Size each buffer from the format it holds, or add a named constant with a one-line derivation comment (JD's suggested name for the id buffer: MAX_ID_BUF).
+- **Acceptance test:** Buffer-size expressions at both sites are self-deriving or named; existing ncm tests pass unchanged.
+
+### F-005: size_t ml = strlen(nm) + 5 in ncm.c
+
+- **Classification:** Low
+- **Status:** Confirmed (JD-F7)
+- **Location:** src/core/ncm.c:277; the malloc is at :278, the snprintf at :284.
+- **Affected behavior:** None; the arithmetic is correct (4-char prefix "ncm:" plus terminator). The bare 5 is unexplained at the site and silently becomes wrong if the prefix changes.
+- **Proposed correction:** Write the size as strlen(nm) + sizeof "ncm:".
+- **Acceptance test:** No bare + 5 remains at the site; existing ncm tests pass unchanged.
+
+### F-006: Seed item (f), htn.h shared field lines: NOT PRESENT at 3b55247
+
+- **Classification:** Informational
+- **Status:** Confirmed (as a negative result at this commit; JD-F9 carries the full record)
+- **Evidence:** pchie_htn_method_desc occupies include/pchie_c/htn.h:79 to :91 at 3b55247, one field per line; the refined tree-wide search for a line carrying two typed declarations returns zero hits in first-party headers and .c files. JD's reading is verified against the parent 628754f, where the shared lines exist; the format commit resolved it.
+- **Proposed correction:** None. Recorded so the register does not carry a stale finding.
+- **Acceptance test:** NOT RUN (nothing to correct); the zero-hit search is the standing check.
+
+### F-007: Comma-separated multi-variable declarations in headers: 504 pattern hits in include/
+
+- **Classification:** Low
+- **Status:** Confirmed (as a pattern count; method stated by Crew F)
+- **Locations:** 504 lines across 66 header files in include/ match one declaration statement naming two or more variables. Verified examples: include/pchie_c/anchor.h:164 (`size_t n, cap;`); include/pchie_c/ascii_obs.h:14; include/pchie_c/budget_harness.h:13 (six variables on one line); include/pchie_c/budget_harness.h:31 (four on one line). The pattern also appears 7 times in src/ headers and 2 times in tests/ headers.
+- **Affected behavior:** None functional. Distinct from F-006: no two declarations share a line at this commit, and clang-format neither creates nor removes this pattern, so it survives the format pass untouched. It runs against the same one-name-per-line spirit as JD's exemplar standard: a reader scanning for one field can miss the later names, and a per-variable comment cannot attach.
+- **Proposed correction:** Split comma-separated declarations to one variable per line as files are next touched; no mass rewrite in this audit.
+- **Acceptance test:** Pattern count in include/ reported again after any remediation pass; no PASS or FAIL is claimed by this finding.
+
+### F-008: Magic-number density in production and tool sources: measurement
+
+- **Classification:** Low
+- **Status:** Confirmed (as a measurement; no threshold verdict claimed)
+- **Method:** All 125 .c files under src/, accel/, fuzz/, tools/ (tests excluded); comments, string and char literals stripped; preprocessor lines skipped; literals equal to 0 or 1 excluded. The count is an upper-bound density, because a text method cannot separate data values from policy values.
+- **Result:** 7,508 bare literals over 69,825 lines, 107.5 per 1,000 lines. Densest files are SHA-256 constant tables (src/sha256.c, 1,146.2 per 1,000; src/ternary/pj_sha256.c, 1,126.0 per 1,000), which the density does not indict, and a numerical kernel (src/pc_math.c, 401.3). First candidates for a human naming pass: src/vision/visnav.c (170 literals, 283.8 per 1,000) and src/harness/pet_seat.c (182 literals, 260.4 per 1,000). Worst by raw count: tools/pchie_ternary_measure.c 437, src/anchor/anchor.c 408, src/core/receipt.c 307.
+- **Affected behavior:** None. This finding hands Crews A and G a ranked reading list; it asserts no specific literal is wrong.
+- **Proposed correction:** A human pass over src/vision/visnav.c and src/harness/pet_seat.c first, naming policy values and leaving data values bare.
+- **Acceptance test:** NOT RUN. Re-measurement with the same method after any naming pass is the comparison.
+
+### F-009: Compressed one-line struct initializers diverge from JD's exemplar form
+
+- **Classification:** Low
+- **Status:** Suspected (the count is a pattern sample; every named example is Confirmed by direct read)
+- **Locations (confirmed examples):** src/core/ncm.c:267 (the very declaration JD hand-restructured into the exemplar, `pchie_htn_task_desc td = {tid, tname, true, NULL, 0, NULL, 0};`); src/core/search.c:49 (9 fields, all bare values); src/core/minijson.c:608; src/core/chain.c:787; src/core/join.c:190; src/core/pch_stack.c:1092; src/auth/stream_auth.c:506, :511, :516.
+- **Affected behavior:** None functional. Positional one-line initializers are the fragile form: inserting a field in the struct silently rebinds every value after it, and no value carries its field name. A grep upper bound (three or more comma-separated items in braces on one line, all first-party .c files) is 541 lines, but that pattern also matches array initializers and character tables, so the struct-only count is NOT claimed; an exact count needs a compiler AST pass.
+- **Proposed correction:** Expand multi-field struct initializers to the exemplar form as files are next touched, starting with config structs whose values are bare numbers (src/core/search.c:49 first).
+- **Acceptance test:** NOT RUN by Crew F. A struct-aware recount (compiler AST) would be needed for an exact figure.
+
+### F-010: Comment audit sample: two provenance claims cannot be verified from this tree
+
+- **Classification:** Informational
+- **Status:** Suspected (the claims may be true; this tree cannot establish them)
+- **Sample:** Every comment in src/core/ncm.c, include/pchie_c/htn.h, src/core/chain.c, src/anchor/anchor_recovery.c, src/harness/glimmer_process.c, with checkable claims checked at the code site. Sampled comments verify accurate where checkable (src/core/ncm.c:129; src/harness/glimmer_process.c:623).
+- **Locations:** src/core/chain.c:1 (header comment claiming the port produces the "Same bytes in the same order as the C++") and include/pchie_c/htn.h:8 ("Error text is the C++ text exactly"): no C++ original exists in this tree, so neither exactness claim can be verified or refuted from the audited source; per the directive, these are unsupported inside the repository an evaluator would download. Also src/core/chain.c:91, elliptical to the point of confusion on a standalone read. A tree-wide marker scan found no TODO or FIXME debt in src/; the only TODO token is the deliberate PCHIE_PET_NEEDS_TODO placeholder (include/pchie_c/pet_session.h:51 and :66).
+- **Affected behavior:** None functional. Documentation credibility only.
+- **Proposed correction:** Point both provenance claims at the parity evidence (the parity/ directory or the specific golden tests), or soften them to name the original implementation without an exactness claim.
+- **Acceptance test:** Each exactness claim in a header comment names a checkable artifact in the repo.
+
+### F-011: JD Style conformance at 3b55247: 317 of 317 first-party files are exact fixed points
+
+- **Classification:** Informational
+- **Status:** Confirmed
+- **Evidence:** The tree's own .clang-format is byte-identical to the validated JD Style config. clang-format 18.1.3 run as --dry-run --Werror over all 317 first-party .c and .h files: 317 conformant, 0 non-conformant. The format crew's fixed-point claim is VERIFIED at this commit. peachy (excluded): 44 files, 0 conformant, recorded as a measurement, never as a failure. Method note: the check proves the tree and the config agree exactly; it does not prove the config captures all of JD Style (the config's own header lists what it cannot express).
+- **Proposed correction:** None.
+- **Acceptance test:** CITED (the check above is the test; re-run at any later commit to re-verify).
+
+### F-012: Source size and leading-whitespace measurements (measurements only, no token claim)
+
+- **Classification:** Informational
+- **Status:** Confirmed (as byte and character counts)
+- **Evidence:** First-party 317 files: 4,061,817 bytes; 4,061,803 characters; 119,919 lines. Leading-whitespace characters 194,562, which is 4.79 percent of all characters: 178,215 tabs and 16,347 spaces (the residual leading spaces are continuation alignment the config produces deliberately). peachy (excluded): 422,725 bytes, 30,992 leading-whitespace characters (7.33 percent), all spaces. JD's earlier 11.4 percent figure was spaces share on the pre-format tree, a different metric, so no reduction percentage is derived.
+- **Token statement:** No tokenizer measurement was available to this crew and none is claimed; whitespace is not equated with tokens anywhere in this workstream. Tokenizer-specific token counts: NOT RUN.
+- **Proposed correction:** None.
+- **Acceptance test:** None (measurements).

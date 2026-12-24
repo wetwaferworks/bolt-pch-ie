@@ -154,6 +154,18 @@ Headline results, most serious first:
 - Three public functions accept err and never write it, deliberately but undisclosed in their headers (B-004, Medium): pchie_verify_bundle, pchie_verify_bundle2, pchie_anchor_inspect.
 - Also recorded: no machine-readable error codes and five coexisting error idioms (B-007, Low); the ncm.c magic values with exact lines (B-008, Low; JD-F5, JD-F6, JD-F7); a self-contradictory thread contract in kv_pool.h (B-009, Low, cross-referenced for Crew D); an ownership question left as a literal question mark in anchor.h (B-010, Low); 92 declare-then-memset instances in src/ with exact line pairs (B-011, Low), a floor for Crew F's tree-wide census; minijson bookkeeping fields in a public struct (B-012, Informational); and the in-tree safe patterns Phase 4 should copy (B-013, Informational).
 
+### Workstream F: JD Style and maintainability (landed 2026-12-24)
+
+Findings F-001 to F-012 in the register: 12 findings. Critical 0, High 0, Medium 0, Low 7, Low and Suspected 1, Informational 3, Informational and Suspected 1. Plus the 206-row declare-then-memset census, appended to this report as Appendix A. Tooling: clang-format 18.1.3 in check mode only. Compilation and test-suite runs: NOT RUN by this crew (outside its tooling-and-sampling charter; no finding depends on them). Tokenizer token counts: NOT RUN (no tokenizer measurement available; none claimed, per the directive).
+
+Headline results:
+
+- JD Style conformance is exact at the reviewed commit: 317 of 317 first-party files are clang-format fixed points under the tree's own .clang-format, byte-identical to the validated JD Style config (F-011, Informational, Confirmed). The format crew's fixed-point claim is VERIFIED. peachy (excluded) measures 0 of 44 conformant, recorded as a measurement, never a failure.
+- The declare-then-memset census (F-002, Low, Confirmed): 206 instances tree-wide (src/ 96, tests/ 80, tools/ 30), reconciling exactly against all 209 tree-wide `memset(&name, 0, ...)` calls (the other 3 are documented mid-function resets). JD's seed instance is census row M-012. Detection method and its blind spots are stated in full in the register entry.
+- The unnamed minimum capacity 64 stands at 21 sites, not 4 (F-001, Low, Confirmed): JD's named sites verified, 17 more found by sweep, and no named initial-capacity constant exists anywhere in the tree.
+- Seed verifications: ncm_bind's 15 exits CONFIRMED, its line count corrected to 121 at this commit (51 exact at the parent; F-003); the ncm.c buffers and the +5 CONFIRMED (F-004, F-005); the htn.h shared-field-lines finding NOT PRESENT at this commit, resolved by the format commit itself, with JD's reading verified against the parent (F-006; register JD-F9 updated accordingly).
+- Also recorded: comma-separated multi-variable declarations at 504 pattern lines across 66 headers in include/, a pattern the format pass does not touch (F-007, Low); a magic-number density measurement with an honestly stated upper-bound method, handing Crews A and G a ranked reading list headed by src/vision/visnav.c and src/harness/pet_seat.c (F-008, Low); compressed one-line struct initializers diverging from JD's exemplar form, with confirmed examples and the exact count expressly NOT claimed (F-009, Low, Suspected); two C++ exactness claims in comments that this tree cannot verify (F-010, Informational, Suspected); and the size and whitespace measurements: 4,061,817 bytes, leading whitespace 4.79 percent of characters (178,215 tabs, 16,347 spaces), with no token claim made (F-012, Informational, Confirmed).
+
 ## Deliverables status
 
 | Deliverable | Status |
@@ -173,3 +185,217 @@ Headline results, most serious first:
 - Nothing in Phases 1 and 2 modifies source, weakens an acceptance criterion, or certifies the architecture. Findings go to JD for Phase 6 review and ratification; remediation (Phase 4) requires JD's separate authorization.
 
 Credit: Elfie, Grok Bot, Gizmo.
+
+## Appendix A: Declare-then-memset census (finding F-002), 206 instances
+
+Carried verbatim from Crew F's findings appendix. Each row: one struct variable declared bare and first initialized by memset(&var, 0, sizeof var). M-012 is the seeded instance, register item JD-F8. Method and limitations: see F-002 in the register.
+
+| ID | File | Declared (line) | memset (line) | Type | Variable |
+|---|---|---|---|---|---|
+| M-001 | src/anchor/anchor.c | 1250 | 1251 | pchie_ratchet_file_result | R |
+| M-002 | src/anchor/anchor.c | 1874 | 1875 | pchie_hbs_key | k |
+| M-003 | src/anchor/anchor_cli.c | 1171 | 1172 | packet | p |
+| M-004 | src/anchor/anchor_cli.c | 1282 | 1283 | packet | p |
+| M-005 | src/anchor/anchor_cli.c | 1369 | 1370 | packet | p |
+| M-006 | src/anchor/anchor_recovery.c | 255 | 256 | pchie_hbs_key | k |
+| M-007 | src/auth/stream_auth.c | 521 | 522 | pchie_stream_auth_parse | p |
+| M-008 | src/auth/stream_auth.c | 779 | 780 | pchie_simulated_quote | q |
+| M-009 | src/auth/stream_auth.c | 782 | 783 | pchie_measurement_set | m |
+| M-010 | src/core/htn.c | 119 | 120 | pchie_htn_state | t |
+| M-011 | src/core/htn.c | 566 | 567 | pchie_htn_state | saved |
+| M-012 | src/core/ncm.c | 285 | 286 | pchie_htn_method_desc | md |
+| M-013 | src/core/pch_stack.c | 382 | 383 | pchie_puct_checkpoint | staged |
+| M-014 | src/core/pch_stack.c | 899 | 900 | pchie_err | e |
+| M-015 | src/core/pch_stack.c | 1081 | 1082 | pchie_err | e |
+| M-016 | src/core/pch_stack.c | 1110 | 1111 | pchie_err | e |
+| M-017 | src/core/pch_stack.c | 1225 | 1226 | pchie_err | e |
+| M-018 | src/core/receipt.c | 985 | 986 | pchie_trust_key | k |
+| M-019 | src/core/receipt.c | 1048 | 1049 | pchie_trust_require | rq |
+| M-020 | src/core/rl_flags.c | 11 | 12 | pchie_rl_flags | f |
+| M-021 | src/core/rl_flags.c | 62 | 63 | pchie_rl_parse_result | r |
+| M-022 | src/core/rl_flags.c | 190 | 191 | pchie_rl_parse_result | r |
+| M-023 | src/core/search.c | 89 | 90 | pchie_puct_node | n |
+| M-024 | src/core/search.c | 475 | 476 | pchie_leaf_context | c |
+| M-025 | src/harness/body.c | 328 | 329 | pchie_anim_state | anim |
+| M-026 | src/harness/body.c | 762 | 763 | pchie_body_state | st |
+| M-027 | src/harness/glimmer_process.c | 98 | 99 | SECURITY_ATTRIBUTES | sa |
+| M-028 | src/harness/glimmer_process.c | 110 | 111 | STARTUPINFOA | si |
+| M-029 | src/harness/glimmer_process.c | 117 | 118 | PROCESS_INFORMATION | pi |
+| M-030 | src/harness/glimmer_process.c | 445 | 446 | SECURITY_ATTRIBUTES | sa |
+| M-031 | src/harness/glimmer_process.c | 458 | 459 | STARTUPINFOA | si |
+| M-032 | src/harness/glimmer_process.c | 465 | 466 | PROCESS_INFORMATION | pi |
+| M-033 | src/harness/reflect.c | 388 | 389 | pchie_avatar_record | rec |
+| M-034 | src/hemi_driver.c | 103 | 104 | ternary_ptn1_view | v |
+| M-035 | src/hemi_driver.c | 232 | 233 | ternary_source_file | src |
+| M-036 | src/hemi_driver.c | 255 | 256 | tail_tensor | t |
+| M-037 | src/hemi_driver.c | 952 | 953 | tables | TT |
+| M-038 | src/hemi_driver.c | 952 | 954 | tables | TH |
+| M-039 | src/hemi_driver.c | 1281 | 1282 | runner | R |
+| M-040 | src/hemi_set.c | 248 | 249 | pchie_hemi_tally | t |
+| M-041 | src/hemi_spawn.c | 183 | 184 | STARTUPINFOW | si |
+| M-042 | src/hemi_spawn.c | 186 | 187 | PROCESS_INFORMATION | pi |
+| M-043 | src/maze/gauntlet.c | 144 | 145 | pchie_gauntlet_diff | d |
+| M-044 | src/maze/headless_maze.c | 415 | 416 | pchie_research_view | v |
+| M-045 | src/maze/headless_maze.c | 549 | 550 | pchie_err | e |
+| M-046 | src/maze/headless_maze.c | 815 | 816 | pchie_mirror_fork | fork |
+| M-047 | src/maze/headless_maze.c | 1257 | 1258 | pchie_tesla_wrap | wrap |
+| M-048 | src/mcp/mcp_stdio.c | 159 | 160 | SECURITY_ATTRIBUTES | sa |
+| M-049 | src/mcp/mcp_stdio.c | 191 | 192 | STARTUPINFOEXW | si |
+| M-050 | src/mcp/mcp_stdio.c | 199 | 200 | PROCESS_INFORMATION | pi |
+| M-051 | src/neml/neml.c | 65 | 66 | pchie_neml_event | e |
+| M-052 | src/neml/neml.c | 81 | 82 | pchie_neml_receipt | rc |
+| M-053 | src/neml/neml.c | 114 | 115 | pchie_neml_receipt | r |
+| M-054 | src/neml/neml.c | 207 | 208 | pchie_neml_priors | p |
+| M-055 | src/neml/neml.c | 291 | 292 | pchie_neml_junction | j |
+| M-056 | src/research/constraint.c | 21 | 22 | pchie_gate_answer | a |
+| M-057 | src/research/constraint.c | 1013 | 1014 | pchie_thought | t |
+| M-058 | src/research/constraint.c | 1085 | 1086 | pchie_thought | root |
+| M-059 | src/research/maze_advisor.c | 352 | 353 | pchie_tot_result | tr |
+| M-060 | src/research/maze_advisor.c | 537 | 538 | pchie_lessons | lessons |
+| M-061 | src/research/research_layers.c | 24 | 25 | pchie_step_features | f |
+| M-062 | src/research/research_layers.c | 51 | 52 | pchie_step_weights | w |
+| M-063 | src/research/research_layers.c | 1072 | 1073 | pchie_context_plan | p |
+| M-064 | src/research/research_layers.c | 1112 | 1113 | pchie_research_flags | f |
+| M-065 | src/rl/maze_rl.c | 79 | 80 | pchie_err | e |
+| M-066 | src/rl/maze_rl.c | 170 | 171 | pchie_err | e |
+| M-067 | src/rl/maze_rl.c | 219 | 220 | pchie_err | e |
+| M-068 | src/rl/maze_rl.c | 284 | 285 | pchie_err | pe |
+| M-069 | src/rl/maze_rl.c | 299 | 300 | pchie_rl_eval | e |
+| M-070 | src/rl/maze_rl.c | 504 | 505 | pchie_situation_key | key |
+| M-071 | src/rl/maze_rl.c | 709 | 710 | pchie_research_view | v |
+| M-072 | src/rl/maze_rl.c | 1101 | 1102 | pchie_research_view | v |
+| M-073 | src/rl/rl_core.c | 401 | 402 | pchie_memory_row | r |
+| M-074 | src/rl/rl_layers.c | 380 | 381 | pchie_option_result | r |
+| M-075 | src/rl/rl_layers.c | 593 | 594 | pchie_rl_proposal | p |
+| M-076 | src/rl/rl_layers.c | 766 | 767 | pchie_tuple_verify_result | r |
+| M-077 | src/scaled_pit_maze.c | 97 | 98 | spm | s |
+| M-078 | src/ternary/pchie_gguf_reader.c | 322 | 324 | ternary_source_file | file_info |
+| M-079 | src/ternary/pchie_gguf_reader.c | 316 | 332 | gguf_reader | reader |
+| M-080 | src/ternary/pchie_safetensors_json.c | 630 | 631 | ternary_json_parse_state | state |
+| M-081 | src/ternary/pchie_ternary_convert.c | 267 | 273 | ternary_json_value | root |
+| M-082 | src/ternary/pchie_ternary_convert.c | 268 | 274 | ternary_source_file | file |
+| M-083 | src/ternary/pchie_ternary_convert_nocuda.c | 12 | 13 | ternary_cuda_info | info |
+| M-084 | src/ternary/pchie_ternary_pack.c | 860 | 872 | ternary_ptt1_desc | d |
+| M-085 | src/trace/retry.c | 211 | 212 | pchie_err | e |
+| M-086 | src/trace/retry.c | 239 | 240 | pchie_err | e |
+| M-087 | src/trace/retry.c | 288 | 289 | pchie_err | e |
+| M-088 | src/trace/stageb.c | 402 | 403 | pchie_sb_attempt | a |
+| M-089 | src/trace/stageb_maze.c | 377 | 378 | pchie_err | e |
+| M-090 | src/trace/stageb_maze.c | 595 | 596 | pchie_mirror_fork | fork |
+| M-091 | src/trace/stageb_maze.c | 965 | 966 | pchie_sb_attempt | a |
+| M-092 | src/trace/stageb_maze.c | 978 | 979 | pchie_trace_l1_task | t |
+| M-093 | src/trace/stageb_maze.c | 1048 | 1049 | pchie_trace_l1_task | t |
+| M-094 | src/trace/stageb_maze.c | 1305 | 1306 | pchie_pch_stack | stack |
+| M-095 | src/trace/stageb_maze.c | 1311 | 1312 | pchie_htn_plan | plan |
+| M-096 | src/trace/trace.c | 324 | 325 | pchie_err | e |
+| M-097 | tests/g4_fidelity.c | 152 | 153 | rec | stA |
+| M-098 | tests/g4_fidelity.c | 152 | 154 | rec | stB |
+| M-099 | tests/test_anchor_verifier.c | 194 | 195 | pchie_chain_record | r |
+| M-100 | tests/test_anchor_verifier.c | 805 | 806 | pchie_chain_record | r |
+| M-101 | tests/test_body.c | 215 | 216 | pchie_body_change | chg |
+| M-102 | tests/test_c1_integration.c | 577 | 579 | pchie_promotion_evidence | ev |
+| M-103 | tests/test_c1_integration.c | 652 | 653 | pchie_promotion_request | req |
+| M-104 | tests/test_c1_refinements.c | 683 | 684 | pchie_promotion_request | reqA |
+| M-105 | tests/test_cuda_limits.c | 15 | 16 | pchie_g4_config | c |
+| M-106 | tests/test_dream.c | 161 | 162 | pchie_dream_config | cfg |
+| M-107 | tests/test_dream.c | 184 | 185 | journal_log | logA |
+| M-108 | tests/test_dream.c | 184 | 186 | journal_log | logB |
+| M-109 | tests/test_dream.c | 433 | 434 | fault_journal | fj |
+| M-110 | tests/test_dream_provenance.c | 666 | 667 | pchie_dream_config | cfg |
+| M-111 | tests/test_dream_provenance.c | 1531 | 1532 | journal_log | blog |
+| M-112 | tests/test_gate5_model_replacement.c | 93 | 94 | pchie_pack_verify_memo | memo |
+| M-113 | tests/test_glimmer_argv.c | 30 | 31 | pchie_err | err |
+| M-114 | tests/test_harness_eval.c | 715 | 716 | pchie_skill_report | good |
+| M-115 | tests/test_hash_chain.c | 21 | 22 | srec | o |
+| M-116 | tests/test_maze_rl.c | 124 | 125 | pchie_memory_row | row |
+| M-117 | tests/test_metacognate.c | 322 | 323 | scenario | sc |
+| M-118 | tests/test_metacognate.c | 385 | 386 | scenario | a |
+| M-119 | tests/test_metacognate.c | 385 | 387 | scenario | b |
+| M-120 | tests/test_metacognate.c | 419 | 420 | scenario | sc |
+| M-121 | tests/test_metacognate.c | 468 | 469 | scenario | sc |
+| M-122 | tests/test_metacognate.c | 573 | 574 | scenario | sc |
+| M-123 | tests/test_metacognate.c | 577 | 578 | emo_journal_recorder | jr |
+| M-124 | tests/test_metacognate.c | 695 | 696 | scenario | sc |
+| M-125 | tests/test_metacognate.c | 699 | 700 | emo_journal_recorder | jr |
+| M-126 | tests/test_metacognate.c | 976 | 977 | emo_journal_recorder | jr |
+| M-127 | tests/test_metacognate.c | 1247 | 1248 | scenario | sc |
+| M-128 | tests/test_metacognate.c | 1637 | 1638 | scenario | sc |
+| M-129 | tests/test_ncm_join.c | 93 | 94 | pchie_htn_method_desc | m |
+| M-130 | tests/test_ncm_join.c | 200 | 201 | pchie_htn_method_desc | hm |
+| M-131 | tests/test_neml.c | 132 | 133 | Run | r |
+| M-132 | tests/test_neml.c | 394 | 395 | pchie_neml_v1_receipt | o |
+| M-133 | tests/test_neml.c | 538 | 539 | pchie_neml_junction | j |
+| M-134 | tests/test_neml.c | 547 | 548 | pchie_neml_junction | none |
+| M-135 | tests/test_pch_stack.c | 36 | 37 | pchie_htn_method_desc | m |
+| M-136 | tests/test_pet_engine_setup.c | 35 | 36 | pchie_err | err |
+| M-137 | tests/test_pet_verify_cache.c | 30 | 31 | pchie_pack_verify_memo | m |
+| M-138 | tests/test_ratchet_chain.c | 18 | 19 | head_t | out |
+| M-139 | tests/test_reflect.c | 184 | 185 | journal_log | log |
+| M-140 | tests/test_research.c | 124 | 125 | episode | e |
+| M-141 | tests/test_research.c | 327 | 328 | pchie_step_features | zero |
+| M-142 | tests/test_research.c | 385 | 386 | pchie_thought | t |
+| M-143 | tests/test_research.c | 462 | 463 | pchie_thought | root |
+| M-144 | tests/test_research.c | 497 | 498 | pchie_run_trace | t |
+| M-145 | tests/test_research.c | 810 | 811 | pchie_trace_l1_task | d0 |
+| M-146 | tests/test_research.c | 934 | 935 | maze_tok | t |
+| M-147 | tests/test_research.c | 1011 | 1012 | maze_tok | t |
+| M-148 | tests/test_research.c | 1358 | 1359 | pchie_tot_result | r |
+| M-149 | tests/test_research.c | 1392 | 1393 | pchie_maze_advisor_stats | st |
+| M-150 | tests/test_research.c | 1416 | 1417 | pchie_maze_advisor_stats | st |
+| M-151 | tests/test_research.c | 1438 | 1439 | pchie_maze_advisor_stats | st |
+| M-152 | tests/test_research.c | 1496 | 1497 | pchie_maze_advisor_stats | st |
+| M-153 | tests/test_rl_contract.c | 98 | 99 | pchie_rl_hooks | hooks |
+| M-154 | tests/test_rl_contract.c | 103 | 104 | pchie_hash_move | rec |
+| M-155 | tests/test_rl_contract.c | 196 | 197 | pchie_situation_key | k |
+| M-156 | tests/test_rl_contract.c | 205 | 206 | pchie_memory_row | r |
+| M-157 | tests/test_rl_contract.c | 406 | 407 | pchie_crutch_audit | audit |
+| M-158 | tests/test_rl_contract.c | 419 | 420 | pchie_option_registry | reg |
+| M-159 | tests/test_rl_contract.c | 500 | 501 | pchie_label_load | loaded |
+| M-160 | tests/test_rl_contract.c | 500 | 502 | pchie_label_load | run |
+| M-161 | tests/test_rl_contract.c | 529 | 530 | pchie_label_load | s4 |
+| M-162 | tests/test_rl_flags.c | 58 | 59 | pchie_rl_hooks | hooks |
+| M-163 | tests/test_rl_l1l2.c | 220 | 221 | pchie_memory_row | r |
+| M-164 | tests/test_state_table.c | 224 | 225 | journal_recorder | jr |
+| M-165 | tests/test_ternary_research.c | 116 | 117 | ptr_tl3_act | xt |
+| M-166 | tests/test_ternary_research.c | 549 | 550 | ptr_tl3_act | xt |
+| M-167 | tests/test_tesla_stream.c | 741 | 742 | pchie_measurement_set | m |
+| M-168 | tests/test_tesla_stream.c | 748 | 749 | pchie_known_good_entry | ent |
+| M-169 | tests/test_tesla_stream.c | 756 | 757 | pchie_simulated_quote | q |
+| M-170 | tests/test_tesla_stream.c | 763 | 764 | pchie_simulated_quote | q_wrong |
+| M-171 | tests/test_tesla_stream.c | 776 | 777 | pchie_simulated_quote | q_other |
+| M-172 | tests/test_tesla_stream.c | 790 | 791 | pchie_simulated_quote | absent |
+| M-173 | tests/test_tesla_stream_tail.c | 81 | 82 | pchie_tesla_disclosure | forged |
+| M-174 | tests/test_tesla_stream_tail.c | 142 | 143 | pchie_tesla_disclosure | k0 |
+| M-175 | tests/test_tesla_stream_tail.c | 287 | 288 | pchie_tesla_disclosure | swapped |
+| M-176 | tests/test_tesla_stream_tail.c | 302 | 303 | pchie_tesla_disclosure | above |
+| M-177 | tools/pchie_cuda_gate_c.c | 195 | 196 | pchie_g4_backend | gpu |
+| M-178 | tools/pchie_cuda_gate_c.c | 195 | 197 | pchie_g4_backend | cpu |
+| M-179 | tools/pchie_cuda_gate_c.c | 198 | 199 | run | g1 |
+| M-180 | tools/pchie_cuda_gate_c.c | 198 | 200 | run | g2 |
+| M-181 | tools/pchie_cuda_gate_c.c | 198 | 201 | run | c |
+| M-182 | tools/pchie_generate_c.c | 230 | 231 | pchie_g4_backend | be |
+| M-183 | tools/pchie_neml.c | 265 | 266 | pchie_neml_snapshot | s |
+| M-184 | tools/pchie_plug_server.c | 231 | 232 | pchie_plug_step | s |
+| M-185 | tools/pchie_plug_server.c | 261 | 262 | pchie_plug_grade | g |
+| M-186 | tools/pchie_ternary_convert.c | 564 | 569 | ternary_source_file | source |
+| M-187 | tools/pchie_ternary_convert.c | 799 | 803 | ternary_reconstruction_error | all |
+| M-188 | tools/pchie_ternary_convert.c | 821 | 829 | ternary_convert_result | result |
+| M-189 | tools/pchie_ternary_measure.c | 1032 | 1033 | ptr_b3b_act | a |
+| M-190 | tools/pchie_ternary_measure.c | 1039 | 1040 | ptr_tl3_act | a |
+| M-191 | tools/pchie_ternary_measure.c | 1188 | 1189 | ptr_b3b_act | xb |
+| M-192 | tools/pchie_ternary_measure.c | 1190 | 1191 | ptr_tl3_act | xt |
+| M-193 | tools/pchie_ternary_pack.c | 1017 | 1024 | padded_ctx | c |
+| M-194 | tools/pchie_ternary_pack.c | 1047 | 1048 | rstats | st |
+| M-195 | tools/pchie_ternary_pack.c | 1076 | 1085 | ternary_convert_result | res |
+| M-196 | tools/pchie_ternary_pack.c | 1138 | 1139 | variant_ctx | vc |
+| M-197 | tools/pchie_ternary_pack.c | 1190 | 1197 | totals | T |
+| M-198 | tools/pchie_ternary_pack.c | 1186 | 1198 | ternary_source_file | src |
+| M-199 | tools/pchie_ternary_pack.c | 1188 | 1199 | ref_dir | ref |
+| M-200 | tools/pchie_ternary_pack.c | 1189 | 1200 | pack_writer | pw |
+| M-201 | tools/pchie_ternary_pack.c | 1264 | 1268 | ternary_out | to |
+| M-202 | tools/pchie_ternary_pack.c | 1297 | 1298 | rstats | st |
+| M-203 | tools/pchie_ternary_pack.c | 1323 | 1324 | q8_ctx | qc |
+| M-204 | tools/pchie_ternary_pack.c | 1502 | 1519 | ternary_ptt1_desc | d |
+| M-205 | tools/pchie_ternary_pack.c | 1657 | 1674 | ref_dir | ref |
+| M-206 | tools/pchie_ternary_pack.c | 1931 | 1937 | pack_options | o |
+
