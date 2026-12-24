@@ -13,6 +13,8 @@ Classifications per the directive: Critical (potential authorization, evidence-i
 
 Status: Confirmed means the defect or state was verified by reading the code or by a reproduced result. Suspected means a lead (tool output, pattern match, or partial reading) that has not been verified. Tool output alone never makes a finding Confirmed.
 
+Precision standard (JD, 2026-12-24, relayed to every crew): be very precise and very detail oriented. Sloppy or approximate findings are not acceptable. Every claim carries its file, line, and evidence.
+
 IDs: JD-Fn are JD's own Christmas-audit findings (2026-12-24), seeded by the registrar from the audit record. Lettered IDs (A-001, B-001, ...) belong to the Phase 2 workstream crews. Where a crew verifies or expands a JD seed, the crew finding cross-references the seed and the seed's status line is updated here.
 
 ## Seeded findings: JD's Christmas audit, 2026-12-24
@@ -90,6 +92,7 @@ Source of record: JD's hands-on audit of bolt-pch-ie on 2026-12-24 (GitHub and N
 - **Affected behavior:** JD's rule: a struct is initialized at declaration (`= {0}` or a full declared initializer), never declared bare and then memset. The memset form is equivalent here but contradicts the house rule and costs a call.
 - **Proposed correction:** Initialize at declaration. Crew F samples the tree for the declare-then-memset pattern's frequency.
 - **Acceptance test:** Pattern gone from remediated files; behavior unchanged.
+- **Formalization (JD, 2026-12-24):** this instance is the seed of a formal tree-wide rule, stated in full under Standing rules below. Crew F owns the rule for the audit and is conducting a full census: every declare-then-memset instance in the first-party tree enters this register as a rule violation lead with exact locations. Crews A, B, and E (and Wave 2 crews C, D, G) also report every instance in their territories.
 
 ### JD-F9: Struct definitions not one field per line (htn.h)
 
@@ -105,6 +108,23 @@ Source of record: JD's hands-on audit of bolt-pch-ie on 2026-12-24 (GitHub and N
 - Function naming: the lowercase module tag stays lowercase, the verb after it is capitalized (pchie_BytesPut, pchie_NCM_Bind). Existing names predate the rule; renaming is a Phase 4 question for JD, not an audit finding.
 - String constants: #define, ALL-UPPERCASE, in headers (see JD-F4).
 - Structs initialized at declaration (see JD-F8); one field per line in definitions and initializers (see JD-F9).
+- **The declare-then-memset rule, formalized by JD on 2026-12-24 (workstream F owns it in this audit; all crews apply it when they encounter it):** struct initializations must NOT use memset right after the struct is declared. A struct is initialized at its declaration... either zero-initialized (= {0}) or with each field set individually to the values needed. Every declare-then-memset instance found during Phase 2 inspection goes into this register as a rule violation lead with exact locations. This formalizes the rule JD first stated in his own hand-annotation on pchie_ncm_bind during his Christmas audit (seed instance: JD-F8).
+- **Reference exemplar for the rule (JD, 2026-12-24, from his own hand-restructured pchie_NCM_Bind; entered verbatim; this is the standard workstream F measures against):**
+
+```c
+pchie_htn_task_desc td =
+{
+	tid,
+	tname,
+	true,
+	NULL,
+	0,
+	NULL,
+	0
+}; // all structure inits should be declared like a structure is.
+```
+
+  JD's annotation is the rule's caption: "all structure inits should be declared like a structure is." The initializer is written expanded, one field per line, in declaration order, mirroring the struct definition's own shape. Combined with the rule above: initialized at declaration (= {0} or field by field with needed values), never declare-then-memset.
 - Single-statement guards ride on the if's line; a function call as an if body gets its own line (the second half is a written convention the formatter cannot express).
 
 ## Reserved
