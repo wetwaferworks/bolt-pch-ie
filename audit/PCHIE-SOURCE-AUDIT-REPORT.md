@@ -143,13 +143,24 @@ Waves: Wave 1 is crews A, B, E, F (disjoint territories). Wave 2 is crews C, D, 
 
 (Assembled from the workstream crew reports as they land. Each workstream section names the tools that ran, the tools that were BLOCKED and why, and points into the findings register. Tool output is treated as a lead, never as a confirmed defect.)
 
+### Workstream B: API contracts and error handling (landed 2026-12-24)
+
+Deliverable: PCHIE-API-CONTRACT-REVIEW.md. Findings B-001 to B-013 in the register: 13 findings, all Confirmed. Critical 0, High 2, Medium 4, Low 5, Informational 2. No builds were run by this crew (read-only inspection and censuses); no tool lines are BLOCKED for this workstream.
+
+Headline results, most serious first:
+
+- 23 functions write through the optional `const char **err` parameter without a NULL check (B-001, B-002, B-003): 19 public functions with 97 unguarded writes, 4 static helpers with 8 more, out of a census of 158 err-taking definitions and 328 direct writes. No in-tree caller passes NULL today; the defect is latent and is a contract defect, because the convention that err is optional is written in no header (B-005, Medium). The seeded case, pchie_ncm_bind (JD-F3), is the worst instance: its first statement is the unguarded write, and Crew B's verification corrected two details of the seeded record (declaration at include/pchie_c/ncm.h:78-84, not :62; test callers exist at tests/test_ncm_join.c:110, 140, 152, 663, all non-NULL). Both corrections are recorded in JD-F3, whose classification was revised Medium to High on the strength of the census.
+- Diagnostic strings are literals in .c files: 303 assignments, 249 distinct strings, "out of memory" in at least seven spellings (B-006, Medium). JD's header-constant rule holds for protocol identifiers and for error strings only three times. Tests already match some literals exactly, making them de facto protocol.
+- Three public functions accept err and never write it, deliberately but undisclosed in their headers (B-004, Medium): pchie_verify_bundle, pchie_verify_bundle2, pchie_anchor_inspect.
+- Also recorded: no machine-readable error codes and five coexisting error idioms (B-007, Low); the ncm.c magic values with exact lines (B-008, Low; JD-F5, JD-F6, JD-F7); a self-contradictory thread contract in kv_pool.h (B-009, Low, cross-referenced for Crew D); an ownership question left as a literal question mark in anchor.h (B-010, Low); 92 declare-then-memset instances in src/ with exact line pairs (B-011, Low), a floor for Crew F's tree-wide census; minijson bookkeeping fields in a public struct (B-012, Informational); and the in-tree safe patterns Phase 4 should copy (B-013, Informational).
+
 ## Deliverables status
 
 | Deliverable | Status |
 |---|---|
 | PCHIE-SOURCE-AUDIT-REPORT.md | This file; Phase 1 complete, Phase 2 sections assembled from crew reports |
 | PCHIE-AUDIT-FINDINGS-REGISTER.md | Live; seeded with JD's Christmas-audit findings, crew findings appended |
-| PCHIE-API-CONTRACT-REVIEW.md | First pass from Crew B |
+| PCHIE-API-CONTRACT-REVIEW.md | First pass landed (Crew B, 2026-12-24) |
 | PCHIE-DETERMINISM-AUDIT.md | First pass from Crew C |
 | PCHIE-MEMORY-SAFETY-REPORT.md | First pass from Crew A |
 | PCHIE-BENCHMARK-READINESS-REPORT.md | PENDING (later phase; not fabricated by Phases 1 and 2) |
