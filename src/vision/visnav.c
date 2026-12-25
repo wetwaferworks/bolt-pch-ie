@@ -202,18 +202,18 @@ bool pchie_visnav_png_decode(
 void pchie_visnav_enc_defaults(pchie_visnav_enc *c)
 {
 	memset(c, 0, sizeof *c);
-	c->band_top[1] = 99;
-	c->band_top[2] = 67;
-	c->band_top[3] = 43;
-	c->band_top[4] = 30;
-	c->band_bot[1] = 127;
-	c->band_bot[2] = 99;
-	c->band_bot[3] = 67;
-	c->band_bot[4] = 43;
-	c->strip_half = 18;
-	c->pit_pct = 25;
-	c->lamp_pct = 20;
-	c->glass_pct = 30;
+	c->band_top[1] = PCHIE_VISNAV_BAND1_TOP;
+	c->band_top[2] = PCHIE_VISNAV_BAND2_TOP;
+	c->band_top[3] = PCHIE_VISNAV_BAND3_TOP;
+	c->band_top[4] = PCHIE_VISNAV_BAND4_TOP;
+	c->band_bot[1] = PCHIE_VISNAV_BAND1_BOT;
+	c->band_bot[2] = PCHIE_VISNAV_BAND2_BOT;
+	c->band_bot[3] = PCHIE_VISNAV_BAND3_BOT;
+	c->band_bot[4] = PCHIE_VISNAV_BAND4_BOT;
+	c->strip_half = PCHIE_VISNAV_STRIP_HALF_DEFAULT;
+	c->pit_pct = PCHIE_VISNAV_PIT_PCT_DEFAULT;
+	c->lamp_pct = PCHIE_VISNAV_LAMP_PCT_DEFAULT;
+	c->glass_pct = PCHIE_VISNAV_GLASS_PCT_DEFAULT;
 	c->lamp_beats_glass = 0;
 	static const pchie_visnav_proto d[] = {
 		{235, 238, 242, 'F'}, {160, 165, 172, 'F'}, {120, 124, 130, 'F'}, {200, 120, 80, 'F'}, {36, 46, 75, 'W'},
@@ -305,7 +305,7 @@ void pchie_visnav_dir_view_init(pchie_visnav_dir_view *v)
 void pchie_visnav_encode_dir(const pchie_visnav_enc *c, int w, int h, const uint8_t *rgb, pchie_visnav_dir_view *v)
 {
 	pchie_visnav_dir_view_init(v);
-	const double sx = (double)w / 320.0, sy = (double)h / 180.0;
+	const double sx = (double)w / PCHIE_VISNAV_REF_W, sy = (double)h / PCHIE_VISNAV_REF_H;
 	char raw[4];
 	v->band_pct[0] = 0;
 	for(int k = 1; k <= 4; ++k)
@@ -313,7 +313,8 @@ void pchie_visnav_encode_dir(const pchie_visnav_enc *c, int w, int h, const uint
 		int cnt[7] = {0, 0, 0, 0, 0, 0, 0};
 		static const char C[7] = {'F', 'W', 'P', 'L', 'G', 'S', '?'};
 		const int y0 = (int)(c->band_top[k] * sy), y1 = (int)(c->band_bot[k] * sy);
-		const int x0 = (int)((160 - c->strip_half) * sx), x1 = (int)((160 + c->strip_half) * sx);
+		const int x0 = (int)((PCHIE_VISNAV_REF_CX - c->strip_half) * sx),
+				  x1 = (int)((PCHIE_VISNAV_REF_CX + c->strip_half) * sx);
 		int tot = 0;
 		const int yy0 = y0 > 0 ? y0 : 0, yy1 = y1 < h ? y1 : h;
 		const int xx0 = x0 > 0 ? x0 : 0, xx1 = x1 < w ? x1 : w;
@@ -440,7 +441,8 @@ void pchie_visnav_first_occluder(const pchie_visnav_dir_view *v, int *kind, int 
 }
 bool pchie_visnav_glass_at_feet(const pchie_visnav_dir_view *v)
 {
-	return v->bpct[0][3] >= 3 && v->bpct[0][4] >= 12 && v->bpct[0][0] < 70;
+	return v->bpct[0][3] >= PCHIE_VISNAV_GLASS_FEET_LAMP_PCT && v->bpct[0][4] >= PCHIE_VISNAV_GLASS_FEET_GLASS_PCT &&
+		   v->bpct[0][0] < PCHIE_VISNAV_GLASS_FEET_FLOOR_MAX_PCT;
 }
 int pchie_visnav_occluder_world(const pchie_visnav_dir_view *v, int kind, int at)
 {
@@ -453,7 +455,7 @@ bool pchie_visnav_key_bands_clean(const pchie_visnav_dir_view *v, int at)
 	if(at <= 0) return false;
 	const int last = at < 3 ? at : 3;
 	for(int k = at - 1; k <= last; ++k)
-		if(v->bpct[k][4] > 10) return false;
+		if(v->bpct[k][4] > PCHIE_VISNAV_KEY_BAND_GLASS_MAX_PCT) return false;
 	return true;
 }
 static int append(char *dst, size_t cap, const char *s)
