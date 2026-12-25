@@ -46,6 +46,16 @@
  * here, as they take event codes from the ledger. The user's own lines keep their
  * "user: " tag, unchanged.
  *
+ * THREAD CONTRACT (D-009): pet sessions are coordinator-thread only, the
+ * same contract the rest of the harness states for its own state. One
+ * process drives its sessions from a single coordinator thread: the
+ * module keeps its persistence registry and its temporary-name counter in
+ * unsynchronized process-global state, and neither is safe against two
+ * threads persisting sessions at once. The per-identity writer lock guards
+ * the on-disk self folder between processes and sessions; it does not
+ * guard the in-process registry or counter, and it is not a substitute
+ * for this contract.
+ *
  * The session only DISPLAYS state. Mood and emotion come from the seat (Cortana's
  * state-from-the-seat step); nothing here derives, drifts or invents a value. "Needs" are
  * not defined yet: the state carries a TODO marker until JD says what they are.
