@@ -51,6 +51,16 @@ static bool unique_suffix(char *out, size_t cap, const char **err)
 	return true;
 }
 
+static bool replace_file(const char *tmp, const char *path)
+{
+#if defined(_WIN32)
+	/* Windows rename() will not replace an existing file (E-001). */
+	return MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+	return rename(tmp, path) == 0;
+#endif
+}
+
 static bool write_all_fd(int fd, const char *data, size_t n)
 {
 	size_t off = 0;
@@ -88,7 +98,7 @@ bool pchie_anchor_durable_write(const char *path, const char *data, size_t n, co
 	}
 	bool ok = write_all_fd(fd, data, n) && fsync(fd) == 0;
 	ok = (close(fd) == 0) && ok;
-	if(!ok || rename(tmp, path) != 0)
+	if(!ok || !replace_file(tmp, path))
 	{
 		unlink(tmp);
 		seterr(err, "write fail");
