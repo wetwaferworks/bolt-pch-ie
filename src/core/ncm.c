@@ -309,8 +309,7 @@ bool pchie_ncm_bind(pchie_ncm_binder *b,
 		return false;
 	}
 	snprintf(mname, ml, "ncm:%s", nm);
-	pchie_htn_method_desc md;
-	memset(&md, 0, sizeof md);
+	pchie_htn_method_desc md = {0};
 	md.id = mid;
 	md.name = mname;
 	md.head_task_id = head_task_id;
