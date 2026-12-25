@@ -41,7 +41,7 @@ static bool stream_push(pchie_iv_stream *s, const pchie_iv_sample *v)
 {
 	if(s->n == s->cap)
 	{
-		const size_t cap = s->cap ? s->cap * 2 : 64;
+		const size_t cap = s->cap ? s->cap * 2 : PCHIE_INTERLEAVE_VISION_MIN_CAP;
 		pchie_iv_sample *items = realloc(s->items, cap * sizeof *items);
 		if(!items) return false;
 		s->items = items;
