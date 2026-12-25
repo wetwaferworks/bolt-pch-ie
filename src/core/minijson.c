@@ -634,7 +634,7 @@ bool mj_parse(const char *text, size_t len, mj_value *out, const char **err, con
 
 const mj_value *mj_get(const mj_value *v, const char *key)
 {
-	if(!v || v->type != MJ_OBJECT) return NULL;
+	if(!v || !key || v->type != MJ_OBJECT) return NULL;
 	const size_t n = strlen(key);
 	for(size_t k = 0; k < v->obj_len; ++k)
 		if(v->obj[k].key_len == n && !memcmp(v->obj[k].key, key, n)) return &v->obj[k].value;

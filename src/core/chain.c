@@ -52,7 +52,11 @@ void pchie_bytes_put(pchie_bytebuf *b, const void *data, size_t n)
 	memcpy(b->p + b->n, data, n);
 	b->n += n;
 }
-void pchie_bytes_put_str(pchie_bytebuf *b, const char *s) { pchie_bytes_put(b, s, strlen(s)); }
+void pchie_bytes_put_str(pchie_bytebuf *b, const char *s)
+{
+	if(!b || !s) return;
+	pchie_bytes_put(b, s, strlen(s));
+}
 void pchie_bytes_put_u8(pchie_bytebuf *b, uint8_t v) { pchie_bytes_put(b, &v, 1); }
 void pchie_bytes_put_u32be(pchie_bytebuf *b, uint32_t v)
 {
@@ -70,6 +74,7 @@ void pchie_bytes_put_u64be(pchie_bytebuf *b, uint64_t v)
 }
 void pchie_bytes_put_lp(pchie_bytebuf *b, const char *s)
 {
+	if(!b || !s) return;
 	const size_t n = strlen(s);
 	if(n > UINT32_MAX)
 	{ /* the u32 length prefix cannot hold it; never write a wrapped length */
@@ -219,6 +224,7 @@ void pchie_record_header(const pchie_chain_record *r, uint8_t hdr[8])
 /* ---- ratchet genesis ---- */
 bool pchie_is_ratchet_generation(const char *g)
 {
+	if(!g) return false;
 	return strcmp(g, PCHIE_RATCHET_GENERATION_ID) == 0 || strcmp(g, PCHIE_RATCHET_SALTED_GENERATION_ID) == 0;
 }
 void pchie_ratchet_genesis_init(pchie_ratchet_genesis *g)
@@ -790,6 +796,11 @@ pchie_chain_verify_result pchie_chain_verify(pchie_hash_chain *scratch,
 		if(!pchie_chain_append(scratch, &records[i], &out.message)) return out;
 	uint8_t h[32];
 	const size_t hn = pchie_chain_head(scratch, h);
+	if(expected_len > 0 && !expected_head)
+	{
+		out.message = "final head mismatch";
+		return out;
+	}
 	if(hn == expected_len && memcmp(h, expected_head, hn) == 0)
 	{
 		out.ok = true;
