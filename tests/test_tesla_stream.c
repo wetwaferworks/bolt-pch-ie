@@ -17,6 +17,8 @@
 #include <sys/wait.h>
 #include <time.h>
 
+#define STREAM_GROW_MIN_CAP 64
+
 static int g_pass = 0, g_fail = 0;
 static void check(bool ok, const char *name)
 {
@@ -858,7 +860,6 @@ int main(int argc, char **argv)
 	 * kept in this file for a single translation unit. */
 #include "test_tesla_stream_tail.c"
 
-#define STREAM_GROW_MIN_CAP 64
 	pchie_tesla_watch_result_free(&h40);
 	pchie_tesla_watch_result_free(&h36);
 	built_free(&honest40);
