@@ -325,8 +325,7 @@ bool pchie_trace_l1_run(pchie_nemo_model *model,
 	pchie_ids_init(&ids);
 	pchie_nemo_tokenize(model, prompt, &ids);
 	pchie_g4_branch br = pchie_g4_new_branch();
-	pchie_err e;
-	memset(&e, 0, sizeof e);
+	pchie_err e = {0};
 	for(size_t i = 0; i < ids.n; ++i)
 		(void)pchie_nemo_forward(model, &br, ids.v[i], &e);
 	pchie_ids_free(&ids);
