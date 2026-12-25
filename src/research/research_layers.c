@@ -21,8 +21,7 @@ const char *pchie_feature_name(int f)
 }
 pchie_step_features pchie_step_features_of(const pchie_expmap *m, const pchie_self_obs *o, int mv, int goal_delta)
 {
-	pchie_step_features f;
-	memset(&f, 0, sizeof f);
+	pchie_step_features f = {0};
 	if(mv < 0 || mv >= PCHIE_MOVES) return f;
 	const pchie_edge e = pchie_expmap_edge(m, o->x, o->y, mv);
 	f.v[PCHIE_FEAT_UNTRIED] = e == PCHIE_EDGE_UNKNOWN;
@@ -48,8 +47,7 @@ int32_t pchie_weighted_score(const pchie_step_weights *w, const pchie_step_featu
 }
 pchie_step_weights pchie_rule_step_weights(void)
 {
-	pchie_step_weights w;
-	memset(&w, 0, sizeof w);
+	pchie_step_weights w = {0};
 	w.bias = PCHIE_Q20 / 2;
 	w.w[PCHIE_FEAT_UNTRIED] = PCHIE_Q20 / 8;
 	w.w[PCHIE_FEAT_OPEN] = 0;
@@ -1071,8 +1069,7 @@ int pchie_ascii_view_tokens(int cols, int rows)
 }
 pchie_context_plan pchie_context_plan_for(uint32_t ctx, int instruction_tokens, int answer_tokens)
 {
-	pchie_context_plan p;
-	memset(&p, 0, sizeof p);
+	pchie_context_plan p = {0};
 	p.ctx = ctx;
 	if(ctx == 1024)
 	{
@@ -1111,8 +1108,7 @@ bool pchie_context_describe(const pchie_context_plan *p, pchie_buf *o)
 /* ---- ResearchFlags */
 pchie_research_flags pchie_research_defaults(void)
 {
-	pchie_research_flags f;
-	memset(&f, 0, sizeof f);
+	pchie_research_flags f = {0};
 	f.smt_binary = f.smt_sha = f.smt_lib = f.smt_lib_sha = "";
 	f.step_scorer_mode = PCHIE_SCORER_RECORD;
 	f.tot_breadth = 3;
