@@ -190,7 +190,7 @@ bool pchie_run_trace_push(pchie_run_trace *t, pchie_step_record r)
 {
 	if(t->n == t->cap)
 	{
-		const size_t nc = t->cap ? t->cap * 2 : 64;
+		const size_t nc = t->cap ? t->cap * 2 : PCHIE_RESEARCH_MIN_CAP;
 		pchie_step_record *p = realloc(t->steps, nc * sizeof *p);
 		if(!p) return false;
 		t->steps = p;

@@ -7,6 +7,7 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_RESEARCH_H
 #define PCHIE_C_RESEARCH_H
+#define PCHIE_RESEARCH_MIN_CAP 64
 #include "pchie_c/common.h"
 #include "pchie_c/dispatch.h"
 
