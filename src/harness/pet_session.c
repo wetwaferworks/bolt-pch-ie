@@ -55,26 +55,33 @@ static bool flush_durable(FILE *f)
 
 /* Push a folder itself to the disk after a rename inside it, so the rename is
  * durable too. Best effort: some filesystems cannot sync a folder at all. */
-static void sync_parent_dir(const char *path)
+static bool sync_parent_dir(const char *path)
 {
 #if !defined(_WIN32)
 	char dir[1100];
 	const int n = snprintf(dir, sizeof dir, "%s", path);
-	if(n <= 0 || (size_t)n >= sizeof dir) return;
+	if(n <= 0 || (size_t)n >= sizeof dir) return false;
 	char *slash = strrchr(dir, '/');
-	if(!slash) return;
-	if(slash == dir)
+	if(!slash)
+	{
+		/* A bare filename lives in the current directory. */
+		dir[0] = '.';
+		dir[1] = '\0';
+	}
+	else if(slash == dir)
 		slash[1] = '\0';
 	else
 		*slash = '\0';
 	const int fd = open(dir, O_RDONLY);
-	if(fd >= 0)
-	{
-		(void)fsync(fd);
-		close(fd);
-	}
+	if(fd < 0) return false;
+	/* E-003: the directory sync result is reported to callers that can
+	 * propagate it, not swallowed. */
+	bool ok = fsync(fd) == 0;
+	close(fd);
+	return ok;
 #else
 	(void)path;
+	return true;
 #endif
 }
 
@@ -228,7 +235,7 @@ static bool write_atomic_text(const char *path, const char *text, pchie_err *err
 	ok = fclose(f) == 0 && ok;
 	if(ok) ok = replace_file(tmp, path);
 	if(ok)
-		sync_parent_dir(path);
+		ok = sync_parent_dir(path); /* E-003: a failed directory sync fails the write */
 	else
 		remove(tmp);
 	if(!ok && err) pchie_err_set(err, "pet session: could not replace %s", path);
@@ -1393,7 +1400,7 @@ bool pchie_pet_session_write_journal(const pchie_pet_session *ps, const char *pa
 	ok = fclose(f) == 0 && ok;
 	if(ok) ok = replace_file(tmp, path);
 	if(ok)
-		sync_parent_dir(path);
+		ok = sync_parent_dir(path); /* E-003: a failed directory sync fails the write */
 	else
 		remove(tmp);
 	if(!ok && err) pchie_err_set(err, "pet session: could not write the journal %s", path);

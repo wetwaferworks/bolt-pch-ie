@@ -58,17 +58,21 @@ static void joinp(char *out, size_t cap, const char *dir, const char *name)
 	size_t dl = strlen(dir);
 	snprintf(out, cap, "%s%s%s", dir, (dl && dir[dl - 1] != '/') ? "/" : "", name);
 }
-static void fsync_dir(const char *path)
+/* E-003: directory sync failure is reported, not swallowed. On Windows
+ * there is no directory sync step in this function yet (see the E-002
+ * disposition in the fixes-round report), so it reports success there;
+ * the POSIX failure is real and propagates. */
+static bool fsync_dir(const char *path)
 {
 #ifndef _WIN32
 	int fd = open(path, O_RDONLY);
-	if(fd >= 0)
-	{
-		(void)fsync(fd);
-		close(fd);
-	}
+	if(fd < 0) return false;
+	bool ok = fsync(fd) == 0;
+	close(fd);
+	return ok;
 #else
 	(void)path;
+	return true;
 #endif
 }
 
@@ -526,7 +530,11 @@ bool pchie_bundle_publish_generation(const char *root,
 		}
 		free(buf);
 	}
-	fsync_dir(staging);
+	if(!fsync_dir(staging))
+	{
+		rc_err(err, "publish: cannot synchronize the staging directory");
+		return false;
+	}
 	/* Verify the STAGED copy, not the source: what is published is what was
 	 * checked. */
 	pchie_verify_result vr;
@@ -568,7 +576,11 @@ bool pchie_bundle_publish_generation(const char *root,
 		rc_err(err, "publish: cannot move the staged generation into place");
 		return false;
 	}
-	fsync_dir(gens_dir);
+	if(!fsync_dir(gens_dir))
+	{
+		rc_err(err, "publish: generation is in place but its directory could not be synchronized");
+		return false;
+	}
 	{
 		char cur[256];
 		int cn = snprintf(cur, sizeof cur, "%s\n", generation_id);
@@ -579,7 +591,11 @@ bool pchie_bundle_publish_generation(const char *root,
 			return false;
 		}
 	}
-	fsync_dir(root);
+	if(!fsync_dir(root))
+	{
+		rc_err(err, "publish or adopt: CURRENT is recorded but the root directory could not be synchronized");
+		return false;
+	}
 	if(rep) snprintf(rep->generation_dir, sizeof rep->generation_dir, "%s", gen_dir);
 	return true;
 }
@@ -707,7 +723,11 @@ bool pchie_bundle_adopt_generation(const char *root,
 		rc_err(err, "adopt: the generation verifies but CURRENT could not be recorded (C1-R06)");
 		return false;
 	}
-	fsync_dir(root);
+	if(!fsync_dir(root))
+	{
+		rc_err(err, "publish or adopt: CURRENT is recorded but the root directory could not be synchronized");
+		return false;
+	}
 	if(rep) snprintf(rep->generation_dir, sizeof rep->generation_dir, "%s", gen_dir);
 	return true;
 }

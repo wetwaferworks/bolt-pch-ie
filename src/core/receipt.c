@@ -631,7 +631,12 @@ static bool write_text_excl(const char *path, const char *text, bool secret, con
 		off += (size_t)w;
 	}
 	if(fsync(fd) != 0)
-	{ /* best effort on exotic filesystems */
+	{
+		/* E-003: a key file whose sync failed is not a durable key file;
+		 * report the failure instead of swallowing it. */
+		close(fd);
+		if(err) *err = "key file: sync failed";
+		return false;
 	}
 	if(close(fd) != 0)
 	{

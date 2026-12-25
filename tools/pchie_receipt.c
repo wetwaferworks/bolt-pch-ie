@@ -126,7 +126,12 @@ static bool durable_write(const char *path, const uint8_t *data, size_t n)
 		off += (size_t)w;
 	}
 	if(fsync(fd) != 0)
-	{ /* continue; rename still orders the publication */
+	{
+		/* E-003: sync failure is operation failure; do not rename a payload
+		 * whose bytes may not be durable. */
+		close(fd);
+		unlink(tmp);
+		return false;
 	}
 	if(close(fd) != 0)
 	{
