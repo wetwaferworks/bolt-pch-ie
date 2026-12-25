@@ -235,6 +235,8 @@ bool pchie_trace_l1_key_readable_text(pchie_buf *s)
 }
 bool pchie_trace_l1_key_write_readable(const char *path, const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	*err = "";
 	FILE *f = fopen(path, "wb");
 	if(!f)
@@ -306,6 +308,8 @@ bool pchie_trace_l1_run(pchie_nemo_model *model,
 						pchie_trace_l1_result *out,
 						const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	memset(out, 0, sizeof *out);
 	out->circuit = pchie_trace_circuit_init();
 	out->grader = pchie_trace_grade_init();
