@@ -1,12 +1,18 @@
 /* Bolt PCHIE (C port) - copy-on-write paged KV pools. Port of src/pchie_kv_pools.cpp.
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. Original implementation: Cortana. */
 #include "pchie_c/kv_pool.h"
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
 bool pchie_kv_pool_init(pchie_kv_pool *p, uint32_t layers, uint32_t kv_heads, uint32_t head_dim, uint32_t max_pages)
 {
 	memset(p, 0, sizeof *p);
+	if(max_pages > (uint32_t)INT32_MAX)
+	{ /* the free-list fill below walks page ids as int32_t; refuse before any allocation */
+		p->err = "KV pool page count exceeds the int32 range";
+		return false;
+	}
 	p->layers = layers;
 	p->heads = kv_heads;
 	p->dim = head_dim;
@@ -292,9 +298,19 @@ size_t pchie_kv_elem_offset(const pchie_kv_pool *p, uint32_t layer, uint32_t pos
 	const uint32_t slot = pos % PCHIE_KV_PAGE_TOKENS;
 	return (((size_t)layer * 2 + (v ? 1 : 0)) * PCHIE_KV_PAGE_TOKENS + slot) * p->heads * p->dim;
 }
-int32_t pchie_kv_page_of(const pchie_kv_table *t, uint32_t pos) { return t->pages[pos / PCHIE_KV_PAGE_TOKENS]; }
+int32_t pchie_kv_page_of(const pchie_kv_table *t, uint32_t pos)
+{
+	const uint32_t lp = pos / PCHIE_KV_PAGE_TOKENS;
+	if(lp >= t->n) return -1; /* the released sentinel: no page at this position */
+	return t->pages[lp];
+}
 static float *kv_write(pchie_kv_pool *p, pchie_kv_table *t, uint32_t layer, uint32_t pos, bool v)
 {
+	if(layer >= p->layers)
+	{
+		p->err = "KV write outside the layer range";
+		return NULL;
+	}
 	if(!ensure_private(p, t, pos)) return NULL;
 	return &p->arena[(size_t)t->pages[pos / PCHIE_KV_PAGE_TOKENS] * p->page_floats +
 					 pchie_kv_elem_offset(p, layer, pos, v)];
@@ -312,13 +328,13 @@ kv_read(const pchie_kv_pool *p, const pchie_kv_table *t, uint32_t layer, uint32_
 {
 	if(layer >= p->layers || pos / PCHIE_KV_PAGE_TOKENS >= t->n)
 	{
-		*err = "KV read outside the layer or page table";
+		if(err) *err = "KV read outside the layer or page table";
 		return NULL;
 	}
 	const int32_t pg = t->pages[pos / PCHIE_KV_PAGE_TOKENS];
 	if(pg < 0 || (uint32_t)pg >= p->max_pages || p->refs[pg] == 0)
 	{
-		*err = "KV page is outside the pool or has no live reference";
+		if(err) *err = "KV page is outside the pool or has no live reference";
 		return NULL;
 	}
 	return p->arena + (size_t)pg * p->page_floats + pchie_kv_elem_offset(p, layer, pos, v);
@@ -337,6 +353,7 @@ pchie_kv_v_read(const pchie_kv_pool *p, const pchie_kv_table *t, uint32_t layer,
 uint32_t pchie_kv_live_pages(const pchie_kv_pool *p) { return p->max_pages - p->n_free; }
 uint64_t pchie_kv_page_checksum(const pchie_kv_pool *p, int32_t page)
 {
+	if(page < 0 || (uint32_t)page >= p->max_pages) return PCHIE_KV_PAGE_CHECKSUM_INVALID;
 	uint64_t h = 14695981039346656037ULL;
 	const float *f = &p->arena[(size_t)page * p->page_floats];
 	for(size_t i = 0; i < p->page_floats; ++i)
