@@ -1098,3 +1098,137 @@ Full text and evidence: the crew findings file held by the coordinator; the work
 - **Evidence:** The gate runs each of its 14 programs exactly once at each of 1, 4, and 8 threads and compares the three resulting hash files. It never repeats a run at the same thread count. A defect that varies run to run only under some schedules, but happened to agree on the three sampled runs, passes. Cross-count equality is the right primary check for this architecture (static ranges make the count itself the main risk), but it is one sample per count, not a stability bound. The hashes cover program output text only: g4 generate contributes only its extracted run-hash substring (Makefile:232), the hemispheres probe has its tok/s lines filtered out before hashing (:244), and files a program writes are not hashed by the gate at all (separate golden tests cover some of those, outside the gate). test_threadpool and test_join_order, the two suites that exercise the concurrent components directly, are core-test members, not thread-gate members; the gate reaches the pool only indirectly, through the model-backed programs. Crew D's own rerun: NOT RUN to completion (first attempt terminated by a service restart during the recipe; second reached a 280 second timeout with the 1-thread hash file complete at 14 of 14 entries and the 4-thread file at 7 of 14, those 7 identical to the 1-thread values). The full 42-hash identical result from the format verification is CITED, not reproduced by this crew.
 - **Proposed correction:** Add a same-count repetition dimension for the cheapest gate members (for example rollouts and harness_eval run three times at 8 threads), and name the gate's scope in its echo line: output-hash equality across thread counts, one run each.
 - **Acceptance test:** A seeded order-scrambling mutation in a test copy of one gate member is caught by the repetition runs, or the scope line is updated so the claim matches the mechanism.
+
+## Fixes round outcome index (Phases 3 and 4, landed 2026-12-24/25)
+
+Appended by the fixes-round coordinator. The finding texts above are the audit
+record and are unchanged; this index records what the fixes round did about
+each one. Status key: FIXED (code change landed, regression evidence named),
+FIXED (doc) (the defect was documentation and the fix is text), PARTIAL (part
+fixed, remainder dispositioned in the note), DISPOSITIONED (no code change;
+written rationale in audit/PCHIE-FIXES-ROUND-REPORT.md), RESERVED (JD's
+Phase 6 call), CLOSED (already resolved before this round). Fix commits are
+on this branch (pchie-audit); crew branch tips and merge commits are listed
+in the fixes-round report. The full battery results are in the report.
+
+Thanks recorded: JD's thanks of 2026-12-24 (a cookie for the audit crew, a
+pie for the coordinator) were read at muster to every fixes-round crew and
+are recorded at ~/workspace/pch-audit/THANKS-2026-12-24.md in the bench
+record.
+
+| ID | Status | Fix commit(s) / note |
+| --- | --- | --- |
+| JD-F1 | FIXED | Via F-001 (per-module MIN_CAP constants, 20 sites; see F-001 note on the count) |
+| JD-F2 | FIXED | ncm_bind decomposed, ea91eed (structure only, behavior unchanged) |
+| JD-F3 | FIXED | Via B-002, bc4a134 |
+| JD-F4 | FIXED | Via B-006 (330 literal sites to header constants; grep returns zero) |
+| JD-F5 | FIXED | PCHIE_NCM_TNAME_CAP, ea91eed |
+| JD-F6 | FIXED | PCHIE_NCM_MAX_ID_BUF, ea91eed (JD's suggested name MAX_ID_BUF, module-prefixed) |
+| JD-F7 | FIXED | strlen(nm) + sizeof("ncm:"), ea91eed |
+| JD-F8 | FIXED | Subsumed by the F-002 census sweep |
+| JD-F9 | CLOSED | Resolved by the baseline JD Style format commit 3b55247 before this round |
+| A-001 | FIXED | d28e410; fixture test_fix_kv_a001 (ASan heap overflow before, refused after) |
+| A-002 | FIXED | fecbf20; fixture test_fix_kv_a002; sentinel PCHIE_KV_PAGE_CHECKSUM_INVALID |
+| A-003 | FIXED | 3fda17d; fixture test_fix_kv_a003 |
+| A-004 | FIXED | 5ab19a4; fixture test_fix_kv_a004 (wrap-realloc fault injection) |
+| A-005 | FIXED | 5ab19a4; fixture test_fix_kv_a005 (reference leak reproduced before) |
+| A-006 | FIXED | 213f1bc; fixture test_fix_kv_a006 |
+| A-007 | FIXED | e363076; fixture test_fix_core_a007 (UBSan float-cast crash before) |
+| A-008 | FIXED | 47c60ec; fixture test_fix_core_a008 |
+| A-009 | FIXED | 3cea08a; fixture test_fix_core_a009 (LeakSanitizer report before) |
+| A-010 | FIXED | efc038a; fixture test_fix_core_a010 |
+| A-011 | FIXED | cf16037; fixture test_fix_kv_a011 (before-reproduction not run by design, tens-of-GB attempt) |
+| A-012a | FIXED | Subsumed by the F-002 census sweep (32 sites) |
+| A-012b | RESERVED | 40 declare-then-init-call sites untouched, listed at the A-012 entry above; JD's Phase 6 disposition |
+| B-001 | FIXED | Per-file sink-guard commits 8dc83aa, e9d3469, d30d546, 2fa6d58, 8c14aba, 297b20a, ebfb8f1, 4be804e, d9f1ef8, a7427db plus ncm bc4a134; fixture test_fix_err_null, 22/22 (all crashed under ASan before). See N-001 for a sanitizer note on this fixture |
+| B-002 | FIXED | bc4a134 |
+| B-003 | FIXED | kv part 7a93323; stream part in 8dc83aa; anchor part 826f215 |
+| B-004 | FIXED (doc) | 3cdf43b |
+| B-005 | FIXED (doc) | d2cb0bb (err contract paragraph in common.h) |
+| B-006 | FIXED | ncm ea91eed plus per-directory commits b7d1bef, ac4b8b4, 5f5b38b, 37f4374, 75537e4, 2c0bbae, 9da1573, 4831f4c; 330 sites, 257 constants, message text byte-identical |
+| B-007 | DISPOSITIONED | Enumerated error codes are an API design commission, not a defect fix; deferred |
+| B-008 | FIXED | Seed verifications closed by the JD-F5/F6/F7 fixes |
+| B-009 | FIXED | Settled by the D-001 header correction |
+| B-010 | DISPOSITIONED | No code change. New sub-finding: pchie_ratchet_file_generation is declared in anchor.h but defined nowhere and called nowhere; recommendation in the report (retire the declaration or restore an implementation); JD's call |
+| B-011 | FIXED | Subsumed by the F-002 census sweep |
+| B-012 | FIXED (doc) | b0596f0; the API-restructure half dispositioned (fields stay public, mj_value is caller-allocated) |
+| B-013 | CLOSED | Positive observation; no action required |
+| C-001 | DISPOSITIONED | Not fixable in this tree: the parity arithmetic lives in project-carl/Mjolnir. Preserved unsoftened as a historical finding |
+| C-002 | CLOSED | Scope fact supporting C-001; no action |
+| C-003 | FIXED | 7452652; deterministic double-precision exp in the probe; fixture test_fix_core_c003; canonical bytes unchanged, test_pet_emotion_probe output identical. The float det-exp variant was measured and rejected (moved absolute_probability up to 1.19e-08, over the 1e-9 tolerance) |
+| C-004 | FIXED | 2f7702b; fixture test_fix_lifecycle_c004 |
+| C-005 | FIXED | 020b5b9; fixture test_fix_core_c005; MinGW cross-compile PASS; Windows runtime BLOCKED |
+| C-006 | FIXED (doc) | c609edf (with C-012, neml.h) |
+| C-007 | CLOSED | Informational (UDecimal16/12 absent from this tree; separate track) |
+| C-008 | FIXED | Via D-007, 54156c7 (OpenMP no longer linked by default) |
+| C-009 | CLOSED | Informational; no action |
+| C-010 | DISPOSITIONED | Test-scope design change deferred to Phase 6 |
+| C-011 | CLOSED | Informational; no action |
+| C-012 | FIXED (doc) | c609edf (little-endian assumption stated) |
+| C-013 | CLOSED | Informational; no action |
+| C-014 | CLOSED | Informational; no action |
+| D-001 | FIXED (doc) | c2f79e5 (kv_pool.h thread contract corrected) |
+| D-002 | FIXED (doc) | 4ffd8d8 (single-caller contract in thread_pool.h; no synchronization added; caller check found no in-tree violation) |
+| D-003 | FIXED | 3860f42 (separate atomic claimed array); fixture test_fix_join_deposit. Dynamic pre-fix reproduction honestly not observed on this bench (0 torn rounds in 2,200 rounds); the fix rests on the code-ordering evidence |
+| D-004 | FIXED | e058e5a; fixture test_fix_join_dispatcher |
+| D-005 | FIXED | ebd1101 (contract text plus atomic staging nonce; the cross-process half is covered by the stated contract) |
+| D-006 | FIXED | anchor part 566b6c8, fixture test_fix_anchor_d006; neml part 2c9482a, fixture test_fix_lifecycle_d006; Windows branches BLOCKED |
+| D-007 | FIXED | 54156c7 (OPENMP default 0; no GOMP symbols in built binaries). The crew's own gate comparison was PARTIAL on the contended bench; the coordinator's battery settled it: the full thread-gate run on the final tree produced 42 of 42 output hashes bit-identical to the captured 3b55247 baseline (see the report) |
+| D-008 | CLOSED | Informational (ThreadSanitizer availability correction); no action |
+| D-009 | FIXED (doc) | 0862390 (pet_session.h coordinator-thread contract) |
+| D-010 | DISPOSITIONED | Deferred with C-010 (gate scope is a Phase 6 design question) |
+| E-001 | FIXED | 2077832; fixture test_fix_anchor_e001; Windows runtime BLOCKED (MinGW cross-compile PASS) |
+| E-002 | FIXED | d7e0b9e plus the receipt tool durable_write; verification BLOCKED on this bench. Orphan-accounting sub-item DISPOSITIONED (no in-tree Windows enumeration pattern exists to build from) |
+| E-003 | FIXED | anchor part 7357707, fixture test_fix_anchor_e003 (fsync-failure shim); lifecycle part f822277 (fault injection for that part NOT RUN, no honest in-tree harness) |
+| E-004 | FIXED | 7546813 plus completion b0b4eea (writer close returns bool; session close propagates); fixture test_fix_anchor_e004, 7/7 including the previously NOT RUN close-failure variant |
+| E-005 | FIXED | fbf76e1 (journal caps as named constants); fixture test_fix_lifecycle_e005 |
+| E-006 | FIXED | anchor part 20ad74b, fixture test_fix_anchor_e006; pet part 8d945a2, fixture test_fix_lifecycle_e006 (that fixture's preservation-failure injection case NOT RUN, no deterministic in-process block) |
+| E-007 | DISPOSITIONED | Anchor certification withheld by design; no correction proposed or taken |
+| E-008 | FIXED | 2fe114c; fixture test_fix_anchor_e008 (rollback now named, never a silent PASS) |
+| E-009 | PARTIAL | 995202f records the historical-only basis in promotion reports. The publish/adopt half is DISPOSITIONED: the report type has no field to carry the basis; recommendation (a bundle3-style variant or an added report field) needs JD's API approval |
+| E-010 | FIXED (doc) | 280848f (checked bindings named; generation id documented as label only) |
+| E-011 | FIXED | 91b240d; fixture test_fix_anchor_e011 |
+| E-012 | FIXED | f75365f; verification BLOCKED (Windows) |
+| E-013 | FIXED | 5f6c07d; verification BLOCKED (Windows). No ACL code invented; the header now states the Windows permission position honestly |
+| E-014 | FIXED | 793e1c2 (load refusal only, per the register); fixture test_fix_anchor_e014 |
+| E-015 | DISPOSITIONED | No correction proposed in the register; no action this round |
+| E-016 | DISPOSITIONED | Fail-closed as recorded; no correction proposed; no action |
+| E-017 | DISPOSITIONED | Simulated attestation is labeled and fenced as simulated; no action |
+| E-018 | FIXED | Subsumed by the F-002 census sweep |
+| E-019 | DISPOSITIONED | Informational. The Stage 5 VSR battery stays CITED for this tree, never PASS |
+| F-001 | FIXED | 20 sites in 18 per-file commits (d037db4..e2635cb, placement fix 421a9c2). Note: the register headline says 21 sites but its own enumeration lists 20, and re-derivation on the current tree finds 20; every enumerated site is converted |
+| F-002 | FIXED | 206 census instances converted in 72 per-file commits; re-check: 8 memset(&name...) sites remain, none of them census instances, each explained in the report |
+| F-003 | PARTIAL | Decomposition landed (ea91eed, with JD-F2). The distinct-error-strings half is DISPOSITIONED: the shared texts are load-bearing (tests compare message text exactly); renaming is a test-visible behavior change for JD's Phase 6 call |
+| F-004 | FIXED | In the ncm cluster, ea91eed (PCHIE_NCM_TNAME_CAP, PCHIE_NCM_MAX_ID_BUF) |
+| F-005 | FIXED | In the ncm cluster, ea91eed (sizeof("ncm:")) |
+| F-006 | CLOSED | Informational at the baseline; no action |
+| F-007 | DISPOSITIONED | As-files-are-touched rule; no mass rewrite (504 pattern hits stand) |
+| F-008 | FIXED | visnav.c 418103c (19 constants); pet_seat.c 502b32f (one policy literal; the rest of the file is journal-format data, dispositioned in the commit) |
+| F-009 | DISPOSITIONED | As-files-are-touched rule; no mass rewrite |
+| F-010 | FIXED | 997b44e (both provenance comments softened per the register's proposal) |
+| F-011 | CLOSED | Verified at the baseline; re-verified in this round's battery (346/346 files at a formatter fixed point) |
+| F-012 | CLOSED | Informational; no action |
+| G-001 | DISPOSITIONED | Deferred as a class with G-002..G-016: structures confirmed, magnitudes never measured; honest measurement is impossible on the bench shared with Stage 5A; the measure-first protocol recorded in Phase 2 governs any future fix |
+| G-002 | DISPOSITIONED | Same class disposition as G-001 |
+| G-003 | DISPOSITIONED | Same class disposition as G-001 |
+| G-004 | DISPOSITIONED | Same class disposition as G-001 |
+| G-005 | DISPOSITIONED | Same class disposition as G-001 |
+| G-006 | DISPOSITIONED | Same class disposition as G-001 |
+| G-007 | DISPOSITIONED | Same class disposition as G-001 |
+| G-008 | DISPOSITIONED | Same class disposition as G-001 |
+| G-009 | DISPOSITIONED | Same class disposition as G-001 |
+| G-010 | DISPOSITIONED | Same class disposition as G-001 |
+| G-011 | DISPOSITIONED | Same class disposition as G-001 |
+| G-012 | DISPOSITIONED | Same class disposition as G-001 |
+| G-013 | DISPOSITIONED | Same class disposition as G-001 |
+| G-014 | DISPOSITIONED | Same class disposition as G-001 |
+| G-015 | DISPOSITIONED | Same class disposition as G-001 |
+| G-016 | DISPOSITIONED | Same class disposition as G-001 |
+| G-017 | CLOSED | Informational; no action |
+| G-018 | CLOSED | Informational; no action (its reading governed the F-008 scope) |
+| N-001 | NEW, DISPOSITIONED | Surfaced by this round's Phase 5 sanitizer pass: src/runtime/nemo_model.c:140 calls memset(m->residual, 0, ...) where a zero-initialized model gives a NULL pointer and zero size; UBSan reports a null argument to a never-null parameter. The file is byte-identical to the baseline (the round did not touch it); the behavior is functionally benign here (the forward proceeds and returns false through begin_token validation). Recorded for JD's Phase 6; recommended fix is an early validation return in pchie_nemo_forward plus a sibling scan, under a follow-up authorization. Evidence: battery-asan run of test_fix_err_null under -fno-sanitize-recover=all aborts at this line after 17 of 22 cases; under default UBSan recovery all 22 cases pass (wave 1 evidence) |
+
+Counts: 107 register findings, 108 outcome rows (A-012 splits into A-012a and
+A-012b). FIXED 63 (including doc-only fixes, subsumptions, and the JD seeds),
+PARTIAL 2 (E-009, F-003), DISPOSITIONED 28, RESERVED 1 (A-012b), CLOSED 14.
+One new finding (N-001) recorded and dispositioned.
