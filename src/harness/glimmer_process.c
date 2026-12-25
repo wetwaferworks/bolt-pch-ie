@@ -190,7 +190,7 @@ static bool ids_push(id_list *l, int id)
 {
 	if(l->n == l->cap)
 	{
-		const size_t nc = l->cap ? l->cap * 2 : 64;
+		const size_t nc = l->cap ? l->cap * 2 : PCHIE_GLIMMER_PROCESS_MIN_CAP;
 		int *p = realloc(l->v, nc * sizeof *p);
 		if(!p) return false;
 		l->v = p;
