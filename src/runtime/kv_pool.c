@@ -292,7 +292,12 @@ size_t pchie_kv_elem_offset(const pchie_kv_pool *p, uint32_t layer, uint32_t pos
 	const uint32_t slot = pos % PCHIE_KV_PAGE_TOKENS;
 	return (((size_t)layer * 2 + (v ? 1 : 0)) * PCHIE_KV_PAGE_TOKENS + slot) * p->heads * p->dim;
 }
-int32_t pchie_kv_page_of(const pchie_kv_table *t, uint32_t pos) { return t->pages[pos / PCHIE_KV_PAGE_TOKENS]; }
+int32_t pchie_kv_page_of(const pchie_kv_table *t, uint32_t pos)
+{
+	const uint32_t lp = pos / PCHIE_KV_PAGE_TOKENS;
+	if(lp >= t->n) return -1; /* the released sentinel: no page at this position */
+	return t->pages[lp];
+}
 static float *kv_write(pchie_kv_pool *p, pchie_kv_table *t, uint32_t layer, uint32_t pos, bool v)
 {
 	if(layer >= p->layers)
