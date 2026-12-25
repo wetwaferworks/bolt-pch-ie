@@ -211,6 +211,7 @@ uint32_t pchie_vtree_append_child(pchie_vtree *t,
 								  uint64_t seed,
 								  uint64_t logit_digest)
 {
+	if(parent >= t->n_nodes) return PCHIE_INVALID_ID;
 	const uint32_t new_id = (uint32_t)t->n_nodes;
 	pchie_token_record *rec = push_node(t);
 	if(!rec) return PCHIE_INVALID_ID;
