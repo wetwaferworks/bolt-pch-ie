@@ -272,10 +272,19 @@ void pchie_kv_cow_free(pchie_kv_cow *kv)
 }
 bool pchie_kv_cow_clone(pchie_kv_cow *kv, const pchie_u32s *parent, pchie_u32s *out)
 {
+	/* Validate every block id before taking any reference: a bad id fails with no mutation. */
+	for(size_t i = 0; i < parent->n; ++i)
+		if(parent->v[i] >= kv->max_blocks)
+		{
+			kv_fail(kv, "KV block id outside the cache");
+			return false;
+		}
 	for(size_t i = 0; i < parent->n; ++i)
 		kv->ref_count[parent->v[i]]++;
 	if(!pchie_u32s_copy(out, parent))
 	{
+		for(size_t i = 0; i < parent->n; ++i)
+			kv->ref_count[parent->v[i]]--;
 		kv_fail(kv, "out of memory");
 		return false;
 	}
@@ -330,6 +339,11 @@ bool pchie_kv_cow_release(pchie_kv_cow *kv, pchie_u32s *table)
 	for(size_t i = 0; i < table->n; ++i)
 	{
 		const uint32_t b = table->v[i];
+		if(b >= kv->max_blocks)
+		{
+			kv_fail(kv, "KV block id outside the cache");
+			return false;
+		}
 		if(kv->ref_count[b] == 0)
 		{
 			kv_fail(kv, "KV double release");
