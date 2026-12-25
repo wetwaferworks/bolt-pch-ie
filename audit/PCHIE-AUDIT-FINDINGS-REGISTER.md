@@ -700,3 +700,169 @@ Full text and evidence: PCHIE-MEMORY-SAFETY-REPORT.md and the crew findings file
 - **Category note (coordinator):** A-012b is OUTSIDE Crew F's census scope by F's stated method, which deliberately excluded pointer-target memsets and the *_init idiom. Whether an init call on the line after a bare declaration violates JD's rule (whose letter requires initialization AT declaration) or is an accepted idiom is a disposition question for JD at Phase 6; this entry records the sites so the question reaches him with exact locations. A-012a's 32 sites need no such judgment: they are direct instances inside the F-002 census.
 - **Proposed correction:** Convert each site to JD's exemplar form in a separate formatting commit, per the directive's separation of formatting from functional corrections (disposition of the A-012b category first, per the note above).
 - **Acceptance test:** Tree builds under the project Makefile and the core battery passes unchanged; the census for the two patterns returns zero in territory (A-012b contingent on JD's disposition).
+
+## Crew G findings: performance and architectural efficiency (landed 2026-12-24)
+
+Full text and evidence: the crew findings file held by the coordinator; the workstream summary is in PCHIE-SOURCE-AUDIT-REPORT.md. Count: 18 findings. Critical 0, High 2, Medium 5, Low 7, Informational 4. Status convention, stated by the crew and preserved here: the code structure of every finding is Confirmed by direct read at the cited lines; every performance magnitude is Suspected and NOT MEASURED, because NO live benchmarking was run in this wave (the bench is shared with the running Stage 5A campaign and timings under contention are not evidence). G-006 is Suspected overall (its extra hash pass is Confirmed; the total file-pass count depends on the metacognate verify memo state). Allocation census headline: 148 allocation call sites in territory (src/core 80, src/harness 68) against 601 free( call sites. Declare-then-memset: no re-census; 17 in-territory instances spot-checked against the F-002 census, all present, no misses found (a spot check, reported as such).
+
+### G-001: Joined search checkpoints deep-copy the entire PUCT tree on every budget iteration
+
+- **Classification:** High
+- **Status:** Confirmed (structure); magnitude Suspected, NOT MEASURED
+- **Location:** Call at src/core/pch_stack.c:877 (inside the budget loop at :872, in simulate_task, :821); src/core/pch_stack.c:356 to 402 (pchie_joined_checkpoint); :283 to 306 (pchie_puct_nodes_copy)
+- **Affected behavior:** Per-step cost of the joined (model-backed) search path the Carl campaign exercises. No correctness, determinism, or evidence behavior affected. Every budget iteration deep-copies the whole node table (one malloc for the array plus one malloc per node with edges, memcpy of every edge array), computes a digest over the entire tree (:391), and frees the previous iteration's copy. The tree grows by roughly one node per iteration, so cumulative copying, allocation, and digest work over one run grows quadratically in the budget. The checkpoint label is always 0 in this loop, so each copy replaces the last.
+- **Proposed correction:** Checkpoint at caller-named phase boundaries, or make the per-iteration checkpoint incremental or copy-on-write; or retain the design and document the quadratic term as an accepted cost with its budget bound stated.
+- **Acceptance test:** NOT RUN this wave. Phase 5: quiet-bench timing of a joined run at two budgets showing the per-step cost curve before and after; deterministic replay digest unchanged.
+
+### G-002: Every node expansion builds one heap concept per vocabulary logit, sorts the whole vocabulary, and keeps prior_k (default 8)
+
+- **Classification:** High
+- **Status:** Confirmed (structure); magnitude Suspected, NOT MEASURED
+- **Location:** src/core/ncm.c:152 to 176 (pchie_ncm_gen_propose_from_logits); :17 to 38 (pchie_ncm_concept_make); :131 to 144 (sort_now); call site src/core/pch_stack.c:714 (expand_node); prior_k default 8 at src/core/pch_stack.c:534
+- **Affected behavior:** Per-expansion cost of the main search loop (one expansion per budget iteration). No output value affected: the survivors are the same top-prior_k by score. Each expansion loops over all n logits and calls concept_make for each (two allocations per concept: the name dup_str at ncm.c:23 and the tokens array at :27, although the name built here is the empty string and the token list is a single token), then mallocs a sort array of the full list and qsorts the entire vocabulary-sized list, then truncates to max_candidates and frees the rest. With prior_k 8, each expansion performs 2 x vocabulary allocations plus a vocabulary-sized sort to keep 8 concepts.
+- **Proposed correction:** Select the top-prior_k logits with a bounded selection pass over the raw logits first and materialize concepts only for the survivors; or build the 1-token concepts in place in a preallocated arena with no per-concept heap allocation.
+- **Acceptance test:** NOT RUN this wave. Phase 5: quiet-bench expansion-cost timing at campaign vocabulary size, before and after; expansion edge sets and PUCT digests byte-identical on the existing search tests.
+
+### G-003: The pet record log observer duplicates the entire journal in memory, one malloc per record, retained for the log's life
+
+- **Classification:** Medium
+- **Status:** Confirmed (structure); magnitude Suspected, NOT MEASURED
+- **Location:** src/harness/pet_seat.c:17 to 44 (pchie_pet_rec_log_observe), allocation at :36; growth idiom :21 to 33; release only at :317 to 327
+- **Affected behavior:** Memory consumption of any session binding this observer to its chain. The observer fires on every chain append, so retained memory equals the full journal payload bytes plus one heap allocation per record, for the log's life; growth is unbounded in journal length, reachable from ordinary inputs by running a longer session. Correctness unaffected. Additionally pchie_pet_rec_log_matches (:347 to 355) re-derives the SHA-256 chain from record 0 over the whole retained log on every call, so each matches check is O(journal size) in hashing on top of the retained copy.
+- **Proposed correction:** Stream the log to its JSONL form as records arrive instead of retaining payloads, or retain only kind, length, and head per record (the head is already captured at :43) and re-read payloads from the journal file when a full recompute is requested.
+- **Acceptance test:** NOT RUN this wave. Phase 5: peak-RSS measurement on a long synthetic journal before and after; matches verdicts unchanged on existing pet tests.
+
+### G-004: One journal analysis performs three full passes over the chain file
+
+- **Classification:** Medium
+- **Status:** Confirmed (structure); magnitude Suspected, NOT MEASURED
+- **Location:** src/core/receipt.c:1145 (pchie_receipt_analyze_journal); whole-file read :1165 to 1187 (getline loop, strdup per line at :1187); binding scan re-parsing every line :1277 to 1290 (ja_parse_line at :1281); second full read inside pchie_rederive_ratchet_chain, called at :1316. Callers: :1445 (close and sign) and :1935 (bundle verification)
+- **Affected behavior:** Cost of every receipt close and every bundle verification: linear in journal size with a constant factor of roughly three full passes plus a full in-memory copy of the file as individually duplicated strings. Cross-reference: the unbounded-memory aspect of the read is E-005; this finding covers only the repeated-pass structure. See also G-016 for how run_close multiplies whole verifications.
+- **Proposed correction:** Fuse the binding scan into the re-derivation pass, or have the analysis consume the already-read lines instead of re-reading the file; keep the authoritative re-derivation itself untouched.
+- **Acceptance test:** NOT RUN this wave. Phase 5: verification wall-time and peak RSS on the largest campaign journal available, before and after; all existing receipt verification verdicts unchanged.
+
+### G-005: Span-mode expansion scans the whole concept trie twice per expansion, with concept-count-sized allocations and insertion memmoves
+
+- **Classification:** Medium
+- **Status:** Confirmed (structure); magnitude Suspected, NOT MEASURED
+- **Location:** src/core/ncm.c:420 to 475 (pchie_ncm_trie_edges_at), allocations :426 to 427, prefix scan :437, insertion memmoves :445 to 446; preceded by :340 to 345 (pchie_ncm_trie_continues); call pair in the search loop at src/core/pch_stack.c:969 and 973
+- **Affected behavior:** Per-expansion cost whenever span mode is active: O(concepts x prefix length) for each of two full scans, plus O(distinct tokens squared) worst case from the sorted-insertion memmoves, plus two allocations sized by the total concept count on every call.
+- **Proposed correction:** Build an actual trie or prefix-indexed structure at build time so edges-at-prefix is a node lookup; or fuse the continues check into edges_at and size scratch arrays by match count.
+- **Acceptance test:** NOT RUN this wave. Phase 5: span-mode run timing before and after at campaign concept counts; expansion edge sets identical on existing span tests.
+
+### G-006: Pack seating reads each pack file again for a standalone SHA-256 after the harness has already streamed and verified it in three seats
+
+- **Classification:** Medium
+- **Status:** Suspected (the extra pass in pet_seat.c is Confirmed by direct read; the total full-file pass count depends on the metacognate verify memo state, which this crew did not instrument)
+- **Location:** src/harness/pet_seat.c:427 and 439 (seat loads), :456 (standalone hash call); definition :290 to 316 (pchie_pet_file_sha256, 8 MiB buffer at :296 to 297); recombinant path: :598 (three hash passes up front) with seat loads at :626 and 638
+- **Affected behavior:** Seating latency for large model packs, the largest files the harness handles. In seat_one_pack the same file is loaded through the stream-and-verify path for three seats and then read end to end once more for the digest that is sealed. Mitigation on record: src/harness/metacognate.c:646 introduces a verify memo ("verify once, seat many"), so repeat seat loads may be cheap; the standalone hash pass is not covered by that memo and always reads the whole file.
+- **Proposed correction:** Have the seat load path return the whole-file digest it already computes or verifies against while streaming, and seal that digest; keep the recombinant distinctness check on the returned digests.
+- **Acceptance test:** NOT RUN this wave. Phase 5: seating wall-time and bytes-read evidence for the largest campaign pack, before and after; sealed digests unchanged.
+
+### G-007: The joined search loop frees and re-mallocs the leaf logits and hidden buffers, and memcpys both in full, on every iteration
+
+- **Classification:** Medium
+- **Status:** Confirmed (structure); magnitude Suspected, NOT MEASURED
+- **Location:** src/core/pch_stack.c:911 to 920 (free :911 to 912, malloc :913 to 914, memcpy :918 to 919), inside the budget loop at :872
+- **Affected behavior:** Per-step allocator churn and copying in the model-backed search path. Both buffer sizes are properties of the loaded model and do not change between iterations of one run, so the repeated free/malloc pair buys nothing; the buffers are freed once more at loop exit (:1036 to 1037).
+- **Proposed correction:** Allocate both buffers once before the loop, sized from the model, and reuse them; keep the single free at loop exit.
+- **Acceptance test:** NOT RUN this wave. Phase 5: allocator call counts per joined run, before and after; leaf evaluations and digests unchanged.
+
+### G-008: token_path mallocs a fresh path array on every search iteration
+
+- **Classification:** Low
+- **Status:** Confirmed (structure); magnitude Suspected, NOT MEASURED
+- **Location:** src/core/pch_stack.c:583 to 606 (token_path, malloc at :589); per-iteration free and call at :941 to 942
+- **Affected behavior:** One allocation and free per budget iteration, sized by pick path length; the same per-step heap-traffic pattern as G-001, G-002, and G-007, for a value whose maximum size is bounded by tree depth.
+- **Proposed correction:** Reuse a caller-owned scratch buffer grown to the maximum path length seen, or write the tokens into the pick's existing path storage.
+- **Acceptance test:** NOT RUN this wave. Covered by the G-007 allocator-count protocol.
+
+### G-009: Session open makes two full passes over the previous journal, plus a third partial pass in one branch
+
+- **Classification:** Low
+- **Status:** Confirmed (structure); magnitude Suspected, NOT MEASURED
+- **Location:** Call sites src/harness/pet_session.c:1456 to 1458 (resume path); :958 to 1000 (verify_prev_journal, full replay via pchie_pet_journal_verify_file at :1109); :869 to 957 (check_previous_pack_identity, second full line-by-line pass); :787 to 820 (stated_head_at, called at :989, re-reads up to the named record)
+- **Affected behavior:** Startup latency of a resumed pet session, linear in previous journal size with a constant factor of two full parses (each line also strstr-scanned and each record's payload malloc'd and hex-parsed during replay, :1132 to 1160), plus a third partial read in the grown-journal branch. The two passes answer different questions but read and split the same lines independently; nothing from the first pass is carried into the second.
+- **Proposed correction:** Extract the pack-identity fields during the replay pass and pass them to the identity check; keep stated_head_at for the prefix branch, or record the prefix head during replay when the count is known in advance.
+- **Acceptance test:** NOT RUN this wave. Phase 5: session-open timing on the largest campaign journal, before and after; all resume verdicts unchanged on existing pet session tests.
+
+### G-010: One bundle verification computes the same trust-policy digest twice
+
+- **Classification:** Low
+- **Status:** Confirmed (structure); magnitude Suspected, NOT MEASURED
+- **Location:** src/core/receipt.c:1796 and :1837 (both compute pchie_trust_policy_digest inside one verify_bundle_impl call); cost per call at :810 to 870 (two pointer-array mallocs, two qsorts, full policy serialization, one SHA-256)
+- **Affected behavior:** Verification cost only; policies are small, so the absolute waste is minor. Named because it is exact, bounded, and free to fix, and because the digest function is not the cheap accessor its call sites suggest. The archived-policy digest computed at :1796 is recomputed at :1837 with no intervening mutation.
+- **Proposed correction:** Compute the archived policy's digest once per verification and reuse it at both checks.
+- **Acceptance test:** NOT RUN this wave. Existing receipt verification tests pass unchanged; digest values identical.
+
+### G-011: HTN decomposition allocates and re-sorts a method pointer array per expansion attempt, copies the state per attempt, and heap-builds every error string
+
+- **Classification:** Low
+- **Status:** Confirmed (structure); magnitude Suspected, NOT MEASURED
+- **Location:** src/core/htn.c:331 to 368 (pchie_htn_methods_for malloc at :334 plus insertion sort; pchie_htn_ranked_methods second insertion sort); :117 to 130 (pchie_htn_state_copy, heap duplication of the facts array), used per method attempt at :567; :75 to 80 (err_set2 mallocs a concatenated string per error set), exercised on every backtrack
+- **Affected behavior:** Planning cost per pchie_htn_plan_goal / pchie_htn_plan_with_state call (once per task in the search driver, src/core/pch_stack.c:676 to 690). Campaign domain sizes are modest, hence Low; the pattern scales with methods-per-head and backtracking volume, and the method set for a head does not change during a decomposition, so the repeated sort is redundant work.
+- **Proposed correction:** Cache the ranked method list per head for the duration of one decomposition, and give the error object a fixed buffer or a no-allocate set path for the backtracking loop.
+- **Acceptance test:** NOT RUN this wave. Phase 5: planning timing on the largest campaign domain, before and after; plans produced byte-identical.
+
+### G-012: Dream fragment selection sorts or copies the entire eligible pool to select at most PCHIE_DREAM_MAX_FRAGMENTS fragments
+
+- **Classification:** Low
+- **Status:** Confirmed (structure); magnitude Suspected, NOT MEASURED
+- **Location:** src/harness/dream.c:354 (elig malloc sized by history->count); :229 to 246 (mode 3: candidate array malloc at :229, full qsort at :243); :251 to 271 (mode 2: pool malloc at :251)
+- **Affected behavior:** Cost of one dream call, bounded in frequency (at most one dream per sleep interval, enforced at :322 to 326), hence Low despite the whole-pool work: mode 3 builds and sorts a candidate record for every eligible fragment, and mode 2 materializes a full pool permutation array, in both cases to return k selections. Any change here must be replay-verified bit for bit, because selection output is journal-sealed evidence.
+- **Proposed correction:** Partial selection (bounded heap or nth-element style pass) for mode 3 and a partial Fisher-Yates materializing only the drawn prefix for mode 2, preserving the exact seeded outputs.
+- **Acceptance test:** NOT RUN this wave. Mandatory if ever remediated: dream replay from recorded seeds produces identical fragment index sets on the existing dream tests, plus timing on a large synthetic snapshot.
+
+### G-013: visnav direction encoding rescans the prototype table and the class table for every classified pixel
+
+- **Classification:** Low
+- **Status:** Confirmed (structure); magnitude Suspected, NOT MEASURED
+- **Location:** src/vision/visnav.c:296 to 311 (pchie_visnav_px_class, linear scan over all prototypes per pixel); per-pixel call and class-table linear scan at :345 to 358; per-band snprintf and double strlen at :375 to 378
+- **Affected behavior:** Per-frame cost of pchie_visnav_encode_dir. The classified region is bounded by the encoder's own geometry, so the absolute pixel count is modest; the finding is the per-pixel constant: up to n_protos squared-distance evaluations (13 in the default table) plus a linear scan of the 7-entry class table to map the returned char back to an index the classifier already knew.
+- **Proposed correction:** Have the classifier return the class index alongside the char; leave the prototype scan as is unless a future measured profile indicts it.
+- **Acceptance test:** NOT RUN this wave. Existing visnav tests produce identical direction views; timing only if Phase 5 profiles this path.
+
+### G-014: JSONL journal writers malloc a fresh hex buffer for every record written
+
+- **Classification:** Low
+- **Status:** Confirmed (structure); magnitude Suspected, NOT MEASURED
+- **Location:** src/harness/pet_seat.c:357 to 375 (pchie_pet_write_jsonl, malloc at :364); the same pattern in src/harness/pet_session.c:671 to 705 (append_records, malloc at :685)
+- **Affected behavior:** One allocation and free per record on every journal flush or export, sized at twice the payload length. Bounded and predictable; named to complete the per-record allocation census for the journal write path.
+- **Proposed correction:** Hoist one scratch buffer out of each loop, grown on demand.
+- **Acceptance test:** NOT RUN this wave. Written JSONL bytes identical on existing journal tests.
+
+### G-015: visnav observations: bounded quadratic string appends, double-buffered PNG decode, double sscanf config parse
+
+- **Classification:** Informational
+- **Status:** Confirmed (structure); no cost claim beyond the bounded shapes stated
+- **Location:** src/vision/visnav.c:483 to 489 (append computes strlen of both strings per call), used throughout pchie_visnav_build_obs at :491 to 526; :412 to 433 (pchie_visnav_dir_phrase, strncat with a fresh strlen per cell); :104 to 199 (PNG decode keeps the compressed concatenation, the raw filtered image, and the final RGB buffer live in sequence); :253 to 285 (config load scans each line once for its key and again with the full format)
+- **Affected behavior:** None beyond small bounded costs: the string builders write into fixed-capacity struct buffers, the PNG path's peak memory is roughly compressed plus raw plus decoded for one image, and the config parse is a one-time load. Recorded so the F-008 follow-up read is complete, not as defects.
+- **Proposed correction:** None proposed.
+- **Acceptance test:** CITED (this read is the record).
+
+### G-016: run_close adoption performs two complete bundle verifications in one operation
+
+- **Classification:** Informational
+- **Status:** Confirmed (structure)
+- **Location:** src/core/run_close.c:677 to 684 (verify the incumbent generation) and :687 to 695 (verify the candidate generation); each verification includes the G-004 journal analysis
+- **Affected behavior:** Adoption latency is two full verification costs, including two full journal re-derivations. This reads as a deliberate safety design (never displace a verified incumbent, per the comment at :669 to 672), and the crew records the cost fact without proposing any weakening of it, per the directive's precedence of verification over speed.
+- **Proposed correction:** None proposed.
+- **Acceptance test:** CITED (this read is the record).
+
+### G-017: Two recomputation patterns in the search core are deliberate, documented tradeoffs; one sort-per-push exists only on a test-exercised path
+
+- **Classification:** Informational
+- **Status:** Confirmed (structure)
+- **Location:** src/core/search.c:471 to 490 (pchie_commit_select recomputes commit weights in a second pass; the comment at :471 states the no-allocation tradeoff explicitly); src/core/ncm.c:146 to 151 (pchie_ncm_gen_add re-sorts the whole list on every add via sort_now); tree-wide caller search shows pchie_ncm_gen_add is exercised only from tests/test_ncm_candidate.c:51, not from any production path in src/
+- **Affected behavior:** None in production for gen_add. commit_select is recorded so a later reader does not mistake a stated tradeoff for an oversight. pchie_puct_select also makes two passes over a node's edges per descent level (src/core/search.c:313 to 345); the passes are over per-node edge counts and are not indicted.
+- **Proposed correction:** None proposed. If gen_add ever gains a production caller, G-002's selection concern applies to it and it should be re-read then.
+- **Acceptance test:** CITED (this read is the record).
+
+### G-018: F-008 follow-up observations: policy-value literals in visnav.c and pet_seat.c
+
+- **Classification:** Informational
+- **Status:** Confirmed (values and locations, by direct read of both files in full)
+- **Location:** src/vision/visnav.c and src/harness/pet_seat.c, detailed in the affected behavior
+- **Affected behavior:** None. This entry discharges Crew G's F-008 follow-up duty: naming which literals in the two densest files are policy values versus data values, as observations for the register; Crew F owns any style finding and Crew G files none here. In visnav.c, the F-008 density (170 literals, 283.8 per 1,000 lines) is mostly data: the 13-entry prototype RGB table (:229 to 231) and pixel arithmetic. The genuine policy values are the encoder defaults: band geometry tables band_top {99, 67, 43, 30} and band_bot {127, 99, 67, 43} (:213 to 220), strip_half 18, pit_pct 25, lamp_pct 20, glass_pct 30 (:221 to 225), the 320.0 x 180.0 reference frame (:327), and the decision thresholds in pchie_visnav_glass_at_feet (3, 12, 70; :470) and pchie_visnav_key_bands_clean (10; :479). These are exactly the values a human naming pass should name, because they are the vision policy. In pet_seat.c, the F-008 density (182 literals, 260.4 per 1,000 lines) is overwhelmingly data: the record-format tag numbers and byte-offset arithmetic inside pchie_pet_describe (:118 to 330) and the event-name switch (:46 to 111) describe a fixed journal format, not tunable policy. The few policy-flavored values are resource choices: the 8 MiB hashing buffer (:296), the record log's initial capacity 64 (:23, already counted in F-001's grow-idiom sites), and the fixed text buffers 2048, 1400, and 4096 (:360, 476, 545). A naming pass over pet_seat.c would find far less to name than the density figure suggests.
+- **Proposed correction:** None from Crew G. Register note for Crew F's naming pass: visnav.c first, pet_seat.c mostly skippable except the resource values named above.
+- **Acceptance test:** CITED (F-008's own acceptance test governs any naming pass: re-measurement with the same method).
