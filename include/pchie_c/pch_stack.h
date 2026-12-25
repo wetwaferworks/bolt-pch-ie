@@ -6,6 +6,21 @@
  * pchie_nemo_model; a ModelBranch is a pchie_g4_branch. */
 #ifndef PCHIE_C_PCH_STACK_H
 #define PCHIE_C_PCH_STACK_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_PCH_STACK_ERR_CHECKPOINT_KV_MISSING "checkpoint KV missing"
+#define PCHIE_PCH_STACK_ERR_CHECKPOINT_TREE_DIGEST_MISMATCH_REFUSED_BEFORE_RESTORE                                     \
+	"checkpoint tree digest mismatch (refused before restore)"
+#define PCHIE_PCH_STACK_ERR_CONFIG "config"
+#define PCHIE_PCH_STACK_ERR_EMPTY_TREE "empty tree"
+#define PCHIE_PCH_STACK_ERR_FORK_FAILED "fork failed"
+#define PCHIE_PCH_STACK_ERR_FORWARD_FAILED "forward failed"
+#define PCHIE_PCH_STACK_ERR_KV_ROLLBACK "kv rollback"
+#define PCHIE_PCH_STACK_ERR_NONE ""
+#define PCHIE_PCH_STACK_ERR_NO_ROOT_LOGITS "no root logits"
+#define PCHIE_PCH_STACK_ERR_OUT_OF_MEMORY "out of memory"
+#define PCHIE_PCH_STACK_ERR_TASK_ID_MISMATCH "task id mismatch"
+#define PCHIE_PCH_STACK_ERR_UNKNOWN_CHECKPOINT "unknown checkpoint"
+#define PCHIE_PCH_STACK_ERR_VIRTUAL_LOSS_IN_FLIGHT_NOT_A_PHASE_BOUNDARY "virtual loss in flight (not a phase boundary)"
 #include "pchie_c/gate.h"
 #include "pchie_c/htn.h"
 #include "pchie_c/mcts.h"

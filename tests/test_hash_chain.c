@@ -18,8 +18,7 @@ typedef struct
 } srec;
 static srec rec(uint32_t k, const char *s)
 {
-	srec o;
-	memset(&o, 0, sizeof o);
+	srec o = {0};
 	o.r.kind = k;
 	o.r.payload_len = strlen(s);
 	memcpy(o.buf, s, o.r.payload_len);

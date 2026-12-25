@@ -349,8 +349,7 @@ static bool adv_advise_cb(void *ctx,
 	if(a->f.tree_of_thoughts)
 	{
 		pchie_tot_cfg cfg = {a->f.tot_breadth, a->f.tot_depth, a->f.tot_breadth};
-		pchie_tot_result tr;
-		memset(&tr, 0, sizeof tr);
+		pchie_tot_result tr = {0};
 		(void)pchie_own_map_tree(&a->map, &a->sight, &o, a->opened, &cfg, a->jobs, &tr);
 		++a->st.tot_runs;
 		const int32_t tok = tr.best.n_moves ? pchie_maze_advisor_token_of_act(tr.best.moves[0]) : -1;
@@ -534,8 +533,7 @@ static void adv_end_run_cb(void *ctx)
 	a->trace.reached_exit = a->n_tr && a->transitions[a->n_tr - 1].reward_q20 >= (1 << 20);
 	if(a->f.reflexion)
 	{
-		pchie_lessons lessons;
-		memset(&lessons, 0, sizeof lessons);
+		pchie_lessons lessons = {0};
 		(void)pchie_reflect(&a->trace, &lessons);
 		a->st.lessons = lessons.n;
 		char run_id[96];

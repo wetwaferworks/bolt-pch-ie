@@ -17,6 +17,29 @@
 #define PCHIE_VISNAV_ASCII 1024
 #define PCHIE_VISNAV_SHUT_CAP 256
 
+/* Encoder policy values (F-008): the reference frame the band geometry is written
+ * against, the shipped encoder defaults, and the classification thresholds. The
+ * prototype RGB table in visnav.c is data and stays bare. */
+#define PCHIE_VISNAV_REF_W 320.0
+#define PCHIE_VISNAV_REF_H 180.0
+#define PCHIE_VISNAV_REF_CX 160
+#define PCHIE_VISNAV_BAND1_TOP 99
+#define PCHIE_VISNAV_BAND2_TOP 67
+#define PCHIE_VISNAV_BAND3_TOP 43
+#define PCHIE_VISNAV_BAND4_TOP 30
+#define PCHIE_VISNAV_BAND1_BOT 127
+#define PCHIE_VISNAV_BAND2_BOT 99
+#define PCHIE_VISNAV_BAND3_BOT 67
+#define PCHIE_VISNAV_BAND4_BOT 43
+#define PCHIE_VISNAV_STRIP_HALF_DEFAULT 18
+#define PCHIE_VISNAV_PIT_PCT_DEFAULT 25
+#define PCHIE_VISNAV_LAMP_PCT_DEFAULT 20
+#define PCHIE_VISNAV_GLASS_PCT_DEFAULT 30
+#define PCHIE_VISNAV_GLASS_FEET_LAMP_PCT 3
+#define PCHIE_VISNAV_GLASS_FEET_GLASS_PCT 12
+#define PCHIE_VISNAV_GLASS_FEET_FLOOR_MAX_PCT 70
+#define PCHIE_VISNAV_KEY_BAND_GLASS_MAX_PCT 10
+
 typedef struct
 {
 	int r, g, b;

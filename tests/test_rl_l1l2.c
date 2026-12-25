@@ -217,8 +217,7 @@ static Tok stageb_unit(pchie_maze_rl *r)
 
 static pchie_memory_row make_row(const uint8_t sit[32], int32_t act, pchie_truth truth)
 {
-	pchie_memory_row r;
-	memset(&r, 0, sizeof r);
+	pchie_memory_row r = {0};
 	memcpy(r.situation_hash, sit, 32);
 	r.plan_fragment = (int32_t *)malloc(sizeof(int32_t));
 	r.plan_fragment[0] = act;

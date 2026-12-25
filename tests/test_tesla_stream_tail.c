@@ -78,8 +78,7 @@
 	const char *err = "";
 	pchie_tesla_watch_limits lim = pchie_tesla_watch_limits_default();
 	(void)pchie_tesla_watcher_init(&w, honest40.commitment, 32, honest40.sch, lim, &err);
-	pchie_tesla_disclosure forged;
-	memset(&forged, 0, sizeof forged);
+	pchie_tesla_disclosure forged = {0};
 	forged.interval_index = 0xFFFFFFFFu;
 	memcpy(forged.key, honest40.commitment, 32);
 	pchie_tesla_watcher_accept_disclosure(&w, &forged);
@@ -139,8 +138,7 @@
 	for(size_t i = 0; i < 8; ++i)
 		pchie_tesla_watcher_accept_step(&w, &honest40.steps[i]);
 	pchie_tesla_watcher_note_end_of_steps(&w);
-	pchie_tesla_disclosure k0;
-	memset(&k0, 0, sizeof k0);
+	pchie_tesla_disclosure k0 = {0};
 	k0.interval_index = 0;
 	memcpy(k0.key, honest40.on_schedule[0].key, 32);
 	pchie_tesla_watcher_accept_disclosure(&w, &k0);
@@ -284,8 +282,7 @@
 	check(r1.all_verified && r1.n_released == 40 && r1.n_flags == 0,
 		  "watcher: an exact repeat of an honest key is harmless");
 
-	pchie_tesla_disclosure swapped;
-	memset(&swapped, 0, sizeof swapped);
+	pchie_tesla_disclosure swapped = {0};
 	swapped.interval_index = 0;
 	sha_s("not the key for interval 0", swapped.key);
 	pchie_tesla_watcher_accept_disclosure(&w2, &swapped);
@@ -299,8 +296,7 @@
 	for(size_t i = 0; i < 24; ++i)
 		pchie_tesla_watcher_accept_step(&w3, &honest40.steps[i]);
 	pchie_tesla_watcher_accept_disclosure(&w3, &honest40.on_schedule[0]);
-	pchie_tesla_disclosure above;
-	memset(&above, 0, sizeof above);
+	pchie_tesla_disclosure above = {0};
 	above.interval_index = 4;
 	sha_s("does not hash down to K_0", above.key);
 	pchie_tesla_watcher_accept_disclosure(&w3, &above);

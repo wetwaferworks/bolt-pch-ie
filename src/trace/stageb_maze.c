@@ -374,8 +374,7 @@ prime_text(pchie_nemo_model *model, const char *text, float **logits, size_t *n_
 		return true;
 	}
 	pchie_g4_branch br = pchie_g4_new_branch();
-	pchie_err e;
-	memset(&e, 0, sizeof e);
+	pchie_err e = {0};
 	for(size_t i = 0; i < ids.n; ++i)
 		(void)pchie_nemo_forward(model, &br, ids.v[i], &e);
 	pchie_ids_free(&ids);
@@ -592,8 +591,7 @@ static bool commit_nav(pchie_sb_maze *m, pchie_pch_stack *stack, pchie_sb_grid *
 	}
 	if(m->mirror_log)
 	{
-		pchie_mirror_fork fork;
-		memset(&fork, 0, sizeof fork);
+		pchie_mirror_fork fork = {0};
 		if(!hash_world(g, fork.pre_sha, &fork.pre_fnv))
 		{
 			OUT_ERR(out, "illegal commit");
@@ -962,8 +960,7 @@ static bool drive_door(pchie_sb_maze *m,
 			out->stalled_door = door;
 			return false;
 		}
-		pchie_sb_attempt a;
-		memset(&a, 0, sizeof a);
+		pchie_sb_attempt a = {0};
 		if(model)
 		{
 			const char *err = NULL;
@@ -975,8 +972,7 @@ static bool drive_door(pchie_sb_maze *m,
 		}
 		else
 		{
-			pchie_trace_l1_task t;
-			memset(&t, 0, sizeof t);
+			pchie_trace_l1_task t = {0};
 			if(!pchie_sb_task_for_door(door, &t))
 			{
 				OUT_ERR(out, "bad door");
@@ -1045,8 +1041,7 @@ static bool drive_door_retry(pchie_sb_maze *m,
 							 int cap,
 							 pchie_sb_result *out)
 {
-	pchie_trace_l1_task t;
-	memset(&t, 0, sizeof t);
+	pchie_trace_l1_task t = {0};
 	if(!pchie_sb_task_for_door(door, &t))
 	{
 		OUT_ERR(out, "bad door");
@@ -1302,14 +1297,12 @@ run_inner(pchie_sb_maze *m, pchie_nemo_model *model, pchie_sb_unit_proposer prop
 	m->mirror_refusals = 0;
 	pchie_tabu_clear(&m->tabu);
 	bool ok = false;
-	pchie_pch_stack stack;
-	memset(&stack, 0, sizeof stack);
+	pchie_pch_stack stack = {0};
 	pchie_htn_domain domain;
 	pchie_htn_domain_init(&domain);
 	pchie_htn_err err;
 	pchie_htn_err_init(&err);
-	pchie_htn_plan plan;
-	memset(&plan, 0, sizeof plan);
+	pchie_htn_plan plan = {0};
 	if(m->search_budget <= 0)
 	{
 		OUT_ERR(out, "search budget");

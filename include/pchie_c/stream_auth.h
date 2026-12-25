@@ -4,6 +4,37 @@
  * threw come back as false with a message. */
 #ifndef PCHIE_C_STREAM_AUTH_H
 #define PCHIE_C_STREAM_AUTH_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_STREAM_AUTH_ERR_BAD_TESLA_DISCLOSE_FIELD "bad TESLA disclose field"
+#define PCHIE_STREAM_AUTH_ERR_BAD_TESLA_STEP_FIELD "bad TESLA step field"
+#define PCHIE_STREAM_AUTH_ERR_NONE ""
+#define PCHIE_STREAM_AUTH_ERR_NON_CANONICAL_TESLA_DISCLOSE_LINE "non-canonical TESLA disclose line"
+#define PCHIE_STREAM_AUTH_ERR_NON_CANONICAL_TESLA_STEP_LINE "non-canonical TESLA step line"
+#define PCHIE_STREAM_AUTH_ERR_NOT_A_TESLA_DISCLOSE_LINE "not a TESLA disclose line"
+#define PCHIE_STREAM_AUTH_ERR_NOT_A_TESLA_STEP_LINE "not a TESLA step line"
+#define PCHIE_STREAM_AUTH_ERR_OUT_OF_MEMORY "out of memory"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_DISCLOSE_KEY_MUST_BE_32_BYTES "TESLA disclose: key must be 32 bytes"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_HEX_BAD_DIGIT "TESLA hex: bad digit"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_HEX_ODD_LENGTH "TESLA hex: odd length"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_HEX_TOO_LONG "TESLA hex: too long"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_KEY_CHAIN_NEED_AT_LEAST_ONE_INTERVAL "TESLA key chain: need at least one interval"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_KEY_CHAIN_OUT_OF_MEMORY "TESLA key chain: out of memory"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_KEY_CHAIN_SEED_MUST_BE_AT_LEAST_32_BYTES                                           \
+	"TESLA key chain: seed must be at least 32 bytes"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_SCHEDULE_D_IS_TOO_LARGE "TESLA schedule: d is too large"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_SCHEDULE_D_MUST_BE_AT_LEAST_2 "TESLA schedule: d must be at least 2"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_SCHEDULE_I_IS_TOO_LARGE "TESLA schedule: I is too large"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_SCHEDULE_I_MUST_BE_AT_LEAST_1 "TESLA schedule: I must be at least 1"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_SENDER_DISCLOSURE_INDEX_OUT_OF_RANGE "TESLA sender: disclosure index out of range"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_SENDER_FINISH_ALREADY_CALLED "TESLA sender: finish already called"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_SENDER_NO_STEPS_TO_FINISH "TESLA sender: no steps to finish"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_SENDER_STEPS_MUST_BE_EMITTED_IN_CANONICAL_ORDER                                    \
+	"TESLA sender: steps must be emitted in canonical order"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_SENDER_STEP_NEEDS_MORE_INTERVALS_THAN_THE_CHAIN_WAS_BUILT                          \
+	"TESLA sender: step needs more intervals than the chain was built with"
+#define PCHIE_STREAM_AUTH_ERR_TESLA_SENDER_STREAM_ALREADY_FINISHED "TESLA sender: stream already finished"
+#define PCHIE_STREAM_AUTH_ERR_UNKNOWN_TESLA_DISCLOSE_FIELD "unknown TESLA disclose field"
+#define PCHIE_STREAM_AUTH_ERR_UNKNOWN_TESLA_STEP_FIELD "unknown TESLA step field"
 #include "pchie_c/chain.h"
 #include "pchie_c/common.h"
 #include <stdbool.h>

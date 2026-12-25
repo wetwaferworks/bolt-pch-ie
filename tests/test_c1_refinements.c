@@ -680,8 +680,7 @@ int main(void)
 				  pchie_incumbent_load(reg, live, live_gen, sizeof live_gen, &err) && memcmp(live, parent, 32) == 0 &&
 				  strcmp(live_gen, "genesis") == 0,
 			  "R02: the incumbent registry initializes and reads back");
-		pchie_promotion_request reqA, reqB, reqC;
-		memset(&reqA, 0, sizeof reqA);
+		pchie_promotion_request reqA = {0}, reqB, reqC;
 		reqA.verdict = PCHIE_PROMO_ELIGIBLE;
 		memcpy(reqA.expected_parent_sha256, parent, 32);
 		memcpy(reqA.candidate_sha256, cand1, 32);

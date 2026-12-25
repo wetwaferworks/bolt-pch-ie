@@ -158,8 +158,7 @@ static bool parse_dream_fragments(
 
 static pchie_dream_config dream_cfg(int mode)
 {
-	pchie_dream_config cfg;
-	memset(&cfg, 0, sizeof cfg);
+	pchie_dream_config cfg = {0};
 	cfg.mode = mode;
 	cfg.window = 0;
 	cfg.fragment_count = 4;
@@ -181,9 +180,7 @@ int main(void)
 	pchie_hash_chain chainA, chainB;
 	pchie_chain_init_sha256(&chainA);
 	pchie_chain_init_sha256(&chainB);
-	journal_log logA, logB;
-	memset(&logA, 0, sizeof logA);
-	memset(&logB, 0, sizeof logB);
+	journal_log logA = {0}, logB = {0};
 	chainA.observer = observe;
 	chainA.observer_ctx = &logA;
 	chainB.observer = observe;
@@ -430,8 +427,7 @@ int main(void)
 		gen.harness_version = "test_dream";
 		const char *cerr = NULL;
 		check(pchie_chain_init_ratchet(&chainR, &gen, &cerr), "the recovery journal (a ratchet chain) initializes");
-		fault_journal fj;
-		memset(&fj, 0, sizeof fj);
+		fault_journal fj = {0};
 		fj.chain = &chainR;
 		chainR.observer = observe_fault;
 		chainR.observer_ctx = &fj;

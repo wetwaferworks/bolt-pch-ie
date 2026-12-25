@@ -8,8 +8,7 @@
 
 pchie_rl_flags pchie_rl_official_defaults(void)
 {
-	pchie_rl_flags f;
-	memset(&f, 0, sizeof f);
+	pchie_rl_flags f = {0};
 	f.fork_horizon = 2;
 	return f;
 }
@@ -59,8 +58,7 @@ static const char *take_eq(const char *a, const char *key)
 	} while(0)
 pchie_rl_parse_result pchie_rl_parse_args(const char *const *args, size_t n)
 {
-	pchie_rl_parse_result r;
-	memset(&r, 0, sizeof r);
+	pchie_rl_parse_result r = {0};
 	r.flags = pchie_rl_official_defaults();
 	r.ok = true;
 	for(size_t i = 0; i < n; ++i)
@@ -187,8 +185,7 @@ pchie_rl_parse_result pchie_rl_parse_argv(int argc, char **argv)
 		if(argv[i]) args[n++] = argv[i];
 	if(argc > 4097)
 	{
-		pchie_rl_parse_result r;
-		memset(&r, 0, sizeof r);
+		pchie_rl_parse_result r = {0};
 		r.flags = pchie_rl_official_defaults();
 		r.ok = false;
 		snprintf(r.err, sizeof r.err, "too many arguments (limit 4096)");

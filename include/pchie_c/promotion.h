@@ -39,6 +39,34 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_PROMOTION_H
 #define PCHIE_C_PROMOTION_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_PROMOTION_ERR_PROMOTION_AUTHORIZATION_BINDING_MISMATCH "promotion: authorization binding mismatch"
+#define PCHIE_PROMOTION_ERR_PROMOTION_BAD_INCUMBENT_REGISTRY_ARGUMENTS "promotion: bad incumbent registry arguments"
+#define PCHIE_PROMOTION_ERR_PROMOTION_CANDIDATE_BUNDLE_DOES_NOT_VERIFY "promotion: candidate bundle does not verify"
+#define PCHIE_PROMOTION_ERR_PROMOTION_CANDIDATE_MANIFEST_UNREADABLE "promotion: candidate manifest unreadable"
+#define PCHIE_PROMOTION_ERR_PROMOTION_CANNOT_CREATE_THE_INCUMBENT_REGISTRY_DIRECTORY                                   \
+	"promotion: cannot create the incumbent registry directory"
+#define PCHIE_PROMOTION_ERR_PROMOTION_COMMIT_REQUIRES_AN_ELIGIBLE_OR_NO_CHANGE_VERDICT                                 \
+	"promotion: commit requires an ELIGIBLE or NO_CHANGE verdict"
+#define PCHIE_PROMOTION_ERR_PROMOTION_DURABLE_PUBLICATION_FAILED "promotion: durable publication failed"
+#define PCHIE_PROMOTION_ERR_PROMOTION_INCUMBENT_IS_NOT_THE_EXPECTED_PARENT                                             \
+	"promotion: incumbent is not the expected parent"
+#define PCHIE_PROMOTION_ERR_PROMOTION_INCUMBENT_RECORD_DOES_NOT_FIT_ITS_BUFFER                                         \
+	"promotion: incumbent record does not fit its buffer"
+#define PCHIE_PROMOTION_ERR_PROMOTION_INCUMBENT_REGISTRY_ADVANCE_FAILED_C1_R02                                         \
+	"promotion: incumbent registry advance failed (C1-R02)"
+#define PCHIE_PROMOTION_ERR_PROMOTION_INCUMBENT_REGISTRY_IS_BUSY_C1_R02 "promotion: incumbent registry is busy (C1-R02)"
+#define PCHIE_PROMOTION_ERR_PROMOTION_NO_INCUMBENT_REGISTRY_DIRECTORY_SUPPLIED_C1_R02                                  \
+	"promotion: no incumbent registry directory supplied (C1-R02)"
+#define PCHIE_PROMOTION_ERR_PROMOTION_NO_PUBLICATION_STEP_SUPPLIED "promotion: no publication step supplied"
+#define PCHIE_PROMOTION_ERR_PROMOTION_THE_INCUMBENT_REGISTRY_CANNOT_BE_READ                                            \
+	"promotion: the incumbent registry cannot be read"
+#define PCHIE_PROMOTION_ERR_PROMOTION_THE_INCUMBENT_REGISTRY_CARRIES_NO_VALID_WEIGHT_DIGEST                            \
+	"promotion: the incumbent registry carries no valid weight digest"
+#define PCHIE_PROMOTION_ERR_PROMOTION_THE_INCUMBENT_REGISTRY_IS_MALFORMED                                              \
+	"promotion: the incumbent registry is malformed"
+#define PCHIE_PROMOTION_ERR_PROMOTION_THE_INCUMBENT_REGISTRY_IS_NOT_INITIALIZED                                        \
+	"promotion: the incumbent registry is not initialized"
 
 #include "pchie_c/receipt.h"
 #include "pchie_c/run_manifest.h"

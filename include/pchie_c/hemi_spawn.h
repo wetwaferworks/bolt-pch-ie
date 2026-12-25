@@ -8,6 +8,7 @@
  * argv array. MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_HEMI_SPAWN_H
 #define PCHIE_C_HEMI_SPAWN_H
+#define PCHIE_HEMI_SPAWN_MIN_CAP 64
 #include "pchie_c/common.h"
 
 /* Runs argv[0] with the arguments argv[1..argc), waits, and returns its exit code; 127 when it

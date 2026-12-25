@@ -264,14 +264,12 @@ int ternary_parse_safetensors_header(const char *json,
 {
 	char *text = NULL;
 	size_t text_length;
-	ternary_json_value root;
-	ternary_source_file file;
+	ternary_json_value root = {0};
+	ternary_source_file file = {0};
 	uint64_t data_size;
 	size_t m, dti;
 
 	if(out) memset(out, 0, sizeof(*out));
-	memset(&root, 0, sizeof(root));
-	memset(&file, 0, sizeof(file));
 	if(!json) return ternary_source_file_fail(out, error, error_capacity, "safetensors: no header");
 	if(file_size < 8 || header_length > file_size - 8)
 		return ternary_source_file_fail(out, error, error_capacity, "safetensors: header longer than the file");

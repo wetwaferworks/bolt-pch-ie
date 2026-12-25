@@ -101,7 +101,7 @@ static bool dalloc(cuda_impl *I, size_t bytes, void **out)
 {
 	if(I->n_allocs == I->cap_allocs)
 	{
-		const size_t nc = I->cap_allocs ? I->cap_allocs * 2 : 64;
+		const size_t nc = I->cap_allocs ? I->cap_allocs * 2 : PCHIE_G4_CUDA_MIN_CAP;
 		void **q = (void **)realloc(I->allocs, nc * sizeof(void *));
 		if(!q)
 		{

@@ -385,8 +385,7 @@ static bool parse_avatar(const uint8_t *data, size_t len, pchie_avatar_record *r
 	memcpy(text, data, len);
 	text[len] = '\0';
 	bool ok = false;
-	pchie_avatar_record rec;
-	memset(&rec, 0, sizeof rec);
+	pchie_avatar_record rec = {0};
 	int state = -1;
 	const char *hdr = "PCHIE-AVATAR 1\n";
 	const size_t hlen = strlen(hdr);

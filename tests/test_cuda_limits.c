@@ -12,8 +12,7 @@ static void check(bool ok, const char *name)
 static bool ok_(uint32_t t, uint64_t a, uint64_t b) { return pchie_cuda_matvec_shape_why(t, a, b) == NULL; }
 static pchie_g4_config cfg(int dm, int dff, int dple, int nh, int nkv, int hg, int hs)
 {
-	pchie_g4_config c;
-	memset(&c, 0, sizeof c);
+	pchie_g4_config c = {0};
 	c.d_model = dm;
 	c.d_ff = dff;
 	c.d_ple = dple;

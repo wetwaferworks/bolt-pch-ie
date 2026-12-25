@@ -17,6 +17,10 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. Original implementation: Cortana. */
 #ifndef PCHIE_C_KV_POOL_H
 #define PCHIE_C_KV_POOL_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_KV_POOL_ERR_KV_PAGE_IS_OUTSIDE_THE_POOL_OR_HAS_NO_LIVE_REFERENCE                                         \
+	"KV page is outside the pool or has no live reference"
+#define PCHIE_KV_POOL_ERR_KV_READ_OUTSIDE_THE_LAYER_OR_PAGE_TABLE "KV read outside the layer or page table"
 #include "pchie_c/common.h"
 
 #define PCHIE_KV_PAGE_TOKENS 16u

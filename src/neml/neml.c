@@ -62,8 +62,7 @@ void pchie_neml_recorder_event(
 		r->all = p;
 		r->cap_all = c;
 	}
-	pchie_neml_event e;
-	memset(&e, 0, sizeof e);
+	pchie_neml_event e = {0};
 	e.step_index = (uint16_t)(step < 0 ? 0 : step);
 	e.event_type = type;
 	e.confidence_q8 = conf_q8;
@@ -78,8 +77,7 @@ void pchie_neml_recorder_event(
 pchie_neml_receipt pchie_neml_recorder_finish(
 	const pchie_neml_recorder *r, uint32_t ts_utc, int total_steps, bool exit_reached, const char *note)
 {
-	pchie_neml_receipt rc;
-	memset(&rc, 0, sizeof rc);
+	pchie_neml_receipt rc = {0};
 	rc.timestamp_utc = ts_utc;
 	rc.total_steps = (uint16_t)(total_steps < 0 ? 0 : total_steps);
 	rc.mcts_forks_triggered = r->forks;
@@ -111,8 +109,7 @@ void pchie_neml_ring_clear(pchie_neml_ring *r)
 }
 static pchie_neml_receipt from_v1(const pchie_neml_v1_receipt *o)
 {
-	pchie_neml_receipt r;
-	memset(&r, 0, sizeof r);
+	pchie_neml_receipt r = {0};
 	r.run_id = o->run_id;
 	r.timestamp_utc = o->timestamp_utc;
 	r.total_steps = o->total_steps;
@@ -204,8 +201,7 @@ size_t pchie_neml_ring_ordered(const pchie_neml_ring *r, pchie_neml_receipt out[
 /* ---- priors ---- */
 pchie_neml_priors pchie_neml_priors_of(const pchie_neml_receipt *runs, size_t n)
 {
-	pchie_neml_priors p;
-	memset(&p, 0, sizeof p);
+	pchie_neml_priors p = {0};
 	p.recovery_avg = -1.0;
 	int cnt[4] = {0, 0, 0, 0};
 	double rs = 0;
@@ -288,8 +284,7 @@ uint64_t pchie_neml_maze_key_of(const uint8_t *canonical, size_t n)
 }
 pchie_neml_junction pchie_neml_junction_at(const pchie_neml_snapshot *s, uint64_t maze_key, int x, int y)
 {
-	pchie_neml_junction j;
-	memset(&j, 0, sizeof j);
+	pchie_neml_junction j = {0};
 	for(size_t k = 0; k < s->n_runs; ++k)
 	{
 		const pchie_neml_receipt *r = &s->runs[k];
@@ -408,7 +403,7 @@ static bool visit_insert(pchie_neml_tracker *t, int x, int y)
 	if(lo < t->n_visited && t->visited[lo].x == x && t->visited[lo].y == y) return false;
 	if(t->n_visited == t->cap_visited)
 	{
-		const size_t c = t->cap_visited ? t->cap_visited * 2 : 64;
+		const size_t c = t->cap_visited ? t->cap_visited * 2 : PCHIE_NEML_MIN_CAP;
 		pchie_neml_cell *p = realloc(t->visited, c * sizeof *p);
 		if(!p)
 		{

@@ -7,6 +7,16 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_RESEARCH_H
 #define PCHIE_C_RESEARCH_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_RESEARCH_ERR_BAD_FROZEN_DYNAMICS_ENTRY "bad frozen dynamics entry"
+#define PCHIE_RESEARCH_ERR_BAD_FROZEN_DYNAMICS_HEADER "bad frozen dynamics header"
+#define PCHIE_RESEARCH_ERR_BAD_FROZEN_DYNAMICS_VALUE "bad frozen dynamics value"
+#define PCHIE_RESEARCH_ERR_BAD_FROZEN_DYNAMICS_VALUES "bad frozen dynamics values"
+#define PCHIE_RESEARCH_ERR_FROZEN_DYNAMICS_DID_NOT_ROUND_TRIP "frozen dynamics did not round-trip"
+#define PCHIE_RESEARCH_ERR_FROZEN_DYNAMICS_DO_NOT_MATCH_THEIR_PIN "frozen dynamics do not match their pin"
+#define PCHIE_RESEARCH_ERR_OUT_OF_MEMORY "out of memory"
+#define PCHIE_RESEARCH_ERR_TRUNCATED_FROZEN_DYNAMICS "truncated frozen dynamics"
+#define PCHIE_RESEARCH_MIN_CAP 64
 #include "pchie_c/common.h"
 #include "pchie_c/dispatch.h"
 

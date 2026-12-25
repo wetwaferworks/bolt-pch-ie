@@ -68,22 +68,22 @@ bool pchie_tesla_schedule_check(pchie_tesla_schedule s, const char **err)
 	if(!err) err = &sink;
 	if(s.I == 0)
 	{
-		*err = "TESLA schedule: I must be at least 1";
+		*err = PCHIE_STREAM_AUTH_ERR_TESLA_SCHEDULE_I_MUST_BE_AT_LEAST_1;
 		return false;
 	}
 	if(s.d < 2)
 	{
-		*err = "TESLA schedule: d must be at least 2";
+		*err = PCHIE_STREAM_AUTH_ERR_TESLA_SCHEDULE_D_MUST_BE_AT_LEAST_2;
 		return false;
 	}
 	if(s.I > PCHIE_TESLA_MAX_I)
 	{
-		*err = "TESLA schedule: I is too large";
+		*err = PCHIE_STREAM_AUTH_ERR_TESLA_SCHEDULE_I_IS_TOO_LARGE;
 		return false;
 	}
 	if(s.d > PCHIE_TESLA_MAX_D)
 	{
-		*err = "TESLA schedule: d is too large";
+		*err = PCHIE_STREAM_AUTH_ERR_TESLA_SCHEDULE_D_IS_TOO_LARGE;
 		return false;
 	}
 	return true;
@@ -120,18 +120,18 @@ bool pchie_tesla_keychain_init(pchie_tesla_keychain *c,
 	if(!pchie_tesla_schedule_check(sch, err)) return false;
 	if(seed_len < 32)
 	{
-		*err = "TESLA key chain: seed must be at least 32 bytes";
+		*err = PCHIE_STREAM_AUTH_ERR_TESLA_KEY_CHAIN_SEED_MUST_BE_AT_LEAST_32_BYTES;
 		return false;
 	}
 	if(n == 0)
 	{
-		*err = "TESLA key chain: need at least one interval";
+		*err = PCHIE_STREAM_AUTH_ERR_TESLA_KEY_CHAIN_NEED_AT_LEAST_ONE_INTERVAL;
 		return false;
 	}
 	c->keys = malloc((size_t)n * 32);
 	if(!c->keys)
 	{
-		*err = "TESLA key chain: out of memory";
+		*err = PCHIE_STREAM_AUTH_ERR_TESLA_KEY_CHAIN_OUT_OF_MEMORY;
 		return false;
 	}
 	c->sch = sch;
@@ -262,7 +262,7 @@ static bool queue_disclosure(pchie_tesla_sender *s, uint32_t j, const char **err
 	if(!err) err = &sink;
 	if(j >= s->chain.n)
 	{
-		*err = "TESLA sender: disclosure index out of range";
+		*err = PCHIE_STREAM_AUTH_ERR_TESLA_SENDER_DISCLOSURE_INDEX_OUT_OF_RANGE;
 		return false;
 	}
 	if(s->n_disclosed <= j)
@@ -270,7 +270,7 @@ static bool queue_disclosure(pchie_tesla_sender *s, uint32_t j, const char **err
 		uint8_t *p = realloc(s->disclosed, (size_t)j + 1);
 		if(!p)
 		{
-			*err = "out of memory";
+			*err = PCHIE_STREAM_AUTH_ERR_OUT_OF_MEMORY;
 			return false;
 		}
 		memset(p + s->n_disclosed, 0, (size_t)j + 1 - s->n_disclosed);
@@ -284,7 +284,7 @@ static bool queue_disclosure(pchie_tesla_sender *s, uint32_t j, const char **err
 		pchie_tesla_disclosure *p = realloc(s->pending, c * sizeof *p);
 		if(!p)
 		{
-			*err = "out of memory";
+			*err = PCHIE_STREAM_AUTH_ERR_OUT_OF_MEMORY;
 			return false;
 		}
 		s->pending = p;
@@ -315,18 +315,18 @@ bool pchie_tesla_sender_emit(pchie_tesla_sender *s,
 	if(!err) err = &sink;
 	if(s->finished)
 	{
-		*err = "TESLA sender: stream already finished";
+		*err = PCHIE_STREAM_AUTH_ERR_TESLA_SENDER_STREAM_ALREADY_FINISHED;
 		return false;
 	}
 	if(step_index != s->next_step)
 	{
-		*err = "TESLA sender: steps must be emitted in canonical order";
+		*err = PCHIE_STREAM_AUTH_ERR_TESLA_SENDER_STEPS_MUST_BE_EMITTED_IN_CANONICAL_ORDER;
 		return false;
 	}
 	const uint64_t iw = step_index / s->sch.I;
 	if(iw >= s->chain.n)
 	{
-		*err = "TESLA sender: step needs more intervals than the chain was built with";
+		*err = PCHIE_STREAM_AUTH_ERR_TESLA_SENDER_STEP_NEEDS_MORE_INTERVALS_THAN_THE_CHAIN_WAS_BUILT;
 		return false;
 	}
 	const uint32_t i = (uint32_t)iw;
@@ -353,12 +353,12 @@ bool pchie_tesla_sender_finish(pchie_tesla_sender *s, const char **err)
 	if(!err) err = &sink;
 	if(s->finished)
 	{
-		*err = "TESLA sender: finish already called";
+		*err = PCHIE_STREAM_AUTH_ERR_TESLA_SENDER_FINISH_ALREADY_CALLED;
 		return false;
 	}
 	if(s->next_step == 0)
 	{
-		*err = "TESLA sender: no steps to finish";
+		*err = PCHIE_STREAM_AUTH_ERR_TESLA_SENDER_NO_STEPS_TO_FINISH;
 		return false;
 	}
 	s->finished = true;
@@ -528,8 +528,7 @@ pchie_stream_auth_flags pchie_stream_auth_off(void)
 }
 pchie_stream_auth_parse pchie_parse_stream_auth_flags(int argc, char **argv)
 {
-	pchie_stream_auth_parse p;
-	memset(&p, 0, sizeof p);
+	pchie_stream_auth_parse p = {0};
 	p.flags = pchie_stream_auth_default();
 	p.ok = true;
 	for(int i = 1; i < argc; ++i)
@@ -703,7 +702,7 @@ void pchie_stream_auth_start_tesla(pchie_stream_auth *s, uint64_t maze_seed, uin
 		s->sender = NULL;
 	}
 	s->sender = malloc(sizeof *s->sender);
-	const char *err = "";
+	const char *err = PCHIE_STREAM_AUTH_ERR_NONE;
 	if(s->sender && pchie_tesla_sender_init(s->sender, seed, 32, max_intervals, pchie_tesla_schedule_default(), &err))
 	{
 		s->tesla_ok = true;
@@ -741,7 +740,7 @@ void pchie_stream_auth_on_append(pchie_stream_auth *s,
 	pchie_sha256_update(&c, r->payload, r->payload_len);
 	pchie_sha256_final(&c, payload);
 	pchie_tesla_step p;
-	const char *err = "";
+	const char *err = PCHIE_STREAM_AUTH_ERR_NONE;
 	const bool ok = pchie_tesla_sender_emit(s->sender, s->sender->next_step, seal, seal_len, payload, 32, &p, &err) &&
 					pchie_tesla_step_line(&p, &s->packets) && pchie_buf_append(&s->packets, "\n", 1) &&
 					flush_disclosures(s);
@@ -777,7 +776,7 @@ void pchie_stream_auth_finish_tesla(pchie_stream_auth *s)
 	if(!s->flags.tesla || !s->tesla_ok || !s->sender || s->tesla_finished) return;
 	s->tesla_finished = true;
 	if(s->sender->next_step == 0) return;
-	const char *err = "";
+	const char *err = PCHIE_STREAM_AUTH_ERR_NONE;
 	if(!(pchie_buf_append_str(&s->packets, "end-steps\n") && pchie_tesla_sender_finish(s->sender, &err) &&
 		 flush_disclosures(s)))
 		snprintf(s->tesla_err, sizeof s->tesla_err, "TESLA finish failed (does not affect the official chain)");
@@ -786,11 +785,9 @@ void pchie_stream_auth_record_unattested_absent(pchie_stream_auth *s)
 {
 	if(!s->flags.attest) return;
 	s->attest_computed = true;
-	pchie_simulated_quote q;
-	memset(&q, 0, sizeof q);
+	pchie_simulated_quote q = {0};
 	q.present = false;
-	pchie_measurement_set m;
-	memset(&m, 0, sizeof m);
+	pchie_measurement_set m = {0};
 	m.harness_version = "";
 	if(s->sender) memcpy(m.tesla_commitment, s->sender->chain.commitment, 32);
 	const pchie_known_good_registry empty = {NULL, 0};
@@ -882,21 +879,21 @@ bool pchie_tesla_unhex(const char *s, uint8_t *out, size_t cap, size_t *n, const
 {
 	if(!s)
 	{
-		if(err) *err = "TESLA hex: odd length";
+		if(err) *err = PCHIE_STREAM_AUTH_ERR_TESLA_HEX_ODD_LENGTH;
 		if(n) *n = 0;
 		return false;
 	}
 	const size_t len = strlen(s);
 	if(len % 2)
 	{
-		if(err) *err = "TESLA hex: odd length";
+		if(err) *err = PCHIE_STREAM_AUTH_ERR_TESLA_HEX_ODD_LENGTH;
 		if(n) *n = 0;
 		return false;
 	}
 	const size_t need = len / 2;
 	if(need > cap)
 	{
-		if(err) *err = "TESLA hex: too long";
+		if(err) *err = PCHIE_STREAM_AUTH_ERR_TESLA_HEX_TOO_LONG;
 		if(n) *n = 0;
 		return false;
 	}
@@ -912,7 +909,7 @@ bool pchie_tesla_unhex(const char *s, uint8_t *out, size_t cap, size_t *n, const
 			hi = a - 'A' + 10;
 		else
 		{
-			if(err) *err = "TESLA hex: bad digit";
+			if(err) *err = PCHIE_STREAM_AUTH_ERR_TESLA_HEX_BAD_DIGIT;
 			if(n) *n = 0;
 			return false;
 		}
@@ -924,14 +921,14 @@ bool pchie_tesla_unhex(const char *s, uint8_t *out, size_t cap, size_t *n, const
 			lo = b - 'A' + 10;
 		else
 		{
-			if(err) *err = "TESLA hex: bad digit";
+			if(err) *err = PCHIE_STREAM_AUTH_ERR_TESLA_HEX_BAD_DIGIT;
 			if(n) *n = 0;
 			return false;
 		}
 		out[i] = (uint8_t)((hi << 4) | lo);
 	}
 	if(n) *n = need;
-	if(err) *err = "";
+	if(err) *err = PCHIE_STREAM_AUTH_ERR_NONE;
 	return true;
 }
 static bool parse_u64_field(const char *v, uint64_t *out)
@@ -954,7 +951,7 @@ bool pchie_tesla_parse_step_line(const char *line, pchie_tesla_step *out, const 
 {
 	if(!line || strncmp(line, "step|", 5) != 0)
 	{
-		if(err) *err = "not a TESLA step line";
+		if(err) *err = PCHIE_STREAM_AUTH_ERR_NOT_A_TESLA_STEP_LINE;
 		return false;
 	}
 	memset(out, 0, sizeof *out);
@@ -966,14 +963,14 @@ bool pchie_tesla_parse_step_line(const char *line, pchie_tesla_step *out, const 
 		const char *eq = memchr(p, '=', fl);
 		if(!eq)
 		{
-			if(err) *err = "bad TESLA step field";
+			if(err) *err = PCHIE_STREAM_AUTH_ERR_BAD_TESLA_STEP_FIELD;
 			return false;
 		}
 		const size_t kl = (size_t)(eq - p);
 		char key[16], val[4096];
 		if(kl >= sizeof key || fl - kl - 1 >= sizeof val)
 		{
-			if(err) *err = "bad TESLA step field";
+			if(err) *err = PCHIE_STREAM_AUTH_ERR_BAD_TESLA_STEP_FIELD;
 			return false;
 		}
 		memcpy(key, p, kl);
@@ -984,7 +981,7 @@ bool pchie_tesla_parse_step_line(const char *line, pchie_tesla_step *out, const 
 		{
 			if(!parse_u64_field(val, &out->step_index))
 			{
-				if(err) *err = "bad TESLA step field";
+				if(err) *err = PCHIE_STREAM_AUTH_ERR_BAD_TESLA_STEP_FIELD;
 				return false;
 			}
 		}
@@ -992,7 +989,7 @@ bool pchie_tesla_parse_step_line(const char *line, pchie_tesla_step *out, const 
 		{
 			if(!parse_u32_field(val, &out->interval_index))
 			{
-				if(err) *err = "bad TESLA step field";
+				if(err) *err = PCHIE_STREAM_AUTH_ERR_BAD_TESLA_STEP_FIELD;
 				return false;
 			}
 		}
@@ -1010,7 +1007,7 @@ bool pchie_tesla_parse_step_line(const char *line, pchie_tesla_step *out, const 
 		}
 		else
 		{
-			if(err) *err = "unknown TESLA step field";
+			if(err) *err = PCHIE_STREAM_AUTH_ERR_UNKNOWN_TESLA_STEP_FIELD;
 			return false;
 		}
 		p = bar ? bar + 1 : p + fl;
@@ -1023,17 +1020,17 @@ bool pchie_tesla_parse_step_line(const char *line, pchie_tesla_step *out, const 
 	pchie_buf_free(&can);
 	if(!ok)
 	{
-		if(err) *err = "non-canonical TESLA step line";
+		if(err) *err = PCHIE_STREAM_AUTH_ERR_NON_CANONICAL_TESLA_STEP_LINE;
 		return false;
 	}
-	if(err) *err = "";
+	if(err) *err = PCHIE_STREAM_AUTH_ERR_NONE;
 	return true;
 }
 bool pchie_tesla_parse_disclose_line(const char *line, pchie_tesla_disclosure *out, const char **err)
 {
 	if(!line || strncmp(line, "disclose|", 9) != 0)
 	{
-		if(err) *err = "not a TESLA disclose line";
+		if(err) *err = PCHIE_STREAM_AUTH_ERR_NOT_A_TESLA_DISCLOSE_LINE;
 		return false;
 	}
 	memset(out, 0, sizeof *out);
@@ -1045,14 +1042,14 @@ bool pchie_tesla_parse_disclose_line(const char *line, pchie_tesla_disclosure *o
 		const char *eq = memchr(p, '=', fl);
 		if(!eq)
 		{
-			if(err) *err = "bad TESLA disclose field";
+			if(err) *err = PCHIE_STREAM_AUTH_ERR_BAD_TESLA_DISCLOSE_FIELD;
 			return false;
 		}
 		const size_t kl = (size_t)(eq - p);
 		char key[16], val[4096];
 		if(kl >= sizeof key || fl - kl - 1 >= sizeof val)
 		{
-			if(err) *err = "bad TESLA disclose field";
+			if(err) *err = PCHIE_STREAM_AUTH_ERR_BAD_TESLA_DISCLOSE_FIELD;
 			return false;
 		}
 		memcpy(key, p, kl);
@@ -1063,7 +1060,7 @@ bool pchie_tesla_parse_disclose_line(const char *line, pchie_tesla_disclosure *o
 		{
 			if(!parse_u32_field(val, &out->interval_index))
 			{
-				if(err) *err = "bad TESLA disclose field";
+				if(err) *err = PCHIE_STREAM_AUTH_ERR_BAD_TESLA_DISCLOSE_FIELD;
 				return false;
 			}
 		}
@@ -1072,13 +1069,13 @@ bool pchie_tesla_parse_disclose_line(const char *line, pchie_tesla_disclosure *o
 			size_t n = 0;
 			if(!pchie_tesla_unhex(val, out->key, 32, &n, err) || n != 32)
 			{
-				if(err && (!*err || !(*err)[0])) *err = "TESLA disclose: key must be 32 bytes";
+				if(err && (!*err || !(*err)[0])) *err = PCHIE_STREAM_AUTH_ERR_TESLA_DISCLOSE_KEY_MUST_BE_32_BYTES;
 				return false;
 			}
 		}
 		else
 		{
-			if(err) *err = "unknown TESLA disclose field";
+			if(err) *err = PCHIE_STREAM_AUTH_ERR_UNKNOWN_TESLA_DISCLOSE_FIELD;
 			return false;
 		}
 		p = bar ? bar + 1 : p + fl;
@@ -1091,10 +1088,10 @@ bool pchie_tesla_parse_disclose_line(const char *line, pchie_tesla_disclosure *o
 	pchie_buf_free(&can);
 	if(!ok)
 	{
-		if(err) *err = "non-canonical TESLA disclose line";
+		if(err) *err = PCHIE_STREAM_AUTH_ERR_NON_CANONICAL_TESLA_DISCLOSE_LINE;
 		return false;
 	}
-	if(err) *err = "";
+	if(err) *err = PCHIE_STREAM_AUTH_ERR_NONE;
 	return true;
 }
 bool pchie_tesla_writer_init(pchie_tesla_writer *w, const uint8_t commitment[32], pchie_tesla_schedule sch)

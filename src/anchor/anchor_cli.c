@@ -295,7 +295,7 @@ static char *witness_cosign(const char *wdir, const char *wid, const packet *p, 
 	char *st = join2(wdir, "last_cosigned_sth.txt");
 	char *pin = join2(wdir, kTrustedLogPub);
 	const bool pinned = exists(pin), held_exists = exists(st);
-	const char *err = "";
+	const char *err = PCHIE_ANCHOR_ERR_NONE;
 	if(pinned)
 	{
 		char *s = NULL;
@@ -725,7 +725,7 @@ static int Rline(int *fails, const char *name, bool ok, const char *det)
 
 int pchie_anchor_main(int argc, char **argv)
 {
-	const char *err = "";
+	const char *err = PCHIE_ANCHOR_ERR_NONE;
 	if(argc < 2)
 	{
 		fprintf(stderr, "usage: pchie_anchor "
@@ -1189,8 +1189,7 @@ int pchie_anchor_main(int argc, char **argv)
 				pchie_anchor_log_free(&lg);
 				return die3(err);
 			}
-			packet p;
-			memset(&p, 0, sizeof p);
+			packet p = {0};
 			if(!pchie_anchor_log_pub(&lg, p.log_pub, &err))
 			{
 				pchie_sth_free(&s);
@@ -1300,8 +1299,7 @@ int pchie_anchor_main(int argc, char **argv)
 		if(!pchie_require_witness_id(argv[3], &err)) return die3(err);
 		pchie_anchor_log lg;
 		if(!pchie_anchor_log_load(&lg, argv[2], &err)) return die3(err);
-		packet p;
-		memset(&p, 0, sizeof p);
+		packet p = {0};
 		if(!pchie_anchor_log_pub(&lg, p.log_pub, &err))
 		{
 			pchie_anchor_log_free(&lg);
@@ -1387,8 +1385,7 @@ int pchie_anchor_main(int argc, char **argv)
 		if(!pchie_require_witness_id(argv[4], &err)) return die3(err);
 		pchie_anchor_log lg;
 		if(!pchie_anchor_log_load(&lg, argv[2], &err)) return die3(err);
-		packet p;
-		memset(&p, 0, sizeof p);
+		packet p = {0};
 		if(!pchie_anchor_log_pub(&lg, p.log_pub, &err))
 		{
 			pchie_anchor_log_free(&lg);

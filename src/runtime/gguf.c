@@ -369,7 +369,7 @@ static pchie_gguf_key *key_slot(pchie_gguf *g, pchie_bytes *key, reader *r)
 		}
 	if(g->n_keys == g->cap_keys)
 	{
-		const size_t nc = g->cap_keys ? g->cap_keys * 2 : 64;
+		const size_t nc = g->cap_keys ? g->cap_keys * 2 : PCHIE_GGUF_MIN_CAP;
 		pchie_gguf_key *k = (pchie_gguf_key *)realloc(g->keys, nc * sizeof *k);
 		if(!k)
 		{

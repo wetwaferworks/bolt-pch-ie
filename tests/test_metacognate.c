@@ -319,8 +319,7 @@ static void run_full_scenario(scenario *sc, pchie_buf *answer)
 
 static void test_query_loop(void)
 {
-	scenario sc;
-	memset(&sc, 0, sizeof sc);
+	scenario sc = {0};
 	pchie_err err;
 	check(scenario_build(&sc, &err), "init: system builds with stub models");
 
@@ -382,9 +381,7 @@ static void test_query_loop(void)
 
 static void test_determinism(void)
 {
-	scenario a, b;
-	memset(&a, 0, sizeof a);
-	memset(&b, 0, sizeof b);
+	scenario a = {0}, b = {0};
 	pchie_err err;
 	check(scenario_build(&a, &err) && scenario_build(&b, &err), "determinism: two identical scenarios build");
 	pchie_buf aa, ab;
@@ -416,8 +413,7 @@ static void test_determinism(void)
 /* ---- text under the same law: split, feed, rebuild only at the metacognate ---- */
 static void test_text_feed(void)
 {
-	scenario sc;
-	memset(&sc, 0, sizeof sc);
+	scenario sc = {0};
 	pchie_err err;
 	check(scenario_build(&sc, &err), "text: scenario builds");
 	static const char msg[] = "The metacognate alone reads whole.";
@@ -465,8 +461,7 @@ typedef struct
 static void run_pillar_scenario(pillar_obs *o)
 {
 	memset(o, 0, sizeof *o);
-	scenario sc;
-	memset(&sc, 0, sizeof sc);
+	scenario sc = {0};
 	pchie_err err;
 	scenario_build(&sc, &err);
 	pchie_rec_reading rd;
@@ -570,12 +565,10 @@ static void emo_rec_free(emo_journal_recorder *jr)
 
 static void test_emotion_pillar(void)
 {
-	scenario sc;
-	memset(&sc, 0, sizeof sc);
+	scenario sc = {0};
 	pchie_err err;
 	check(scenario_build(&sc, &err), "emotion: system builds");
-	emo_journal_recorder jr;
-	memset(&jr, 0, sizeof jr);
+	emo_journal_recorder jr = {0};
 	sc.sys.journal.observer = emo_rec_observe;
 	sc.sys.journal.observer_ctx = &jr;
 
@@ -692,12 +685,10 @@ static bool write_whole_file(const char *path, const uint8_t *data, size_t len)
 
 static void test_emotion_exception(void)
 {
-	scenario sc;
-	memset(&sc, 0, sizeof sc);
+	scenario sc = {0};
 	pchie_err err;
 	check(scenario_build(&sc, &err), "emo-ex: system builds");
-	emo_journal_recorder jr;
-	memset(&jr, 0, sizeof jr);
+	emo_journal_recorder jr = {0};
 	sc.sys.journal.observer = emo_rec_observe;
 	sc.sys.journal.observer_ctx = &jr;
 
@@ -973,8 +964,7 @@ static void test_emotion_consultation(void)
 	pchie_metacognate rec = {&stub_meta_ops, sr};
 	pchie_metacognate_system sys;
 	check(pchie_metacognate_system_init(&sys, li, ri, rec, &err), "emo-consult: system builds");
-	emo_journal_recorder jr;
-	memset(&jr, 0, sizeof jr);
+	emo_journal_recorder jr = {0};
 	sys.journal.observer = emo_rec_observe;
 	sys.journal.observer_ctx = &jr;
 	check(pchie_metacognate_system_feed_vision(&sys, &left, &right, &err), "emo-consult: vision fed");
@@ -1244,8 +1234,7 @@ static void test_directed_switch(void)
 {
 	pchie_err err;
 	/* An interpreter without a load_pack op refuses, and nothing is journaled. */
-	scenario sc;
-	memset(&sc, 0, sizeof sc);
+	scenario sc = {0};
 	check(scenario_build(&sc, &err), "directed switch: scenario builds");
 	const size_t js = pchie_metacognate_system_journal_length(&sc.sys);
 	check(!pchie_metacognate_system_switch_hemisphere_pack(&sc.sys, PCHIE_IV_LEFT, "packs/nemotron-u8.nq2", &err),
@@ -1634,8 +1623,7 @@ static void test_replace_interpreter(void)
 
 	/* The self persists: pillars attached before the exchange are still the system's
 	 * pillars after it, and the new hemisphere serves pillar samples and answers. */
-	scenario sc;
-	memset(&sc, 0, sizeof sc);
+	scenario sc = {0};
 	check(scenario_build(&sc, &err), "replace: pillar scenario builds");
 	pchie_buf a5;
 	pchie_buf_init(&a5);

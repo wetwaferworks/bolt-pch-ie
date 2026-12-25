@@ -712,8 +712,7 @@ static void test_skills(const char *dir)
 	check(key.n == total, "skills: every prompt is distinct");
 	char ref[65] = "", side[4096];
 	bool same = true;
-	pchie_skill_report good;
-	memset(&good, 0, sizeof good);
+	pchie_skill_report good = {0};
 	for(size_t k = 0; k < sizeof kWorkerCounts / sizeof kWorkerCounts[0]; ++k)
 	{
 		const int w = kWorkerCounts[k];

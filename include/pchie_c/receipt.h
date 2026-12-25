@@ -16,6 +16,95 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_RECEIPT_H
 #define PCHIE_C_RECEIPT_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_RECEIPT_ERR_CANNOT_OPEN_FILE "cannot open file"
+#define PCHIE_RECEIPT_ERR_COMPLETION_STATUS_OUT_OF_RANGE "COMPLETION_STATUS out of range"
+#define PCHIE_RECEIPT_ERR_FILE_TOO_LARGE_OR_UNREADABLE "file too large or unreadable"
+#define PCHIE_RECEIPT_ERR_JOURNAL_BAD_GENESIS_WEIGHTS_HASH "journal: bad genesis weights hash"
+#define PCHIE_RECEIPT_ERR_JOURNAL_BAD_SALT "journal: bad salt"
+#define PCHIE_RECEIPT_ERR_JOURNAL_BINDING_PAIR_INCOMPLETE_JOURNAL_ID_AND_JOURNAL_GENESIS                               \
+	"journal binding pair incomplete (JOURNAL_ID and JOURNAL_GENESIS_HEAD travel together)"
+#define PCHIE_RECEIPT_ERR_JOURNAL_CANNOT_OPEN_CHAIN_FILE "journal: cannot open chain file"
+#define PCHIE_RECEIPT_ERR_JOURNAL_GENESIS_FIELD_MISSING "journal: genesis field missing"
+#define PCHIE_RECEIPT_ERR_JOURNAL_GENESIS_STATE_FAILED "journal: genesis state failed"
+#define PCHIE_RECEIPT_ERR_JOURNAL_MALFORMED_GENESIS_LINE "journal: malformed genesis line"
+#define PCHIE_RECEIPT_ERR_JOURNAL_NOT_A_RATCHET_CHAIN_FILE "journal: not a ratchet chain file"
+#define PCHIE_RECEIPT_ERR_JOURNAL_OUT_OF_MEMORY "journal: out of memory"
+#define PCHIE_RECEIPT_ERR_JOURNAL_SALT_COMMITMENT_FAILED "journal: salt commitment failed"
+#define PCHIE_RECEIPT_ERR_KEYGEN_OS_RANDOMNESS_UNAVAILABLE "keygen: OS randomness unavailable"
+#define PCHIE_RECEIPT_ERR_KEY_FILE_BAD_HEADER "key file: bad header"
+#define PCHIE_RECEIPT_ERR_KEY_FILE_CANNOT_CREATE_EXISTS_OR_BAD_PATH "key file: cannot create (exists or bad path)"
+#define PCHIE_RECEIPT_ERR_KEY_FILE_CLOSE_FAILED "key file: close failed"
+#define PCHIE_RECEIPT_ERR_KEY_FILE_KEY_ID_DOES_NOT_MATCH_THE_PUBLIC_KEY "key file: key_id does not match the public key"
+#define PCHIE_RECEIPT_ERR_KEY_FILE_MALFORMED_FIELDS "key file: malformed fields"
+#define PCHIE_RECEIPT_ERR_KEY_FILE_MALFORMED_SEED "key file: malformed seed"
+#define PCHIE_RECEIPT_ERR_KEY_FILE_SEED_DOES_NOT_DERIVE_THE_STATED_PUBLIC_KEY                                          \
+	"key file: seed does not derive the stated public key"
+#define PCHIE_RECEIPT_ERR_KEY_FILE_SYNC_FAILED "key file: sync failed"
+#define PCHIE_RECEIPT_ERR_KEY_FILE_TOO_LARGE "key file: too large"
+#define PCHIE_RECEIPT_ERR_KEY_FILE_WRITE_FAILED "key file: write failed"
+#define PCHIE_RECEIPT_ERR_KEY_ID_IS_NOT_16_HEX_CHARACTERS "KEY_ID is not 16 hex characters"
+#define PCHIE_RECEIPT_ERR_KEY_ID_IS_NOT_LOWERCASE_HEX "KEY_ID is not lowercase hex"
+#define PCHIE_RECEIPT_ERR_OUT_OF_MEMORY "out of memory"
+#define PCHIE_RECEIPT_ERR_RECEIPT_BAD_MAGIC "receipt: bad magic"
+#define PCHIE_RECEIPT_ERR_RECEIPT_CLOSE_AND_SIGN2_REQUIRES_A_PARSED_TRUST_POLICY                                       \
+	"receipt: close_and_sign2 requires a parsed trust policy"
+#define PCHIE_RECEIPT_ERR_RECEIPT_COMPLETION_STATUS_OUT_OF_RANGE "receipt: completion status out of range"
+#define PCHIE_RECEIPT_ERR_RECEIPT_DUPLICATE_FIELD_TAG "receipt: duplicate field tag"
+#define PCHIE_RECEIPT_ERR_RECEIPT_FIELD_COUNT_OUT_OF_BOUNDS "receipt: field count out of bounds"
+#define PCHIE_RECEIPT_ERR_RECEIPT_FIELD_PAYLOAD_TOO_LARGE "receipt: field payload too large"
+#define PCHIE_RECEIPT_ERR_RECEIPT_FIXED_SIZE_FIELD_WITH_WRONG_LENGTH "receipt: fixed-size field with wrong length"
+#define PCHIE_RECEIPT_ERR_RECEIPT_JOURNAL_CARRIES_NO_KIND_255_MANIFEST_BINDING_RECORD                                  \
+	"receipt: journal carries no kind-255 manifest binding record"
+#define PCHIE_RECEIPT_ERR_RECEIPT_JOURNAL_GENESIS_HEAD_DISAGREES_WITH_THE_MANIFEST                                     \
+	"receipt: journal genesis head disagrees with the manifest"
+#define PCHIE_RECEIPT_ERR_RECEIPT_MANIFEST_IS_NOT_JOURNAL_BOUND_NO_JOURNAL_GENESIS_HEAD                                \
+	"receipt: manifest is not journal-bound (no JOURNAL_GENESIS_HEAD)"
+#define PCHIE_RECEIPT_ERR_RECEIPT_MANIFEST_LACKS_PROFILE_RUN_BRANCH_OR_JOURNAL_IDENTITY                                \
+	"receipt: manifest lacks profile, run, branch, or journal identity"
+#define PCHIE_RECEIPT_ERR_RECEIPT_NO_FIELDS_TO_SERIALIZE "receipt: no fields to serialize"
+#define PCHIE_RECEIPT_ERR_RECEIPT_NO_TRUST_POLICY_ID "receipt: no trust policy id"
+#define PCHIE_RECEIPT_ERR_RECEIPT_NULL_BYTES "receipt: NULL bytes"
+#define PCHIE_RECEIPT_ERR_RECEIPT_NULL_STRING "receipt: NULL string"
+#define PCHIE_RECEIPT_ERR_RECEIPT_OUT_OF_MEMORY "receipt: out of memory"
+#define PCHIE_RECEIPT_ERR_RECEIPT_OUT_OF_MEMORY_COMPUTING_THE_TRUST_POLICY_DIGEST                                      \
+	"receipt: out of memory computing the trust policy digest"
+#define PCHIE_RECEIPT_ERR_RECEIPT_REFUSING_TO_SIGN_A_COMPLETION_OVER_A_NON_RATCHET_NON                                 \
+	"receipt: refusing to sign a completion over a non-ratchet (non-evidence) journal"
+#define PCHIE_RECEIPT_ERR_RECEIPT_SALTED_JOURNAL_SALT_REQUIRED_TO_CLOSE                                                \
+	"receipt: salted journal, salt required to close"
+#define PCHIE_RECEIPT_ERR_RECEIPT_SHORTER_THAN_THE_HEADER "receipt: shorter than the header"
+#define PCHIE_RECEIPT_ERR_RECEIPT_STRING_FIELD_WITH_EMBEDDED_NUL "receipt: string field with embedded NUL"
+#define PCHIE_RECEIPT_ERR_RECEIPT_TAGS_NOT_STRICTLY_ASCENDING "receipt: tags not strictly ascending"
+#define PCHIE_RECEIPT_ERR_RECEIPT_TOO_MANY_FIELDS "receipt: too many fields"
+#define PCHIE_RECEIPT_ERR_RECEIPT_TRAILING_BYTES_AFTER_THE_LAST_FIELD "receipt: trailing bytes after the last field"
+#define PCHIE_RECEIPT_ERR_RECEIPT_TRUNCATED_FIELD_HEADER "receipt: truncated field header"
+#define PCHIE_RECEIPT_ERR_RECEIPT_TRUNCATED_FIELD_PAYLOAD "receipt: truncated field payload"
+#define PCHIE_RECEIPT_ERR_RECEIPT_TRUST_POLICY_DIGEST_SOURCE_CARRIES_A_DIFFERENT_POLICY                                \
+	"receipt: trust policy digest source carries a different policy id than the receipt"
+#define PCHIE_RECEIPT_ERR_RECEIPT_TRUST_POLICY_ID_DISAGREES_WITH_THE_MANIFEST                                          \
+	"receipt: trust policy id disagrees with the manifest"
+#define PCHIE_RECEIPT_ERR_RECEIPT_UNKNOWN_FIELD_TAG "receipt: unknown field tag"
+#define PCHIE_RECEIPT_ERR_RECEIPT_UNSUPPORTED_FORMAT_VERSION "receipt: unsupported format version"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_BAD_HEADER "trust policy: bad header"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_BAD_VALID_FROM "trust policy: bad valid-from"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_BAD_VALID_TO "trust policy: bad valid-to"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_DUPLICATE_KEY_ID "trust policy: duplicate key id"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_DUPLICATE_POLICY_ID "trust policy: duplicate policy-id"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_DUPLICATE_REQUIRE_FOR_A_PROFILE "trust policy: duplicate require for a profile"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_EMPTY "trust policy: empty"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_KEY_ID_DOES_NOT_MATCH_ITS_PUBLIC_KEY                                            \
+	"trust policy: key id does not match its public key"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_KEY_ID_IS_NOT_LOWERCASE_HEX "trust policy: key id is not lowercase hex"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_KEY_STATUS_MUST_BE_ACTIVE_OR_REVOKED                                            \
+	"trust policy: key status must be active or revoked"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_LINE_TOO_LONG "trust policy: line too long"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_MALFORMED_KEY_LINE "trust policy: malformed key line"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_MALFORMED_REQUIRE_LINE "trust policy: malformed require line"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_MISSING_POLICY_ID "trust policy: missing policy-id"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_OUT_OF_MEMORY "trust policy: out of memory"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_POLICY_ID_TOO_LONG "trust policy: policy-id too long"
+#define PCHIE_RECEIPT_ERR_TRUST_POLICY_UNKNOWN_LINE "trust policy: unknown line"
 #include "pchie_c/chain.h" /* pchie_bytebuf */
 #include "pchie_c/run_manifest.h"
 #include "pchie_c/sha256.h"

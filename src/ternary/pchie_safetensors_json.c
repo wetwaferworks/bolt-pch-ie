@@ -627,8 +627,7 @@ int ternary_json_parse(const char *text,
 					   char *error,
 					   size_t error_capacity)
 {
-	ternary_json_parse_state state;
-	memset(&state, 0, sizeof(state));
+	ternary_json_parse_state state = {0};
 	memset(out, 0, sizeof(*out));
 	if(max_bytes == 0 || max_bytes > TERNARY_JSON_MAX_BYTES) max_bytes = TERNARY_JSON_MAX_BYTES;
 	if(max_depth <= 0 || max_depth > TERNARY_JSON_MAX_DEPTH) max_depth = TERNARY_JSON_MAX_DEPTH;

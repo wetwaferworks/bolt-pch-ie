@@ -15,8 +15,7 @@ typedef struct
 } head_t;
 static head_t run(const pchie_ratchet_genesis *g, int n)
 {
-	head_t out;
-	memset(&out, 0, sizeof out);
+	head_t out = {0};
 	pchie_hash_chain c;
 	test_rec t;
 	if(!pchie_chain_init_ratchet(&c, g, NULL)) return out;

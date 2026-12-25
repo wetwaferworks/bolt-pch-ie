@@ -524,7 +524,7 @@ bool pchie_side_log_append(pchie_side_log *l, const char *body, size_t n, const 
 	if(!pchie_buf_append(&full, body, n) || !pchie_buf_printf(&full, ",\"prev\":\"%s\"", l->head))
 	{
 		pchie_buf_free(&full);
-		*err = "out of memory";
+		*err = PCHIE_HARNESS_ERR_OUT_OF_MEMORY;
 		return false;
 	}
 	char sha[65];
@@ -535,7 +535,7 @@ bool pchie_side_log_append(pchie_side_log *l, const char *body, size_t n, const 
 		if(!f)
 		{
 			pchie_buf_free(&full);
-			*err = "cannot open the research log";
+			*err = PCHIE_HARNESS_ERR_CANNOT_OPEN_THE_RESEARCH_LOG;
 			return false;
 		}
 		const bool w = fwrite(full.data, 1, full.len, f) == full.len && fprintf(f, ",\"sha256\":\"%s\"}\n", sha) > 0;
@@ -543,7 +543,7 @@ bool pchie_side_log_append(pchie_side_log *l, const char *body, size_t n, const 
 		if(!w || !c)
 		{
 			pchie_buf_free(&full);
-			*err = "cannot write the research log";
+			*err = PCHIE_HARNESS_ERR_CANNOT_WRITE_THE_RESEARCH_LOG;
 			return false;
 		}
 	}

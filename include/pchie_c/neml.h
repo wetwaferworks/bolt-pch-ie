@@ -6,6 +6,7 @@
  * O_APPEND appends, a second writer is refused instead of waiting. */
 #ifndef PCHIE_C_NEML_H
 #define PCHIE_C_NEML_H
+#define PCHIE_NEML_MIN_CAP 64
 #include "pchie_c/common.h"
 #include "pchie_c/maze.h"
 #include "pchie_c/search.h"

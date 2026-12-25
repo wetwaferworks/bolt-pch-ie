@@ -609,7 +609,7 @@ bool mj_parse(const char *text, size_t len, mj_value *out, const char **err, con
 	value_init(out);
 	if(len > cx.lim.max_bytes)
 	{
-		*err = "json: input too large";
+		*err = PCHIE_MINIJSON_ERR_JSON_INPUT_TOO_LARGE;
 		return false;
 	}
 	size_t i = 0;

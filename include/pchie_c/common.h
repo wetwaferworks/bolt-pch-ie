@@ -3,6 +3,7 @@
  * Port of Cortana's C++ implementation; architecture by Jaydee Wetwork. */
 #ifndef PCHIE_C_COMMON_H
 #define PCHIE_C_COMMON_H
+#define PCHIE_COMMON_MIN_CAP 64
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>

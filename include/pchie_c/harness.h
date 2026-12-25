@@ -10,6 +10,10 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_HARNESS_H
 #define PCHIE_C_HARNESS_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_HARNESS_ERR_CANNOT_OPEN_THE_RESEARCH_LOG "cannot open the research log"
+#define PCHIE_HARNESS_ERR_CANNOT_WRITE_THE_RESEARCH_LOG "cannot write the research log"
+#define PCHIE_HARNESS_ERR_OUT_OF_MEMORY "out of memory"
 #include "pchie_c/common.h"
 #include "pchie_c/dispatch.h"
 

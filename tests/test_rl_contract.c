@@ -95,13 +95,11 @@ static pchie_symbol_grid grid3(const char *g[3])
 static void test_flags_off_identity(void)
 {
 	const pchie_rl_flags f = pchie_rl_official_defaults();
-	pchie_rl_hooks hooks;
-	memset(&hooks, 0, sizeof hooks);
+	pchie_rl_hooks hooks = {0};
 	check(pchie_rl_flags_off_hooks_are_idle(&f, &hooks), "flags-off identity: hooks idle, official_clean");
 	const char *log = at("hash_moves.jsonl");
 	check(pchie_hash_move_count(log) == 0, "flags-off identity: no hash_moves.jsonl records exist");
-	pchie_hash_move rec;
-	memset(&rec, 0, sizeof rec);
+	pchie_hash_move rec = {0};
 	rec.run_id = "rl-flags-off";
 	rec.token = "H_world";
 	rec.cause = "should not be written to an official path";
@@ -193,8 +191,7 @@ static void test_l1(void)
 }
 static pchie_situation_key key_of(uint32_t task, const int32_t *obs, size_t n)
 {
-	pchie_situation_key k;
-	memset(&k, 0, sizeof k);
+	pchie_situation_key k = {0};
 	k.task_id = task;
 	k.obs_tokens = obs;
 	k.n_obs = n;
@@ -202,8 +199,7 @@ static pchie_situation_key key_of(uint32_t task, const int32_t *obs, size_t n)
 }
 static pchie_memory_row row_of(const pchie_situation_key *k, int32_t *frag, size_t n, pchie_truth truth)
 {
-	pchie_memory_row r;
-	memset(&r, 0, sizeof r);
+	pchie_memory_row r = {0};
 	pchie_situation_hash(k, r.situation_hash);
 	r.plan_fragment = frag;
 	r.n_plan = n;
@@ -403,8 +399,7 @@ static void test_l4(void)
 	check(!pchie_rl_tokenize_untrusted(&req, &tok, &n, &err), "BOS is refused");
 	free(tok);
 
-	pchie_crutch_audit audit;
-	memset(&audit, 0, sizeof audit);
+	pchie_crutch_audit audit = {0};
 	check(pchie_crutch_note_world_read(&audit, "get_block"), "world read allowed when audit is off");
 	audit.on = true;
 	check(!pchie_crutch_note_world_read(&audit, "get_block") && audit.violated,
@@ -416,8 +411,7 @@ static void test_l4(void)
 }
 static void test_l5(void)
 {
-	pchie_option_registry reg;
-	memset(&reg, 0, sizeof reg);
+	pchie_option_registry reg = {0};
 	const pchie_option_spec s1 = pchie_spec_follow_corridor(), s2 = pchie_spec_turn(), s3 = pchie_spec_backout(),
 							s4 = pchie_spec_probe();
 	check(pchie_option_add(&reg, &s1) && pchie_option_add(&reg, &s2) && pchie_option_add(&reg, &s3) &&
@@ -497,9 +491,7 @@ static void test_l6(void)
 	for(int i = 0; i < 5; ++i)
 	{
 		snprintf(path, sizeof path, "%s%s.json", dir, ids[i]);
-		pchie_label_load loaded, run;
-		memset(&loaded, 0, sizeof loaded);
-		memset(&run, 0, sizeof run);
+		pchie_label_load loaded = {0}, run = {0};
 		pchie_load_label_file(path, &loaded);
 		snprintf(what, sizeof what, "schema-test load %s", ids[i]);
 		check(loaded.ok, what);
@@ -526,8 +518,7 @@ static void test_l6(void)
 	}
 	check(stub_ok == 5, "all 5 stubs load for schema tests and are refused for runs");
 	snprintf(path, sizeof path, "%sL6-v0-004.json", dir);
-	pchie_label_load s4;
-	memset(&s4, 0, sizeof s4);
+	pchie_label_load s4 = {0};
 	pchie_load_label_file(path, &s4);
 	bool has_hidden = false;
 	if(s4.ok)

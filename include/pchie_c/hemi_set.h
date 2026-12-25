@@ -6,6 +6,7 @@
  * bounds-checked. The idea is Jaydee Wetwork's. MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_HEMI_SET_H
 #define PCHIE_C_HEMI_SET_H
+#define PCHIE_HEMI_SET_MIN_CAP 64
 #include "pchie_c/common.h"
 
 #define PCHIE_HEMI_MAX_ACTIONS 16u

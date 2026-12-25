@@ -7,6 +7,10 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_TESLA_WATCHER_H
 #define PCHIE_C_TESLA_WATCHER_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_TESLA_WATCHER_ERR_NONE ""
+#define PCHIE_TESLA_WATCHER_ERR_TESLA_WATCHER_COMMITMENT_MUST_BE_32_BYTES "TESLA watcher: commitment must be 32 bytes"
+#define PCHIE_TESLA_WATCHER_ERR_TESLA_WATCHER_MAX_INTERVALS_OUT_OF_RANGE "TESLA watcher: max_intervals out of range"
 #include "pchie_c/stream_auth.h"
 
 typedef enum

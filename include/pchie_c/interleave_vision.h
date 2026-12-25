@@ -45,6 +45,7 @@
  * Architecture by Jaydee Wetwork. */
 #ifndef PCHIE_C_INTERLEAVE_VISION_H
 #define PCHIE_C_INTERLEAVE_VISION_H
+#define PCHIE_INTERLEAVE_VISION_MIN_CAP 64
 #include "pchie_c/common.h"
 #include <stdbool.h>
 #include <stddef.h>

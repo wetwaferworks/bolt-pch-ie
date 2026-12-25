@@ -237,11 +237,11 @@ bool pchie_trace_l1_key_write_readable(const char *path, const char **err)
 {
 	static const char *sink;
 	if(!err) err = &sink;
-	*err = "";
+	*err = PCHIE_TRACE_ERR_NONE;
 	FILE *f = fopen(path, "wb");
 	if(!f)
 	{
-		*err = "open failed";
+		*err = PCHIE_TRACE_ERR_OPEN_FAILED;
 		return false;
 	}
 	pchie_buf s;
@@ -250,7 +250,7 @@ bool pchie_trace_l1_key_write_readable(const char *path, const char **err)
 	if(ok && s.len && fwrite(s.data, 1, s.len, f) != s.len) ok = false;
 	if(fclose(f) != 0) ok = false;
 	pchie_buf_free(&s);
-	if(!ok) *err = "write failed";
+	if(!ok) *err = PCHIE_TRACE_ERR_WRITE_FAILED;
 	return ok;
 }
 static bool put_u32(pchie_buf *b, uint32_t v)
@@ -313,7 +313,7 @@ bool pchie_trace_l1_run(pchie_nemo_model *model,
 	memset(out, 0, sizeof *out);
 	out->circuit = pchie_trace_circuit_init();
 	out->grader = pchie_trace_grade_init();
-	*err = "";
+	*err = PCHIE_TRACE_ERR_NONE;
 	out->circuit.facing = task->facing;
 	out->circuit.south = task->south;
 	out->circuit.west = task->west;
@@ -325,8 +325,7 @@ bool pchie_trace_l1_run(pchie_nemo_model *model,
 	pchie_ids_init(&ids);
 	pchie_nemo_tokenize(model, prompt, &ids);
 	pchie_g4_branch br = pchie_g4_new_branch();
-	pchie_err e;
-	memset(&e, 0, sizeof e);
+	pchie_err e = {0};
 	for(size_t i = 0; i < ids.n; ++i)
 		(void)pchie_nemo_forward(model, &br, ids.v[i], &e);
 	pchie_ids_free(&ids);
@@ -340,7 +339,7 @@ bool pchie_trace_l1_run(pchie_nemo_model *model,
 	(void)pchie_nemo_release(model, &br, &e);
 	if(!logits)
 	{
-		*err = "no logits";
+		*err = PCHIE_TRACE_ERR_NO_LOGITS;
 		return false;
 	}
 	static const char *const names[2] = {PCHIE_DIVIDOR_NAME, PCHIE_MULTIPLEXOR_NAME};
@@ -384,7 +383,7 @@ bool pchie_trace_l1_run(pchie_nemo_model *model,
 	if(!best_name)
 	{
 		pchie_ids_free(&best_path);
-		*err = "no proposal";
+		*err = PCHIE_TRACE_ERR_NO_PROPOSAL;
 		return false;
 	}
 	out->circuit.component = best_name;

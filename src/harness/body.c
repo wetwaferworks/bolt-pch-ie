@@ -325,8 +325,7 @@ bool pchie_body_open(pchie_body *b, pchie_err *err)
 		return false;
 	}
 	if(b->opened) return true; /* already has state: never re-bootstrap */
-	pchie_anim_state anim;
-	memset(&anim, 0, sizeof anim);
+	pchie_anim_state anim = {0};
 	anim.animation = PCHIE_CLIP_IDLE;
 	anim.frame_index = 0;
 	anim.facing = PCHIE_FACING_DOWN;
@@ -759,8 +758,7 @@ bool pchie_body_state_parse(const uint8_t *data, size_t len, pchie_body_state *o
 	}
 	memcpy(text, data, len);
 	text[len] = '\0';
-	pchie_body_state st;
-	memset(&st, 0, sizeof st);
+	pchie_body_state st = {0};
 	st.expression.top_emotion = -1;
 	bool ok = false;
 	const char *hdr = "BODYSTATE 1\n";

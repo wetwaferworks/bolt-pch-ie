@@ -1043,14 +1043,14 @@ static bool fingerprint_impl(const char *chain_head_hex,
 }
 bool pchie_fingerprint(const char *chain_head_hex, const char *run_id, int iterations, char out[72])
 {
-	const char *err = "";
+	const char *err = PCHIE_ANCHOR_ERR_NONE;
 	if(iterations <= 0) iterations = PCHIE_FP_ITERS;
 	return fingerprint_impl(chain_head_hex, NULL, 0, run_id, 0x01, iterations, out, &err);
 }
 bool pchie_fingerprint_for(
 	const char *chain_head_hex, const char *run_id, const char *chain_generation, int iterations, char out[72])
 {
-	const char *err = "";
+	const char *err = PCHIE_ANCHOR_ERR_NONE;
 	if(iterations <= 0) iterations = PCHIE_FP_ITERS;
 	if(!chain_generation || !chain_generation[0]) return pchie_fingerprint(chain_head_hex, run_id, iterations, out);
 	const uint32_t ln = (uint32_t)strlen(chain_generation);
@@ -1255,8 +1255,7 @@ static void kv_free(char **keys, char **vals, size_t n)
 
 pchie_ratchet_file_result pchie_rederive_ratchet_chain(const char *path, const uint8_t *secret_salt, size_t salt_len)
 {
-	pchie_ratchet_file_result R;
-	memset(&R, 0, sizeof R);
+	pchie_ratchet_file_result R = {0};
 	FILE *f = fopen(path, "rb");
 	if(!f)
 	{
@@ -1301,7 +1300,7 @@ pchie_ratchet_file_result pchie_rederive_ratchet_chain(const char *path, const u
 	}
 	char tag[32], **keys = NULL, **vals = NULL;
 	size_t nk = 0;
-	const char *err = "";
+	const char *err = PCHIE_ANCHOR_ERR_NONE;
 	if(!split_kv(L[1], tag, sizeof tag, &keys, &vals, &nk, &err))
 	{
 		snprintf(R.error, sizeof R.error, "malformed chain file: %s", err);
@@ -1921,8 +1920,7 @@ bool pchie_anchor_sign_persist(const char *key_path, const char *text, uint8_t *
 		seterr(err, (lerr[0] && strstr(lerr, "anchor busy")) ? PCHIE_ANCHOR_BUSY : "cannot open signing-key lock");
 		return false;
 	}
-	pchie_hbs_key k;
-	memset(&k, 0, sizeof k);
+	pchie_hbs_key k = {0};
 	if(!pchie_anchor_load_key(key_path, &k, err))
 	{
 		pchie_anchor_lock_release(&lk);

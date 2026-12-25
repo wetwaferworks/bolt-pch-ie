@@ -574,9 +574,8 @@ int main(void)
 	{
 		uint64_t seeds[3] = {11, 22, 33};
 		uint64_t perm[3] = {22, 11, 33};
-		pchie_promotion_evidence ev;
+		pchie_promotion_evidence ev = {0};
 		char faults[512], reason[512];
-		memset(&ev, 0, sizeof ev);
 		ev.provenance_complete = 1;
 		ev.inputs_valid = 1;
 		ev.profile_compatible = 1;
@@ -649,8 +648,7 @@ int main(void)
 		run_out ro;
 		check(run_session(base, "c1-run-promo", &key_a, &pol, 0, NULL, parent, candidate, &ro) && ro.closed,
 			  "commit: candidate run with bound parent and candidate digests closes");
-		pchie_promotion_request req;
-		memset(&req, 0, sizeof req);
+		pchie_promotion_request req = {0};
 		req.verdict = PCHIE_PROMO_ELIGIBLE;
 		memcpy(req.expected_parent_sha256, parent, 32);
 		memcpy(req.candidate_sha256, candidate, 32);

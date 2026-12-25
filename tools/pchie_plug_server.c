@@ -228,8 +228,7 @@ int main(int argc, char **argv)
 				fail_msg("action out of range");
 				continue;
 			}
-			pchie_plug_step s;
-			memset(&s, 0, sizeof s);
+			pchie_plug_step s = {0};
 			pchie_plug_obs_init(&s.obs);
 			if(!game->ops->step(game, (int)a, &s))
 			{
@@ -258,8 +257,7 @@ int main(int argc, char **argv)
 				fail_msg("reset first");
 				continue;
 			}
-			pchie_plug_grade g;
-			memset(&g, 0, sizeof g);
+			pchie_plug_grade g = {0};
 			game->ops->grade(game, &g);
 			pchie_buf r;
 			pchie_buf_init(&r);

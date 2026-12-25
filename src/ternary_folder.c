@@ -193,7 +193,7 @@ static int name_set_insert(name_set *s, const pchie_ternary_entry *e, size_t i)
 {
 	if((i + 1) * 2 > s->cap)
 	{
-		const size_t nc = s->cap ? s->cap * 2 : 64;
+		const size_t nc = s->cap ? s->cap * 2 : PCHIE_TERNARY_FOLDER_MIN_CAP;
 		size_t *ns = (size_t *)calloc(nc, sizeof *ns);
 		if(!ns) return -1;
 		for(size_t k = 0; k < s->cap; ++k)

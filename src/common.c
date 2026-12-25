@@ -35,7 +35,7 @@ bool pchie_buf_reserve(pchie_buf *b, size_t cap)
 {
 	if(cap + 1 <= b->cap) return true;
 	if(cap == SIZE_MAX) return false;
-	size_t nc = b->cap ? b->cap : 64;
+	size_t nc = b->cap ? b->cap : PCHIE_COMMON_MIN_CAP;
 	while(nc < cap + 1)
 	{
 		if(nc > SIZE_MAX / 2)

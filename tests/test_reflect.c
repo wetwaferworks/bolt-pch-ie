@@ -181,8 +181,7 @@ int main(void)
 	/* (1) mirror fails closed with no avatar decided. */
 	pchie_hash_chain chain;
 	pchie_chain_init_sha256(&chain);
-	journal_log log;
-	memset(&log, 0, sizeof log);
+	journal_log log = {0};
 	chain.observer = observe;
 	chain.observer_ctx = &log;
 	pchie_avatar *av = pchie_avatar_new();
