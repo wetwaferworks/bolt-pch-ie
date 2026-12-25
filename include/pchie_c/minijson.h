@@ -9,6 +9,8 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_MINIJSON_H
 #define PCHIE_C_MINIJSON_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_MINIJSON_ERR_JSON_INPUT_TOO_LARGE "json: input too large"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -37,7 +39,13 @@ struct mj_value
 	size_t arr_len;
 	mj_member *obj;
 	size_t obj_len;
-	/* charge bookkeeping: the original's capacities */
+	/* Charge bookkeeping: the original's capacities. Implementation detail
+	 * (B-012): these three fields exist only so the parser's memory-charge
+	 * accounting matches the original's, byte for byte. Callers must not
+	 * read, write, or depend on them; they carry no parsed content and may
+	 * be restructured in any release. They remain in the public struct only
+	 * because mj_value is caller-allocated... removing them is an API
+	 * restructure, not a documentation fix. */
 	size_t str_cap_, arr_cap_, obj_cap_;
 };
 

@@ -6,6 +6,7 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. Original implementation (pchie_cuda.cu): Cortana. */
 #ifndef PCHIE_C_G4_CUDA_OPS_H
 #define PCHIE_C_G4_CUDA_OPS_H
+#define PCHIE_G4_CUDA_MIN_CAP 64
 #include <stddef.h>
 #include <stdint.h>
 #ifdef __cplusplus

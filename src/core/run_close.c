@@ -2,6 +2,7 @@
  * See include/pchie_c/run_close.h for the contract. MIT License. */
 #include "pchie_c/run_close.h"
 #include "pchie_c/sha256.h"
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +11,8 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <unistd.h>
+#else
+#include <windows.h>
 #endif
 
 static bool dir_exists(const char *path)
@@ -58,17 +61,27 @@ static void joinp(char *out, size_t cap, const char *dir, const char *name)
 	size_t dl = strlen(dir);
 	snprintf(out, cap, "%s%s%s", dir, (dl && dir[dl - 1] != '/') ? "/" : "", name);
 }
-static void fsync_dir(const char *path)
+/* E-003: directory sync failure is reported, not swallowed, and
+ * propagates at the call sites. E-002: the Windows branch performs the
+ * real directory flush (a directory handle opened with
+ * FILE_FLAG_BACKUP_SEMANTICS, then FlushFileBuffers) instead of the
+ * former no-op. Windows verification is BLOCKED on this bench (no
+ * Windows host); the POSIX path is byte-identical in behavior. */
+static bool fsync_dir(const char *path)
 {
 #ifndef _WIN32
 	int fd = open(path, O_RDONLY);
-	if(fd >= 0)
-	{
-		(void)fsync(fd);
-		close(fd);
-	}
+	if(fd < 0) return false;
+	bool ok = fsync(fd) == 0;
+	close(fd);
+	return ok;
 #else
-	(void)path;
+	HANDLE h = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+						   OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+	if(h == INVALID_HANDLE_VALUE) return false;
+	bool ok = FlushFileBuffers(h) != 0;
+	CloseHandle(h);
+	return ok;
 #endif
 }
 
@@ -375,8 +388,15 @@ bool pchie_run_session_close(pchie_run_session *s,
 	rec.payload_len = sizeof payload;
 	if(!pchie_ratchet_file_writer_append(&s->writer, &rec, err)) return false;
 	/* Freeze: no further appends, and the file is complete on disk before the
-	 * receipt producer re-reads it. */
-	pchie_ratchet_file_writer_close(&s->writer);
+	 * receipt producer re-reads it. A close failure (flush, sync, or fclose)
+	 * fails the session close: no receipt is signed over a chain file whose
+	 * final state is not durable (E-004). */
+	if(!pchie_ratchet_file_writer_close(&s->writer))
+	{
+		s->writer_open = 0;
+		rc_err(err, "run session: chain file close failed");
+		return false;
+	}
 	s->writer_open = 0;
 	s->closed = 1;
 	if(pol)
@@ -467,10 +487,16 @@ bool pchie_bundle_publish_generation(const char *root,
 	}
 	/* Staging name carries a nonce so a retry after an interrupted attempt
 	 * never collides with the orphan it left behind. */
-	static unsigned counter = 0;
+	/* D-005: the nonce counter is a C11 atomic (the tree's own idiom, see
+	 * gate.c), so two threads in one process never draw the same nonce
+	 * from shared mutable state. Cross-process separation still comes
+	 * from the pid term below; the publication root's single-writer
+	 * contract is stated in run_close.h. */
+	static atomic_uint counter = 0;
 	uint8_t nonce[8];
 	{
-		uint64_t mix = (uint64_t)(uintptr_t)&counter ^ ((uint64_t)++counter << 32);
+		const unsigned drawn = atomic_fetch_add_explicit(&counter, 1u, memory_order_relaxed) + 1u;
+		uint64_t mix = (uint64_t)(uintptr_t)&counter ^ ((uint64_t)drawn << 32);
 #ifndef _WIN32
 		mix ^= (uint64_t)getpid() << 16;
 #endif
@@ -526,7 +552,11 @@ bool pchie_bundle_publish_generation(const char *root,
 		}
 		free(buf);
 	}
-	fsync_dir(staging);
+	if(!fsync_dir(staging))
+	{
+		rc_err(err, "publish: cannot synchronize the staging directory");
+		return false;
+	}
 	/* Verify the STAGED copy, not the source: what is published is what was
 	 * checked. */
 	pchie_verify_result vr;
@@ -568,7 +598,11 @@ bool pchie_bundle_publish_generation(const char *root,
 		rc_err(err, "publish: cannot move the staged generation into place");
 		return false;
 	}
-	fsync_dir(gens_dir);
+	if(!fsync_dir(gens_dir))
+	{
+		rc_err(err, "publish: generation is in place but its directory could not be synchronized");
+		return false;
+	}
 	{
 		char cur[256];
 		int cn = snprintf(cur, sizeof cur, "%s\n", generation_id);
@@ -579,7 +613,11 @@ bool pchie_bundle_publish_generation(const char *root,
 			return false;
 		}
 	}
-	fsync_dir(root);
+	if(!fsync_dir(root))
+	{
+		rc_err(err, "publish or adopt: CURRENT is recorded but the root directory could not be synchronized");
+		return false;
+	}
 	if(rep) snprintf(rep->generation_dir, sizeof rep->generation_dir, "%s", gen_dir);
 	return true;
 }
@@ -707,7 +745,11 @@ bool pchie_bundle_adopt_generation(const char *root,
 		rc_err(err, "adopt: the generation verifies but CURRENT could not be recorded (C1-R06)");
 		return false;
 	}
-	fsync_dir(root);
+	if(!fsync_dir(root))
+	{
+		rc_err(err, "publish or adopt: CURRENT is recorded but the root directory could not be synchronized");
+		return false;
+	}
 	if(rep) snprintf(rep->generation_dir, sizeof rep->generation_dir, "%s", gen_dir);
 	return true;
 }

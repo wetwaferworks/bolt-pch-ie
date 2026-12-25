@@ -3,6 +3,7 @@
  * Port of Cortana's C++ implementation; architecture by Jaydee Wetwork. */
 #ifndef PCHIE_C_COMMON_H
 #define PCHIE_C_COMMON_H
+#define PCHIE_COMMON_MIN_CAP 64
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
@@ -29,6 +30,17 @@ typedef struct pchie_err
 
 void pchie_err_set(pchie_err *e, const char *fmt, ...) PCHIE_PRINTF(2, 3);
 void pchie_err_clear(pchie_err *e);
+
+/* The const char **err convention used across the public headers: err is always optional
+ * and a caller may pass NULL; no function dereferences it unguarded (each write is guarded
+ * directly, routed through a guarded helper, or covered by an entry sink that redirects a
+ * NULL err). When err is non-NULL and a function fails, *err points at static storage
+ * holding the diagnostic text; the text stays valid for the life of the program and must
+ * not be freed or modified by the caller. On success, *err is set to "" by the functions
+ * that clear it on entry and is left unchanged by the rest, so success is always judged by
+ * the return value, never by *err alone. The documented exception is a function whose own
+ * header states that err is accepted for signature uniformity and never written; such a
+ * function reports its outcomes through its result struct instead. */
 
 /* A growable byte buffer (std::vector<uint8_t> / std::string stand-in). */
 typedef struct pchie_buf

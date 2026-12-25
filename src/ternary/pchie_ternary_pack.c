@@ -857,7 +857,7 @@ int ternary_build_ptt1(const ternary_ptt1_desc *desc,
 ternary_convert_status
 ternary_parse_ptt1(const uint8_t *buffer, size_t length, uint64_t max_bytes, ternary_ptt1_view *view)
 {
-	ternary_ptt1_desc d;
+	ternary_ptt1_desc d = {0};
 	uint64_t want_scales = 0, want_data = 0, so, sb, dof, db, end;
 	ternary_convert_status st;
 	unsigned i;
@@ -869,7 +869,6 @@ ternary_parse_ptt1(const uint8_t *buffer, size_t length, uint64_t max_bytes, ter
 	if(get32(buffer + 12) != TERNARY_PTT1_HEADER_BYTES || buffer[11]) return TERNARY_CONVERT_BAD_HEADER;
 	for(i = 136; i < TERNARY_PTT1_HEADER_BYTES; ++i)
 		if(buffer[i]) return TERNARY_CONVERT_BAD_HEADER;
-	memset(&d, 0, sizeof(d));
 	d.kind = (ternary_tensor_kind)buffer[6];
 	d.trit_encoding = buffer[7];
 	d.scale_encoding = buffer[8];

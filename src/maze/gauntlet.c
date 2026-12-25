@@ -141,8 +141,7 @@ bool pchie_gtrace_payload_contains(const pchie_gauntlet_trace *t, const char *ne
 }
 pchie_gauntlet_diff pchie_gauntlet_first_diff(const pchie_gauntlet_trace *a, const pchie_gauntlet_trace *b)
 {
-	pchie_gauntlet_diff d;
-	memset(&d, 0, sizeof d);
+	pchie_gauntlet_diff d = {0};
 	d.index = -1;
 	d.kind_a = d.kind_b = PCHIE_REC_CUSTOM;
 	const size_t na = a->n, nb = b->n, n = na < nb ? na : nb;

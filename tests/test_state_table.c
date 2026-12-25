@@ -221,8 +221,7 @@ static void test_metacognate_sealing(void)
 	pchie_err err;
 	pchie_metacognate_system sys;
 	check(make_system(&sys, &err), "sealing: system builds");
-	journal_recorder jr;
-	memset(&jr, 0, sizeof jr);
+	journal_recorder jr = {0};
 	sys.journal.observer = rec_observe;
 	sys.journal.observer_ctx = &jr;
 

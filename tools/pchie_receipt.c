@@ -38,6 +38,11 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#else
+#include <io.h>
+#include <process.h>
+#include <sys/stat.h>
+#include <windows.h>
 #endif
 
 static const char *argval(int argc, char **argv, const char *name)
@@ -76,8 +81,38 @@ static bool path_in_git_tree(const char *path)
 			*s = 0;
 	}
 #else
-	(void)path;
-	return false;
+	/* E-012: the ancestor walk for Windows paths (backslash separators,
+	 * drive root), so keygen's git-tree refusal can fire on Windows too.
+	 * Verification BLOCKED (no Windows host on this bench). */
+	char dir[1024];
+	snprintf(dir, sizeof dir, "%s", path);
+	char *slash = strrchr(dir, '\\');
+	char *fwd = strrchr(dir, '/');
+	if(fwd && (!slash || fwd > slash)) slash = fwd;
+	if(slash)
+		*slash = 0;
+	else
+		snprintf(dir, sizeof dir, ".");
+	if(dir[0] == 0) snprintf(dir, sizeof dir, "\\");
+	for(;;)
+	{
+		char probe[1100];
+		snprintf(probe, sizeof probe, "%s\\.git", dir);
+		struct stat st;
+		if(stat(probe, &st) == 0) return true;
+		/* The drive root (for example C:\\) or a bare root ends the walk. */
+		if((dir[0] && dir[1] == ':' && dir[2] == '\\' && dir[3] == 0) || strcmp(dir, "\\") == 0) return false;
+		char *s = strrchr(dir, '\\');
+		char *f2 = strrchr(dir, '/');
+		if(f2 && (!s || f2 > s)) s = f2;
+		if(!s) return false;
+		if(s == dir)
+			snprintf(dir, sizeof dir, "\\");
+		else if(s == dir + 2 && dir[1] == ':')
+			s[1] = 0; /* keep the drive root, C:\\ */
+		else
+			*s = 0;
+	}
 #endif
 }
 
@@ -126,7 +161,12 @@ static bool durable_write(const char *path, const uint8_t *data, size_t n)
 		off += (size_t)w;
 	}
 	if(fsync(fd) != 0)
-	{ /* continue; rename still orders the publication */
+	{
+		/* E-003: sync failure is operation failure; do not rename a payload
+		 * whose bytes may not be durable. */
+		close(fd);
+		unlink(tmp);
+		return false;
 	}
 	if(close(fd) != 0)
 	{
@@ -140,10 +180,31 @@ static bool durable_write(const char *path, const uint8_t *data, size_t n)
 	}
 	return true;
 #else
-	FILE *f = fopen(path, "wb");
+	/* E-002: the Windows branch takes the POSIX shape (temp file in the
+	 * same directory, write, _commit, close, replace) instead of the
+	 * former plain overwrite, which could leave a torn file after a
+	 * crash. The replace step uses MoveFileExA with REPLACE_EXISTING and
+	 * WRITE_THROUGH, the tree's own Windows replace pattern
+	 * (pet_session.c replace_file). Verification BLOCKED (no Windows
+	 * host on this bench). */
+	char tmp[1200];
+	snprintf(tmp, sizeof tmp, "%s.tmp-%ld", path, (long)_getpid());
+	FILE *f = fopen(tmp, "wbx");
 	if(!f) return false;
-	bool ok = fwrite(data, 1, n, f) == n && fclose(f) == 0;
-	return ok;
+	bool ok = fwrite(data, 1, n, f) == n;
+	if(ok) ok = fflush(f) == 0 && _commit(_fileno(f)) == 0;
+	if(fclose(f) != 0) ok = false;
+	if(!ok)
+	{
+		remove(tmp);
+		return false;
+	}
+	if(!MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+	{
+		remove(tmp);
+		return false;
+	}
+	return true;
 #endif
 }
 static bool mkdir_p_local(const char *path)

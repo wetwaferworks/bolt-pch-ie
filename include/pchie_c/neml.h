@@ -6,6 +6,7 @@
  * O_APPEND appends, a second writer is refused instead of waiting. */
 #ifndef PCHIE_C_NEML_H
 #define PCHIE_C_NEML_H
+#define PCHIE_NEML_MIN_CAP 64
 #include "pchie_c/common.h"
 #include "pchie_c/maze.h"
 #include "pchie_c/search.h"
@@ -13,6 +14,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Packed record format (C-012 note): the records below are serialized as
+ * their packed in-memory image, with no byte-order conversion or check.
+ * The format therefore assumes a little-endian host and is portable only
+ * between same-endian hosts.
+ * Replay note (C-006): pchie_neml_receipt.timestamp_utc is the one
+ * non-replay field of the receipt record... it is a wall-clock stamp, so
+ * two otherwise identical runs differ in exactly this field. Any byte-exact
+ * replay comparison over NEML receipts must exclude timestamp_utc. */
 #pragma pack(push, 1)
 typedef struct
 {

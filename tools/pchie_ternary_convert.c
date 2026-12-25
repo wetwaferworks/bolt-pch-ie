@@ -561,12 +561,11 @@ int PCHIE_TOOL_ENTRY(int argc, char **argv)
 	string_list match = {0}, skip = {0};
 	long limit = -1;
 	ternary_convert_options options;
-	ternary_source_file source;
+	ternary_source_file source = {0};
 	char error[TERNARY_CONVERT_ERROR_CAPACITY];
 	size_t *picked = NULL, picked_count = 0, i, k;
 	int argi;
 	error[0] = 0;
-	memset(&source, 0, sizeof(source));
 	ternary_convert_options_init(&options);
 	if(argc < 3) return usage();
 	model = argv[1];
@@ -796,11 +795,10 @@ int PCHIE_TOOL_ENTRY(int argc, char **argv)
 		size_t manifest_len = 0, manifest_cap = 0, layers_len = 0, layers_cap = 0, kinds_len = 0, kinds_cap = 0,
 			   summary_len = 0, summary_cap = 0;
 		named_stats_list per_layer = {0}, per_kind = {0};
-		ternary_reconstruction_error all;
+		ternary_reconstruction_error all = {0};
 		double started, read_ms = 0, fit_ms = 0, other_ms = 0, stats_ms = 0, write_ms = 0, total_ms;
 		uint64_t parity_checked = 0, parity_diff = 0, bytes_out = 0, weights_in = 0;
 		const ternary_cuda_counters *cc;
-		memset(&all, 0, sizeof(all));
 		if(!model_file)
 		{
 			fprintf(stderr, "error: cannot open %s\n", model);
@@ -818,7 +816,7 @@ int PCHIE_TOOL_ENTRY(int argc, char **argv)
 		for(k = 0; k < picked_count; ++k)
 		{
 			const ternary_source_tensor *t = &source.tensors[picked[k]];
-			ternary_convert_result result;
+			ternary_convert_result result = {0};
 			uint8_t *blob = NULL;
 			size_t blob_length = 0;
 			ternary_ptn1_view view;
@@ -826,7 +824,6 @@ int PCHIE_TOOL_ENTRY(int argc, char **argv)
 			char out_path[4600];
 			double tw;
 			named_stats *slot;
-			memset(&result, 0, sizeof(result));
 			if(!ternary_convert_tensor(model_file, &source, t, &options, &result, error, sizeof(error)))
 			{
 				fprintf(stderr, "error: %s\n", error);

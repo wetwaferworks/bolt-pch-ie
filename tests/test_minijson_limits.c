@@ -7,6 +7,8 @@
 #include <string.h>
 #include <time.h>
 
+#define MJ_GROW_MIN_CAP 64
+
 static int g_fail = 0, g_pass = 0;
 static void check(bool ok, const char *what)
 {
@@ -28,7 +30,7 @@ static void sb_put(sbuf *b, const char *s, size_t n)
 {
 	if(b->n + n + 1 > b->cap)
 	{
-		size_t c = b->cap ? b->cap : 64;
+		size_t c = b->cap ? b->cap : MJ_GROW_MIN_CAP;
 		while(c < b->n + n + 1)
 			c *= 2;
 		char *q = realloc(b->p, c);

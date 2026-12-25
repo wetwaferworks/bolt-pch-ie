@@ -24,7 +24,11 @@
  * contribution, and the absolute probabilities and coverage are still returned, so the
  * journal can show the evidence that was too thin to use.
  *
- * Deterministic: fixed summation order (category order), no clocks, no randomness. The
+ * Replay-grade: the recorded bytes (absolute_byte, relative_affinity) and the
+ * probabilities they derive from are deterministic across compilers and libm
+ * builds... the exponential is a deterministic implementation built from
+ * + - * / only (C-003), the summation order is fixed (category order), and
+ * there are no clocks and no randomness. The
  * stated limits of the method live in the proposal (section 4): first-token collisions,
  * the probe word list is a choice, and this measures what the model would SAY it feels,
  * not any inner state. MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */

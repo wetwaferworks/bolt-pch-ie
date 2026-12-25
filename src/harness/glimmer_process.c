@@ -95,8 +95,7 @@ int pchie_run_capture(const char *const *argv, pchie_buf *out, pchie_err *err)
 		if(err) pchie_err_set(err, "glimmer: out of memory building the command line");
 		return -1;
 	}
-	SECURITY_ATTRIBUTES sa;
-	memset(&sa, 0, sizeof sa);
+	SECURITY_ATTRIBUTES sa = {0};
 	sa.nLength = sizeof sa;
 	sa.bInheritHandle = TRUE;
 	HANDLE rd = NULL, wr = NULL;
@@ -107,15 +106,13 @@ int pchie_run_capture(const char *const *argv, pchie_buf *out, pchie_err *err)
 		return -1;
 	}
 	SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
-	STARTUPINFOA si;
-	memset(&si, 0, sizeof si);
+	STARTUPINFOA si = {0};
 	si.cb = sizeof si;
 	si.dwFlags = STARTF_USESTDHANDLES;
 	si.hStdOutput = wr;
 	si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
 	si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-	PROCESS_INFORMATION pi;
-	memset(&pi, 0, sizeof pi);
+	PROCESS_INFORMATION pi = {0};
 	const BOOL started = CreateProcessA(NULL, (char *)cmd.data, NULL, NULL, TRUE,
 										BELOW_NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
 	CloseHandle(wr);
@@ -190,7 +187,7 @@ static bool ids_push(id_list *l, int id)
 {
 	if(l->n == l->cap)
 	{
-		const size_t nc = l->cap ? l->cap * 2 : 64;
+		const size_t nc = l->cap ? l->cap * 2 : PCHIE_GLIMMER_PROCESS_MIN_CAP;
 		int *p = realloc(l->v, nc * sizeof *p);
 		if(!p) return false;
 		l->v = p;
@@ -442,8 +439,7 @@ static bool gl_child_start(pchie_glimmer_process *g, pchie_err *err)
 		if(i) ok = pchie_buf_append_str(&cmd, " ");
 		if(ok) ok = append_quoted(&cmd, argv[i]);
 	}
-	SECURITY_ATTRIBUTES sa;
-	memset(&sa, 0, sizeof sa);
+	SECURITY_ATTRIBUTES sa = {0};
 	sa.nLength = sizeof sa;
 	sa.bInheritHandle = TRUE;
 	HANDLE ord = NULL, owr = NULL, ird = NULL, iwr = NULL;
@@ -455,15 +451,13 @@ static bool gl_child_start(pchie_glimmer_process *g, pchie_err *err)
 	}
 	SetHandleInformation(ord, HANDLE_FLAG_INHERIT, 0);
 	SetHandleInformation(iwr, HANDLE_FLAG_INHERIT, 0);
-	STARTUPINFOA si;
-	memset(&si, 0, sizeof si);
+	STARTUPINFOA si = {0};
 	si.cb = sizeof si;
 	si.dwFlags = STARTF_USESTDHANDLES;
 	si.hStdOutput = owr;
 	si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
 	si.hStdInput = ird;
-	PROCESS_INFORMATION pi;
-	memset(&pi, 0, sizeof pi);
+	PROCESS_INFORMATION pi = {0};
 	const double t0 = wall_seconds();
 	const BOOL started = CreateProcessA(NULL, (char *)cmd.data, NULL, NULL, TRUE,
 										BELOW_NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW, NULL, NULL, &si, &pi);

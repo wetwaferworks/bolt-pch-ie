@@ -149,9 +149,7 @@ int main(int argc, char **argv)
 	for(int s = 0; s < 40; ++s)
 		seq[s] = rtok();
 
-	rec stA, stB, A[6], B[6];
-	memset(&stA, 0, sizeof stA);
-	memset(&stB, 0, sizeof stB);
+	rec stA = {0}, stB = {0}, A[6], B[6];
 	memset(A, 0, sizeof A);
 	memset(B, 0, sizeof B);
 

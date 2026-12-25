@@ -90,8 +90,7 @@ int main(void)
 		ok = pchie_pet_session_seat(&s1, PACK, NULL, &seat1, &err);
 	}
 	check(ok && !seat1.sha_from_cache, "sitting 1 streams and verifies pack A in full");
-	pchie_pack_verify_memo memo;
-	memset(&memo, 0, sizeof memo);
+	pchie_pack_verify_memo memo = {0};
 	const pchie_pack_verify_memo *live = ok ? pchie_metacognate_system_verify_memo(&s1.sys) : NULL;
 	check(live != NULL, "sitting 1 leaves a verification memo");
 	if(live) memo = *live;

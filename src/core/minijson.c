@@ -609,7 +609,7 @@ bool mj_parse(const char *text, size_t len, mj_value *out, const char **err, con
 	value_init(out);
 	if(len > cx.lim.max_bytes)
 	{
-		*err = "json: input too large";
+		*err = PCHIE_MINIJSON_ERR_JSON_INPUT_TOO_LARGE;
 		return false;
 	}
 	size_t i = 0;
@@ -634,7 +634,7 @@ bool mj_parse(const char *text, size_t len, mj_value *out, const char **err, con
 
 const mj_value *mj_get(const mj_value *v, const char *key)
 {
-	if(!v || v->type != MJ_OBJECT) return NULL;
+	if(!v || !key || v->type != MJ_OBJECT) return NULL;
 	const size_t n = strlen(key);
 	for(size_t k = 0; k < v->obj_len; ++k)
 		if(v->obj[k].key_len == n && !memcmp(v->obj[k].key, key, n)) return &v->obj[k].value;
@@ -659,6 +659,7 @@ const char *mj_str_or(const mj_value *v, const char *key, const char *dflt)
 char *mj_quote(const char *s, size_t len, size_t *out_len)
 {
 	static const char hex[] = "0123456789abcdef";
+	if(len > (SIZE_MAX - 3) / 6) return NULL; /* A-010: len * 6 + 3 would wrap */
 	char *o = malloc(len * 6 + 3);
 	if(!o) return NULL;
 	size_t n = 0;

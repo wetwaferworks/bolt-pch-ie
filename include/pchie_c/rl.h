@@ -6,6 +6,13 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_RL_H
 #define PCHIE_C_RL_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_RL_ERR_NONE ""
+#define PCHIE_RL_ERR_OUT_OF_MEMORY "out of memory"
+#define PCHIE_RL_ERR_STEP_BACK_WITH_THE_OFFICIAL_CHAIN_IS_REFUSED_BY_CONSTRUCTION                                      \
+	"step_back with the official chain is refused by construction"
+#define PCHIE_RL_ERR_TOKENIZE_UNTRUSTED_FORBIDS_BOS "tokenize_untrusted forbids BOS"
+#define PCHIE_RL_ERR_TOKENIZE_UNTRUSTED_REQUIRES_PARSE_SPECIAL_FALSE "tokenize_untrusted requires parse_special=false"
 #include "pchie_c/common.h"
 #include "pchie_c/rl_flags.h"
 #include <stdbool.h>

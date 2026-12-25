@@ -5,6 +5,7 @@
  * identity) into a complete manifest; no existing chain format is changed and no
  * established hash moves. MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #include "pchie_c/run_manifest.h"
+#include "pchie_c/stream_auth.h" /* pchie_os_random_bytes: BCryptGenRandom on _WIN32 */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -194,28 +195,28 @@ bool pchie_manifest_set_bytes(pchie_manifest *m, uint16_t tag, const void *data,
 	const mf_info *info = mf_find(tag);
 	if(!info)
 	{
-		if(err) *err = "manifest: unknown field tag";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_UNKNOWN_FIELD_TAG;
 		return false;
 	}
 	size_t fixed = mf_fixed_len(info->type);
 	if(fixed && len != fixed)
 	{
-		if(err) *err = "manifest: fixed-size field with wrong length";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_FIXED_SIZE_FIELD_WITH_WRONG_LENGTH;
 		return false;
 	}
 	if(len > mf_max_len(info->type))
 	{
-		if(err) *err = "manifest: field payload too large";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_FIELD_PAYLOAD_TOO_LARGE;
 		return false;
 	}
 	if(info->type == PCHIE_MT_STR && len && memchr(data, '\0', len))
 	{
-		if(err) *err = "manifest: string field with embedded NUL";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_STRING_FIELD_WITH_EMBEDDED_NUL;
 		return false;
 	}
 	if(m->n >= PCHIE_MANIFEST_MAX_FIELDS)
 	{
-		if(err) *err = "manifest: too many fields";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_TOO_MANY_FIELDS;
 		return false;
 	}
 	/* insertion point, ascending tag order */
@@ -224,7 +225,7 @@ bool pchie_manifest_set_bytes(pchie_manifest *m, uint16_t tag, const void *data,
 		++pos;
 	if(pos < m->n && m->fields[pos].tag == tag)
 	{
-		if(err) *err = "manifest: duplicate field tag";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_DUPLICATE_FIELD_TAG;
 		return false;
 	}
 	uint8_t *copy = NULL;
@@ -234,7 +235,7 @@ bool pchie_manifest_set_bytes(pchie_manifest *m, uint16_t tag, const void *data,
 		if(!copy)
 		{
 			m->oom = true;
-			if(err) *err = "manifest: out of memory";
+			if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_OUT_OF_MEMORY;
 			return false;
 		}
 		memcpy(copy, data, len);
@@ -247,7 +248,7 @@ bool pchie_manifest_set_bytes(pchie_manifest *m, uint16_t tag, const void *data,
 		{
 			free(copy);
 			m->oom = true;
-			if(err) *err = "manifest: out of memory";
+			if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_OUT_OF_MEMORY;
 			return false;
 		}
 		m->fields = nf;
@@ -267,7 +268,7 @@ bool pchie_manifest_set_str(pchie_manifest *m, uint16_t tag, const char *s, cons
 {
 	if(!s)
 	{
-		if(err) *err = "manifest: NULL string";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_NULL_STRING;
 		return false;
 	}
 	return pchie_manifest_set_bytes(m, tag, s, strlen(s), err);
@@ -334,7 +335,7 @@ static bool mf_serialize(const pchie_manifest *m,
 		if(!want || want(&m->fields[i])) ++count;
 	if(count == 0 || count > PCHIE_MANIFEST_MAX_FIELDS)
 	{
-		if(err) *err = "manifest: no fields to serialize";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_NO_FIELDS_TO_SERIALIZE;
 		return false;
 	}
 	pchie_bytes_put(out, magic, 4);
@@ -358,7 +359,7 @@ static bool mf_serialize(const pchie_manifest *m,
 	}
 	if(out->oom)
 	{
-		if(err) *err = "manifest: out of memory";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_OUT_OF_MEMORY;
 		return false;
 	}
 	return true;
@@ -412,23 +413,23 @@ bool pchie_manifest_parse(const uint8_t *bytes, size_t n, pchie_manifest *out, c
 	pchie_manifest_init(out);
 	if(n < 8)
 	{
-		if(err) *err = "manifest: shorter than the header";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_SHORTER_THAN_THE_HEADER;
 		return false;
 	}
 	if(memcmp(bytes, "PCMF", 4) != 0)
 	{
-		if(err) *err = "manifest: bad magic";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_BAD_MAGIC;
 		return false;
 	}
 	if(rd_u16be(bytes + 4) != PCHIE_MANIFEST_VERSION)
 	{
-		if(err) *err = "manifest: unsupported format version";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_UNSUPPORTED_FORMAT_VERSION;
 		return false;
 	}
 	uint16_t count = rd_u16be(bytes + 6);
 	if(count == 0 || count > PCHIE_MANIFEST_MAX_FIELDS)
 	{
-		if(err) *err = "manifest: field count out of bounds";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_FIELD_COUNT_OUT_OF_BOUNDS;
 		return false;
 	}
 	size_t pos = 8;
@@ -437,7 +438,7 @@ bool pchie_manifest_parse(const uint8_t *bytes, size_t n, pchie_manifest *out, c
 	{
 		if(n - pos < 6)
 		{
-			if(err) *err = "manifest: truncated field header";
+			if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_TRUNCATED_FIELD_HEADER;
 			goto fail;
 		}
 		uint16_t tag = rd_u16be(bytes + pos);
@@ -445,30 +446,30 @@ bool pchie_manifest_parse(const uint8_t *bytes, size_t n, pchie_manifest *out, c
 		pos += 6;
 		if(i && tag <= prev)
 		{
-			if(err) *err = "manifest: field tags not strictly ascending";
+			if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_FIELD_TAGS_NOT_STRICTLY_ASCENDING;
 			goto fail;
 		}
 		prev = tag;
 		const mf_info *info = mf_find(tag);
 		if(!info)
 		{
-			if(err) *err = "manifest: unknown field tag";
+			if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_UNKNOWN_FIELD_TAG;
 			goto fail;
 		}
 		size_t fixed = mf_fixed_len(info->type);
 		if(fixed && len != fixed)
 		{
-			if(err) *err = "manifest: fixed-size field with wrong length";
+			if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_FIXED_SIZE_FIELD_WITH_WRONG_LENGTH;
 			goto fail;
 		}
 		if(!fixed && len > mf_max_len(info->type))
 		{
-			if(err) *err = "manifest: field payload too large";
+			if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_FIELD_PAYLOAD_TOO_LARGE;
 			goto fail;
 		}
 		if(len > n - pos)
 		{
-			if(err) *err = "manifest: truncated field payload";
+			if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_TRUNCATED_FIELD_PAYLOAD;
 			goto fail;
 		}
 		if(!pchie_manifest_set_bytes(out, tag, bytes + pos, len, err)) goto fail;
@@ -476,7 +477,7 @@ bool pchie_manifest_parse(const uint8_t *bytes, size_t n, pchie_manifest *out, c
 	}
 	if(pos != n)
 	{
-		if(err) *err = "manifest: trailing bytes after the last field";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_TRAILING_BYTES_AFTER_THE_LAST_FIELD;
 		goto fail;
 	}
 	return true;
@@ -531,7 +532,7 @@ bool pchie_manifest_check_complete(const pchie_manifest *m, const char **err)
 	const pchie_manifest_field *nonce = pchie_manifest_get(m, PCHIE_MF_INSTANCE_NONCE);
 	if(nonce && nonce->len != 16)
 	{
-		if(err) *err = "manifest: instance nonce is not 16 bytes";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_INSTANCE_NONCE_IS_NOT_16_BYTES;
 		return false;
 	}
 	const pchie_manifest_field *noise = pchie_manifest_get(m, PCHIE_MF_NOISE_TYPE);
@@ -548,7 +549,7 @@ bool pchie_manifest_check_complete(const pchie_manifest *m, const char **err)
 						   (uint32_t)p->data[3];
 			if(ppm > 1000000u)
 			{
-				if(err) *err = "manifest: noise probability out of range";
+				if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_NOISE_PROBABILITY_OUT_OF_RANGE;
 				return false;
 			}
 		}
@@ -575,7 +576,7 @@ bool pchie_manifest_hash_file(const char *path, uint8_t out[32], uint64_t *size_
 	FILE *f = fopen(path, "rb");
 	if(!f)
 	{
-		if(err) *err = "manifest: cannot open artifact file";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_CANNOT_OPEN_ARTIFACT_FILE;
 		return false;
 	}
 	pchie_sha256_ctx s;
@@ -592,7 +593,7 @@ bool pchie_manifest_hash_file(const char *path, uint8_t out[32], uint64_t *size_
 	fclose(f);
 	if(bad)
 	{
-		if(err) *err = "manifest: read error on artifact file";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_READ_ERROR_ON_ARTIFACT_FILE;
 		return false;
 	}
 	pchie_sha256_final(&s, out);
@@ -612,19 +613,19 @@ bool pchie_manifest_verify_file(const pchie_manifest *m, uint16_t tag, const cha
 	const pchie_manifest_field *f = pchie_manifest_get(m, tag);
 	if(!f)
 	{
-		if(err) *err = "manifest: identity field missing for verification";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_IDENTITY_FIELD_MISSING_FOR_VERIFICATION;
 		return false;
 	}
 	if(f->type != PCHIE_MT_SHA256 || f->len != 32)
 	{
-		if(err) *err = "manifest: identity field is not a SHA-256";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_IDENTITY_FIELD_IS_NOT_A_SHA_256;
 		return false;
 	}
 	uint8_t got[32];
 	if(!pchie_manifest_hash_file(path, got, NULL, err)) return false;
 	if(memcmp(got, f->data, 32) != 0)
 	{
-		if(err) *err = "manifest: artifact hash does not match the manifest";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_ARTIFACT_HASH_DOES_NOT_MATCH_THE_MANIFEST;
 		return false;
 	}
 	return true;
@@ -643,13 +644,13 @@ bool pchie_manifest_write_file(const pchie_manifest *m, const char *path, const 
 	if(!f)
 	{
 		pchie_bytes_free(&b);
-		if(err) *err = "manifest: cannot open output file";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_CANNOT_OPEN_OUTPUT_FILE;
 		return false;
 	}
 	bool ok = fwrite(b.p, 1, b.n, f) == b.n;
 	if(fclose(f) != 0) ok = false;
 	pchie_bytes_free(&b);
-	if(!ok && err) *err = "manifest: write failed";
+	if(!ok && err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_WRITE_FAILED;
 	return ok;
 }
 
@@ -658,7 +659,7 @@ bool pchie_manifest_read_file(const char *path, pchie_manifest *out, const char 
 	FILE *f = fopen(path, "rb");
 	if(!f)
 	{
-		if(err) *err = "manifest: cannot open manifest file";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_CANNOT_OPEN_MANIFEST_FILE;
 		return false;
 	}
 	pchie_bytebuf b;
@@ -680,7 +681,7 @@ bool pchie_manifest_read_file(const char *path, pchie_manifest *out, const char 
 	if(bad || b.oom)
 	{
 		pchie_bytes_free(&b);
-		if(err) *err = "manifest: read failed or file too large";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_READ_FAILED_OR_FILE_TOO_LARGE;
 		return false;
 	}
 	bool ok = pchie_manifest_parse(b.p, b.n, out, err);
@@ -715,7 +716,7 @@ bool pchie_manifest_fill_build_identity(pchie_manifest *m, const char **err)
 	uint8_t tree[32];
 	if(!mf_hex32(PCHIE_BUILD_TREE_SHA256_HEX, tree))
 	{
-		if(err) *err = "manifest: build tree hash malformed";
+		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_BUILD_TREE_HASH_MALFORMED;
 		return false;
 	}
 	return pchie_manifest_set_sha256(m, PCHIE_MF_CODE_TREE_SHA256, tree, err) &&
@@ -832,7 +833,14 @@ bool pchie_manifest_fill_platform(pchie_manifest *m, const char *backend, uint32
 
 void pchie_manifest_nonce(uint8_t out[16])
 {
-#if !defined(_WIN32)
+#if defined(_WIN32)
+	/* C-005: on Windows the OS source is BCryptGenRandom, wrapped by
+	 * pchie_os_random_bytes. The time/pid/counter mix below is only a last
+	 * resort for OS-source failure: it is predictable and per-process, and
+	 * two processes started in the same second are separated only by pid
+	 * and counter state. */
+	if(pchie_os_random_bytes(out, 16)) return;
+#else
 	FILE *f = fopen("/dev/urandom", "rb");
 	if(f)
 	{

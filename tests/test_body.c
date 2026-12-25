@@ -212,8 +212,7 @@ int main(void)
 
 	/* (4) transitions seal exactly one BODY_STATE event, carrying the result. */
 	const size_t logn0 = log.n;
-	pchie_body_change chg;
-	memset(&chg, 0, sizeof chg);
+	pchie_body_change chg = {0};
 	chg.fields = PCHIE_BODY_FIELD_POSTURE | PCHIE_BODY_FIELD_ACTIVITY | PCHIE_BODY_FIELD_ANIMATION;
 	chg.posture = PCHIE_POSTURE_SITTING;
 	chg.activity = PCHIE_ACTIVITY_STUDYING;

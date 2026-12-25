@@ -20,7 +20,7 @@ void pchie_pet_rec_log_observe(void *ctx, const pchie_hash_chain *c, const pchie
 	if(!r) return;
 	if(log->n == log->cap)
 	{
-		const size_t nc = log->cap ? log->cap * 2 : 64;
+		const size_t nc = log->cap ? log->cap * 2 : PCHIE_PET_SEAT_MIN_CAP;
 		pchie_pet_rec *p = realloc(log->v, nc * sizeof *p);
 		if(!p)
 		{
@@ -293,7 +293,7 @@ bool pchie_pet_file_sha256(const char *path, uint8_t out[32], unsigned long long
 	if(!f) return false;
 	pchie_sha256_ctx s;
 	pchie_sha256_init(&s);
-	const size_t B = 8u << 20;
+	const size_t B = PCHIE_PET_SEAT_FILE_CHUNK;
 	unsigned char *buf = malloc(B);
 	if(!buf)
 	{

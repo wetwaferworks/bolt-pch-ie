@@ -169,7 +169,7 @@ void pchie_run_eval(const pchie_task *task,
 
 	pchie_side_log side;
 	pchie_side_log_init(&side, opt->side_log_path);
-	const char *err = "out of memory";
+	const char *err = PCHIE_HARNESS_ERR_OUT_OF_MEMORY;
 	pchie_buf b;
 	pchie_buf_init(&b);
 #define SIDE(build) (b.len = 0, ok = ok && (build) && pchie_side_log_append(&side, cs(&b), b.len, &err))

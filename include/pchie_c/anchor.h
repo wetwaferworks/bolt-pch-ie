@@ -7,6 +7,37 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_ANCHOR_H
 #define PCHIE_C_ANCHOR_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_DID_NOT_REACH_A_COMPLETED_STATE                                               \
+	"anchor recovery did not reach a completed state"
+#define PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_FAILED_CANNOT_QUARANTINE_A_STALE_LOCK                                         \
+	"anchor recovery failed: cannot quarantine a stale lock"
+#define PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_FAILED_CANNOT_REMOVE_A_STALE_LOCK                                             \
+	"anchor recovery failed: cannot remove a stale lock"
+#define PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_FAILED_CANNOT_REMOVE_THE_QUARANTINED_STALE_LOCK                               \
+	"anchor recovery failed: cannot remove the quarantined stale lock"
+#define PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_FAILED_CANNOT_STAT_A_STALE_LOCK                                               \
+	"anchor recovery failed: cannot stat a stale lock"
+#define PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_FAILED_PART_WAY_RE_INSPECT_BEFORE_RETRYING                                    \
+	"anchor recovery failed part way; re-inspect before retrying"
+#define PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_A_LOCK_CHANGED_STATE_DURING_RECOVERY                                  \
+	"anchor recovery refused: a lock changed state during recovery"
+#define PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_A_LOCK_FILE_WAS_SWAPPED_DURING_RECOVERY                               \
+	"anchor recovery refused: a lock file was swapped during recovery; the foreign "
+#define PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_CANNOT_CREATE_A_PRESERVED_COPY_OF_THE                                 \
+	"anchor recovery refused: cannot create a preserved copy of the torn log"
+#define PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_CANNOT_CREATE_THE_PRESERVED_COPIES                                    \
+	"anchor recovery refused: cannot create the preserved-copies directory"
+#define PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_CANNOT_READ_ANCHORS_LOG_TO_PRESERVE_THE                               \
+	"anchor recovery refused: cannot read anchors.log to preserve the torn segment"
+#define PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_CANNOT_WRITE_THE_PRESERVED_COPY_OF_THE                                \
+	"anchor recovery refused: cannot write the preserved copy of the torn log"
+#define PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_THE_LOG_BECAME_BUSY_DURING_RECOVERY                                   \
+	"anchor recovery refused: the log became busy during recovery"
+#define PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_TORN_TAIL_PRESERVATION_IS_NOT                                         \
+	"anchor recovery refused: torn-tail preservation is not implemented on this platform"
+#define PCHIE_ANCHOR_ERR_NONE ""
+#define PCHIE_ANCHOR_MIN_CAP 64
 #include "pchie_c/chain.h"
 #include "pchie_c/common.h"
 #include <stdbool.h>
@@ -153,7 +184,10 @@ bool pchie_ratchet_file_writer_reroot(pchie_ratchet_file_writer *w,
 									  const uint8_t *detail,
 									  size_t detail_len,
 									  const char **err);
-void pchie_ratchet_file_writer_close(pchie_ratchet_file_writer *w);
+/* Closes the writer: flush, fsync of the chain file, checked fclose.
+ * Returns false when any of those fail, so a caller that re-reads the file
+ * (for example to sign a receipt over it) can refuse to proceed (E-004). */
+bool pchie_ratchet_file_writer_close(pchie_ratchet_file_writer *w);
 
 /* ---- Log, keys, STH (used by the tool and the verifier test) ---- */
 typedef struct
@@ -245,7 +279,8 @@ typedef struct
 } pchie_anchor_report;
 const char *pchie_anchor_state_name(pchie_anchor_state s);
 /* Classify a log directory without changing anything. False only when the directory cannot
- * be read at all; the classification is in *rep either way. */
+ * be read at all; the classification is in *rep either way. err is accepted for signature
+ * uniformity and never written; outcomes are reported through the result struct. */
 bool pchie_anchor_inspect(const char *dir, pchie_anchor_report *rep, const char **err);
 typedef struct
 {

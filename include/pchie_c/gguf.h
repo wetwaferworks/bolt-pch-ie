@@ -7,6 +7,7 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. Original implementation: Cortana. */
 #ifndef PCHIE_C_GGUF_H
 #define PCHIE_C_GGUF_H
+#define PCHIE_GGUF_MIN_CAP 64
 #include "pchie_c/common.h"
 
 typedef struct pchie_bytes

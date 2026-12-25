@@ -663,8 +663,7 @@ static void scen_free(scenario *s)
 
 static pchie_dream_config cfg_for(int mode)
 {
-	pchie_dream_config cfg;
-	memset(&cfg, 0, sizeof cfg);
+	pchie_dream_config cfg = {0};
 	cfg.mode = mode;
 	cfg.window = 0;
 	cfg.fragment_count = 4;
@@ -1528,8 +1527,7 @@ int main(void)
 		scen_free(&a);
 		pchie_hash_chain bchain;
 		pchie_chain_init_sha256(&bchain);
-		journal_log blog;
-		memset(&blog, 0, sizeof blog);
+		journal_log blog = {0};
 		bchain.observer = observe;
 		bchain.observer_ctx = &blog;
 		for(size_t i = 0; i < alog.n; ++i)

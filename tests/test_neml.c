@@ -129,8 +129,7 @@ static Run run_maze(uint64_t seed, const pchie_neml_config *cfg, bool record_uni
 	pchie_hash_chain ch;
 	pchie_chain_init_sha256(&ch);
 	pchie_chain_reset(&ch, NULL);
-	Run r;
-	memset(&r, 0, sizeof r);
+	Run r = {0};
 	pchie_maze_result_init(&r.res);
 	r.ok = pchie_hm_run_unit(&m, "", &ch, &r.res);
 	if(r.res.has_h_world_sha) hex_bytes(r.res.h_world_sha, 32, r.world, sizeof r.world);
@@ -391,8 +390,7 @@ int main(void)
 		const uint32_t tw = 2, cap = 16;
 		memcpy(v1 + 8, &tw, 4);
 		memcpy(v1 + 12, &cap, 4);
-		pchie_neml_v1_receipt o;
-		memset(&o, 0, sizeof o);
+		pchie_neml_v1_receipt o = {0};
 		o.run_id = 1;
 		o.total_steps = 30;
 		o.exit_reached = 0;
@@ -535,8 +533,7 @@ int main(void)
 		e[0] = pchie_puct_edge_make((int32_t)PCHIE_ACT_NORTH, 1u << 19);
 		e[1] = pchie_puct_edge_make((int32_t)PCHIE_ACT_EAST, 1u << 19);
 		const int32_t before = pchie_neml_top_prior_token(e, 2);
-		pchie_neml_junction j;
-		memset(&j, 0, sizeof j);
+		pchie_neml_junction j = {0};
 		j.dead_ends[PCHIE_NEML_DIR_N] = 1;
 		pchie_puct_edge e2[2] = {e[0], e[1]};
 		const bool changed = pchie_neml_apply_memory_prior(e2, 2, &j, pchie_neml_dir_of_action);
@@ -544,8 +541,7 @@ int main(void)
 		check(before == (int32_t)PCHIE_ACT_NORTH && changed && after == (int32_t)PCHIE_ACT_EAST &&
 				  e2[0].prior_q20 + e2[1].prior_q20 == e[0].prior_q20 + e[1].prior_q20,
 			  "memory prior: a dead end north at this junction makes east the top choice (total kept)");
-		pchie_neml_junction none;
-		memset(&none, 0, sizeof none);
+		pchie_neml_junction none = {0};
 		pchie_puct_edge e3[2] = {e[0], e[1]};
 		check(!pchie_neml_apply_memory_prior(e3, 2, &none, pchie_neml_dir_of_action) &&
 				  e3[0].prior_q20 == e[0].prior_q20,

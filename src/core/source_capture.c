@@ -42,14 +42,14 @@ static bool read_whole(const char *path, uint8_t **out, size_t *n, size_t cap, c
 	FILE *f = fopen(path, "rb");
 	if(!f)
 	{
-		if(err) *err = "source capture: cannot open an input file";
+		if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_CANNOT_OPEN_AN_INPUT_FILE;
 		return false;
 	}
 	uint8_t *buf = (uint8_t *)malloc(cap + 1);
 	if(!buf)
 	{
 		fclose(f);
-		if(err) *err = "source capture: out of memory";
+		if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_OUT_OF_MEMORY;
 		return false;
 	}
 	size_t got = fread(buf, 1, cap + 1, f);
@@ -58,7 +58,7 @@ static bool read_whole(const char *path, uint8_t **out, size_t *n, size_t cap, c
 	if(bad)
 	{
 		free(buf);
-		if(err) *err = "source capture: input exceeds the archive size bound";
+		if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_INPUT_EXCEEDS_THE_ARCHIVE_SIZE_BOUND;
 		return false;
 	}
 	*out = buf;
@@ -89,7 +89,7 @@ append_entry(pchie_bytebuf *arc, uint8_t kind, const char *rel, const uint8_t *c
 	const size_t add = 1 + 4 + strlen(rel) + 8 + 32 + n;
 	if(arc->n + add > PCHIE_SOURCE_CAPTURE_MAX_BYTES)
 	{
-		if(err) *err = "source capture: archive exceeds the size bound";
+		if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_ARCHIVE_EXCEEDS_THE_SIZE_BOUND;
 		return false;
 	}
 	uint8_t h[32];
@@ -103,7 +103,7 @@ append_entry(pchie_bytebuf *arc, uint8_t kind, const char *rel, const uint8_t *c
 	if(n) pchie_bytes_put(arc, content, n);
 	if(arc->oom)
 	{
-		if(err) *err = "source capture: out of memory";
+		if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_OUT_OF_MEMORY;
 		return false;
 	}
 	return true;
@@ -120,7 +120,7 @@ static bool build_archive(const char *diff_abs_path,
 	pchie_bytes_init(arc);
 	if(n_untracked > PCHIE_SOURCE_CAPTURE_MAX_ENTRIES)
 	{
-		if(err) *err = "source capture: too many untracked files";
+		if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_TOO_MANY_UNTRACKED_FILES;
 		return false;
 	}
 	pchie_source_file *sorted = NULL;
@@ -129,7 +129,7 @@ static bool build_archive(const char *diff_abs_path,
 		sorted = (pchie_source_file *)malloc(n_untracked * sizeof *sorted);
 		if(!sorted)
 		{
-			if(err) *err = "source capture: out of memory";
+			if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_OUT_OF_MEMORY;
 			return false;
 		}
 		memcpy(sorted, untracked, n_untracked * sizeof *sorted);
@@ -139,13 +139,13 @@ static bool build_archive(const char *diff_abs_path,
 			if(!rel_path_ok(sorted[i].rel_path))
 			{
 				free(sorted);
-				if(err) *err = "source capture: bad untracked relative path";
+				if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_BAD_UNTRACKED_RELATIVE_PATH;
 				return false;
 			}
 			if(i && strcmp(sorted[i - 1].rel_path, sorted[i].rel_path) == 0)
 			{
 				free(sorted);
-				if(err) *err = "source capture: duplicate untracked relative path";
+				if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_DUPLICATE_UNTRACKED_RELATIVE_PATH;
 				return false;
 			}
 		}
@@ -169,7 +169,7 @@ static bool build_archive(const char *diff_abs_path,
 	free(sorted);
 	if(ok && arc->n > PCHIE_SOURCE_CAPTURE_MAX_BYTES)
 	{
-		if(err) *err = "source capture: archive exceeds the size bound";
+		if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_ARCHIVE_EXCEEDS_THE_SIZE_BOUND;
 		ok = false;
 	}
 	if(!ok) pchie_bytes_free(arc);
@@ -216,13 +216,13 @@ bool pchie_source_capture_verify(const char *path, const uint8_t expected_digest
 		pchie_sha256(buf, n, d);
 		if(memcmp(d, expected_digest, 32) != 0)
 		{
-			if(err) *err = "source capture: archive digest does not match the committed digest";
+			if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_ARCHIVE_DIGEST_DOES_NOT_MATCH_THE_COMMITTED;
 			ok = false;
 		}
 	}
 	if(ok && (n < 10 || memcmp(buf, "PCSC", 4) != 0 || ((buf[4] << 8) | buf[5]) != 1))
 	{
-		if(err) *err = "source capture: not a PCSC/1 archive";
+		if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_NOT_A_PCSC_1_ARCHIVE;
 		ok = false;
 	}
 	if(ok)
@@ -230,7 +230,7 @@ bool pchie_source_capture_verify(const char *path, const uint8_t expected_digest
 		const uint32_t count = rd_u32be(buf + 6);
 		if(count < 1 || count > PCHIE_SOURCE_CAPTURE_MAX_ENTRIES + 1)
 		{
-			if(err) *err = "source capture: entry count out of range";
+			if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_ENTRY_COUNT_OUT_OF_RANGE;
 			ok = false;
 		}
 		size_t off = 10;
@@ -239,7 +239,7 @@ bool pchie_source_capture_verify(const char *path, const uint8_t expected_digest
 		{
 			if(off + 1 + 4 > n)
 			{
-				if(err) *err = "source capture: truncated entry header";
+				if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_TRUNCATED_ENTRY_HEADER;
 				ok = false;
 				break;
 			}
@@ -248,7 +248,7 @@ bool pchie_source_capture_verify(const char *path, const uint8_t expected_digest
 			off += 5;
 			if(plen < 1 || plen > 1024 || off + plen + 8 + 32 > n)
 			{
-				if(err) *err = "source capture: entry path out of bounds";
+				if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_ENTRY_PATH_OUT_OF_BOUNDS;
 				ok = false;
 				break;
 			}
@@ -258,7 +258,7 @@ bool pchie_source_capture_verify(const char *path, const uint8_t expected_digest
 			off += plen;
 			if(i == 0 && (kind != 0 || strcmp(rel, "tracked.diff") != 0))
 			{
-				if(err) *err = "source capture: the first entry is not the tracked diff";
+				if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_THE_FIRST_ENTRY_IS_NOT_THE_TRACKED_DIFF;
 				ok = false;
 				break;
 			}
@@ -268,7 +268,7 @@ bool pchie_source_capture_verify(const char *path, const uint8_t expected_digest
 				 * entry follows the tracked diff and is never compared against it. */
 				if(kind != 1 || (i > 1 && strcmp(prev, rel) >= 0))
 				{
-					if(err) *err = "source capture: untracked entries are not in canonical order";
+					if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_UNTRACKED_ENTRIES_ARE_NOT_IN_CANONICAL_ORDER;
 					ok = false;
 					break;
 				}
@@ -279,7 +279,7 @@ bool pchie_source_capture_verify(const char *path, const uint8_t expected_digest
 			off += 32;
 			if(clen > n || off + (size_t)clen > n)
 			{
-				if(err) *err = "source capture: entry content out of bounds";
+				if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_ENTRY_CONTENT_OUT_OF_BOUNDS;
 				ok = false;
 				break;
 			}
@@ -287,7 +287,7 @@ bool pchie_source_capture_verify(const char *path, const uint8_t expected_digest
 			pchie_sha256(buf + off, (size_t)clen, h);
 			if(memcmp(h, stored_hash, 32) != 0)
 			{
-				if(err) *err = "source capture: an entry's content hash does not recompute";
+				if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_AN_ENTRY_S_CONTENT_HASH_DOES_NOT_RECOMPUTE;
 				ok = false;
 				break;
 			}
@@ -296,7 +296,7 @@ bool pchie_source_capture_verify(const char *path, const uint8_t expected_digest
 		}
 		if(ok && off != n)
 		{
-			if(err) *err = "source capture: trailing bytes after the final entry";
+			if(err) *err = PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_TRAILING_BYTES_AFTER_THE_FINAL_ENTRY;
 			ok = false;
 		}
 	}

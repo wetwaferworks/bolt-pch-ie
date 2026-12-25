@@ -236,12 +236,12 @@ bool pchie_tesla_watcher_init(pchie_tesla_watcher *w,
 	if(!pchie_tesla_schedule_check(sch, err)) return false;
 	if(clen != 32)
 	{
-		if(err) *err = "TESLA watcher: commitment must be 32 bytes";
+		if(err) *err = PCHIE_TESLA_WATCHER_ERR_TESLA_WATCHER_COMMITMENT_MUST_BE_32_BYTES;
 		return false;
 	}
 	if(lim.max_intervals == 0 || lim.max_intervals > (1u << 20))
 	{
-		if(err) *err = "TESLA watcher: max_intervals out of range";
+		if(err) *err = PCHIE_TESLA_WATCHER_ERR_TESLA_WATCHER_MAX_INTERVALS_OUT_OF_RANGE;
 		return false;
 	}
 	memcpy(w->commitment, commitment, 32);
@@ -250,7 +250,7 @@ bool pchie_tesla_watcher_init(pchie_tesla_watcher *w,
 	w->max_steps = (uint64_t)lim.max_intervals * sch.I;
 	if(w->max_steps > PCHIE_TESLA_MAX_STEPS) w->max_steps = PCHIE_TESLA_MAX_STEPS;
 	if(w->lim.max_packets == 0) w->lim.max_packets = w->max_steps + 2ull * lim.max_intervals + 64;
-	if(err) *err = "";
+	if(err) *err = PCHIE_TESLA_WATCHER_ERR_NONE;
 	return true;
 }
 void pchie_tesla_watcher_free(pchie_tesla_watcher *w)

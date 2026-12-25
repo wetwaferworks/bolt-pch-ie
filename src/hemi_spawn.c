@@ -30,7 +30,7 @@ static bool u16_push(u16buf *b, uint16_t c)
 {
 	if(b->n + 1 >= b->cap)
 	{
-		size_t nc = b->cap ? b->cap * 2 : 64;
+		size_t nc = b->cap ? b->cap * 2 : PCHIE_HEMI_SPAWN_MIN_CAP;
 		uint16_t *p = (uint16_t *)realloc(b->v, nc * sizeof *p);
 		if(!p) return false;
 		b->v = p;
@@ -180,11 +180,9 @@ int pchie_run_program(const char *const *argv, size_t argc)
 		free(exe.v);
 		return 127;
 	}
-	STARTUPINFOW si;
-	memset(&si, 0, sizeof si);
+	STARTUPINFOW si = {0};
 	si.cb = sizeof si;
-	PROCESS_INFORMATION pi;
-	memset(&pi, 0, sizeof pi);
+	PROCESS_INFORMATION pi = {0};
 	const BOOL started = CreateProcessW((LPCWSTR)exe.v, (LPWSTR)cl, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
 	free(exe.v);
 	free(cl);

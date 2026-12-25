@@ -13,6 +13,29 @@
 #define PCHIE_NCM_METHOD_BASE 0x60000000u
 #define PCHIE_NCM_MAX_CONCEPT_ID 0x1FFFFFFFu
 
+/* Buffer capacities for pchie_ncm_bind. tname holds "ncm.concept:%u": the longest possible
+ * content is 23 bytes (12 prefix chars + 10 digits + NUL); the capacity keeps headroom. */
+#define PCHIE_NCM_TNAME_CAP 48
+/* idbuf holds "%u": the longest possible content is 11 bytes (10 digits + NUL), with headroom. */
+#define PCHIE_NCM_MAX_ID_BUF 16
+
+/* Diagnostic messages for pchie_ncm_bind. Text is byte-identical to the historical
+ * literals; tests compare these messages exactly. */
+#define PCHIE_NCM_ERR_NONE ""
+#define PCHIE_NCM_ERR_SPAN_LENGTH "span length"
+#define PCHIE_NCM_ERR_NAN_SCORE "nan score"
+#define PCHIE_NCM_ERR_NEGATIVE_TOKEN "negative token"
+#define PCHIE_NCM_ERR_CONCEPT_ID_RANGE "concept id out of range"
+#define PCHIE_NCM_ERR_HEAD_CONCEPT_TASK "head is a concept task"
+#define PCHIE_NCM_ERR_UNKNOWN_HEAD "unknown head"
+#define PCHIE_NCM_ERR_HEAD_PRIMITIVE "head is primitive"
+#define PCHIE_NCM_ERR_CONTRADICTORY_PRE "contradictory precondition"
+#define PCHIE_NCM_ERR_METHOD_ID_TAKEN "method id taken"
+#define PCHIE_NCM_ERR_TASK_ID_TAKEN "task id taken"
+#define PCHIE_NCM_ERR_CONCEPT_REBOUND "concept id rebound with a different span"
+#define PCHIE_NCM_ERR_ADD_TASK "add_task"
+#define PCHIE_NCM_ERR_ADD_METHOD "add_method"
+
 typedef struct
 {
 	uint32_t id;

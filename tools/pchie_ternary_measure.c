@@ -1029,15 +1029,13 @@ static void prep_run(void *p)
 	prep_ctx *c = p;
 	if(c->kind == 0)
 	{
-		ptr_b3b_act a;
-		memset(&a, 0, sizeof a);
+		ptr_b3b_act a = {0};
 		(void)ptr_prepare_b3b(c->x, &a);
 		ptr_b3b_act_free(&a);
 	}
 	else
 	{
-		ptr_tl3_act a;
-		memset(&a, 0, sizeof a);
+		ptr_tl3_act a = {0};
 		(void)ptr_prepare_tl3(c->x, &a);
 		ptr_tl3_act_free(&a);
 	}
@@ -1185,10 +1183,8 @@ static void section_pack(int threads)
 		pt_act_row x;
 		pt_act_init(&x);
 		(void)pt_quantize_activations(xf, cols, &x);
-		ptr_b3b_act xb;
-		memset(&xb, 0, sizeof xb);
-		ptr_tl3_act xt;
-		memset(&xt, 0, sizeof xt);
+		ptr_b3b_act xb = {0};
+		ptr_tl3_act xt = {0};
 		(void)ptr_prepare_b3b(&x, &xb);
 		(void)ptr_prepare_tl3(&x, &xt);
 		float *ref = malloc((size_t)rows * sizeof *ref), *y = malloc((size_t)rows * sizeof *y);

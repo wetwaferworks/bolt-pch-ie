@@ -596,6 +596,14 @@ bool pchie_hbs_key_from_seed(
 		seterr(err, "bad I length");
 		return false;
 	}
+	/* E-014: a next_q past the last leaf can never be an honest key state
+	 * (signing already refuses at PCHIE_HBS_LEAVES); refuse it at load with
+	 * a named error instead of silently accepting a rolled-forward key. */
+	if(next_q > PCHIE_HBS_LEAVES)
+	{
+		seterr(err, "signing key next_q out of range: exceeds the HBS leaf count");
+		return false;
+	}
 	memcpy(k->I, I, 16);
 	memcpy(k->seed, seed, 32);
 	k->next_q = next_q;
@@ -1035,14 +1043,14 @@ static bool fingerprint_impl(const char *chain_head_hex,
 }
 bool pchie_fingerprint(const char *chain_head_hex, const char *run_id, int iterations, char out[72])
 {
-	const char *err = "";
+	const char *err = PCHIE_ANCHOR_ERR_NONE;
 	if(iterations <= 0) iterations = PCHIE_FP_ITERS;
 	return fingerprint_impl(chain_head_hex, NULL, 0, run_id, 0x01, iterations, out, &err);
 }
 bool pchie_fingerprint_for(
 	const char *chain_head_hex, const char *run_id, const char *chain_generation, int iterations, char out[72])
 {
-	const char *err = "";
+	const char *err = PCHIE_ANCHOR_ERR_NONE;
 	if(iterations <= 0) iterations = PCHIE_FP_ITERS;
 	if(!chain_generation || !chain_generation[0]) return pchie_fingerprint(chain_head_hex, run_id, iterations, out);
 	const uint32_t ln = (uint32_t)strlen(chain_generation);
@@ -1247,8 +1255,7 @@ static void kv_free(char **keys, char **vals, size_t n)
 
 pchie_ratchet_file_result pchie_rederive_ratchet_chain(const char *path, const uint8_t *secret_salt, size_t salt_len)
 {
-	pchie_ratchet_file_result R;
-	memset(&R, 0, sizeof R);
+	pchie_ratchet_file_result R = {0};
 	FILE *f = fopen(path, "rb");
 	if(!f)
 	{
@@ -1293,7 +1300,7 @@ pchie_ratchet_file_result pchie_rederive_ratchet_chain(const char *path, const u
 	}
 	char tag[32], **keys = NULL, **vals = NULL;
 	size_t nk = 0;
-	const char *err = "";
+	const char *err = PCHIE_ANCHOR_ERR_NONE;
 	if(!split_kv(L[1], tag, sizeof tag, &keys, &vals, &nk, &err))
 	{
 		snprintf(R.error, sizeof R.error, "malformed chain file: %s", err);
@@ -1542,9 +1549,15 @@ bool pchie_ratchet_file_writer_open(pchie_ratchet_file_writer *w,
 	const pchie_ratchet_genesis *g = &c->genesis;
 	char wh[65];
 	pchie_hex(g->weights_sha256, g->weights_len ? g->weights_len : 32, wh);
-	fprintf(w->f, "%s\ngenesis|generation=%s|run_id=%s|weights_sha256=%s|harness=%s", PCHIE_RATCHET_FILE_TAG,
-			c->generation[0] ? c->generation : (g->generation ? g->generation : PCHIE_RATCHET_GENERATION_ID), c->run_id,
-			wh, c->harness_version);
+	if(fprintf(w->f, "%s\ngenesis|generation=%s|run_id=%s|weights_sha256=%s|harness=%s", PCHIE_RATCHET_FILE_TAG,
+			   c->generation[0] ? c->generation : (g->generation ? g->generation : PCHIE_RATCHET_GENERATION_ID),
+			   c->run_id, wh, c->harness_version) < 0)
+	{
+		fclose(w->f);
+		w->f = NULL;
+		seterr(err, "cannot write chain file");
+		return false;
+	}
 	if(g->salt_len)
 	{
 		uint8_t sc[32];
@@ -1556,9 +1569,21 @@ bool pchie_ratchet_file_writer_open(pchie_ratchet_file_writer *w,
 			return false;
 		}
 		pchie_hex(sc, 32, sch);
-		fprintf(w->f, "|salt_commitment=%s", sch);
+		if(fprintf(w->f, "|salt_commitment=%s", sch) < 0)
+		{
+			fclose(w->f);
+			w->f = NULL;
+			seterr(err, "cannot write chain file");
+			return false;
+		}
 	}
-	fputc('\n', w->f);
+	if(fputc('\n', w->f) == EOF)
+	{
+		fclose(w->f);
+		w->f = NULL;
+		seterr(err, "cannot write chain file");
+		return false;
+	}
 	return true;
 }
 bool pchie_ratchet_file_writer_copy_entries(pchie_ratchet_file_writer *w, const char *parent_path, const char **err)
@@ -1573,14 +1598,20 @@ bool pchie_ratchet_file_writer_copy_entries(pchie_ratchet_file_writer *w, const 
 	size_t cap = 0;
 	int i = 0;
 	ssize_t n;
+	bool ok = true;
 	while((n = getline(&l, &cap, in)) >= 0)
 	{
 		if(n && l[n - 1] == '\n') l[n - 1] = 0;
 		strip_cr(l);
-		if(i++ >= 2 && l[0]) fprintf(w->f, "%s\n", l);
+		if(i++ >= 2 && l[0] && fprintf(w->f, "%s\n", l) < 0) ok = false;
 	}
 	free(l);
 	fclose(in);
+	if(!ok)
+	{
+		seterr(err, "cannot write chain file");
+		return false;
+	}
 	return true;
 }
 bool pchie_ratchet_file_writer_append(pchie_ratchet_file_writer *w, const pchie_chain_record *r, const char **err)
@@ -1592,8 +1623,13 @@ bool pchie_ratchet_file_writer_append(pchie_ratchet_file_writer *w, const pchie_
 	if(!pay) return false;
 	pchie_hex(h, 32, hx);
 	pchie_hex(r->payload, r->payload_len, pay);
-	fprintf(w->f, "step|n=%zu|kind=%u|payload=%s|seal=%s\n", pchie_chain_length(w->c), r->kind, pay, hx);
+	const int wn = fprintf(w->f, "step|n=%zu|kind=%u|payload=%s|seal=%s\n", pchie_chain_length(w->c), r->kind, pay, hx);
 	free(pay);
+	if(wn < 0)
+	{
+		seterr(err, "cannot write chain file");
+		return false;
+	}
 	return true;
 }
 bool pchie_ratchet_file_writer_reroot(pchie_ratchet_file_writer *w,
@@ -1613,17 +1649,27 @@ bool pchie_ratchet_file_writer_reroot(pchie_ratchet_file_writer *w,
 	pchie_hex(ph, 32, phx);
 	pchie_hex(nh, 32, nhx);
 	pchie_hex(detail, detail_len, dhx);
-	fprintf(w->f, "epoch|n=%zu|epoch=%u|parent_length=%zu|parent_head=%s|event=%s|run_id=%s|detail_sha256=%s|head=%s\n",
-			pchie_chain_length(w->c), w->c->epoch, pl, phx, event, run_id, dhx, nhx);
+	if(fprintf(w->f,
+			   "epoch|n=%zu|epoch=%u|parent_length=%zu|parent_head=%s|event=%s|run_id=%s|detail_sha256=%s|head=%s\n",
+			   pchie_chain_length(w->c), w->c->epoch, pl, phx, event, run_id, dhx, nhx) < 0)
+	{
+		seterr(err, "cannot write chain file");
+		return false;
+	}
 	return true;
 }
-void pchie_ratchet_file_writer_close(pchie_ratchet_file_writer *w)
+bool pchie_ratchet_file_writer_close(pchie_ratchet_file_writer *w)
 {
-	if(w && w->f)
-	{
-		fclose(w->f);
-		w->f = NULL;
-	}
+	if(!w || !w->f) return true;
+	/* E-004: flush, fsync the chain file, and check the fclose result, so the
+	 * file is complete on disk before a caller re-reads it for the receipt.
+	 * The result is returned (the signature was void until the fixes round
+	 * completion commit) so a sync failure at close reaches the caller. */
+	bool ok = fflush(w->f) == 0;
+	if(ok) ok = fsync(fileno(w->f)) == 0;
+	if(fclose(w->f) != 0) ok = false;
+	w->f = NULL;
+	return ok;
 }
 
 /* ---- path / file helpers ---- */
@@ -1871,8 +1917,7 @@ bool pchie_anchor_sign_persist(const char *key_path, const char *text, uint8_t *
 		seterr(err, (lerr[0] && strstr(lerr, "anchor busy")) ? PCHIE_ANCHOR_BUSY : "cannot open signing-key lock");
 		return false;
 	}
-	pchie_hbs_key k;
-	memset(&k, 0, sizeof k);
+	pchie_hbs_key k = {0};
 	if(!pchie_anchor_load_key(key_path, &k, err))
 	{
 		pchie_anchor_lock_release(&lk);

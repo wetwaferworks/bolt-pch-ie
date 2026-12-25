@@ -313,15 +313,14 @@ static double gguf_read_number(gguf_reader *reader, uint32_t type)
 
 int ternary_open_gguf(const char *path, ternary_source_file *out, char *error, size_t error_capacity)
 {
-	gguf_reader reader;
+	gguf_reader reader = {0};
 	FILE *file;
 	uint32_t magic, version;
 	uint64_t tensor_count, key_count, i, alignment = 32, pos, data_offset, data_size;
 	int have_alignment = 0;
 	double alignment_value = 0;
-	ternary_source_file file_info;
+	ternary_source_file file_info = {0};
 
-	memset(&file_info, 0, sizeof(file_info));
 	if(out) memset(out, 0, sizeof(*out));
 	file = ternary_open_file_read_only(path);
 	if(!file)
@@ -329,7 +328,6 @@ int ternary_open_gguf(const char *path, ternary_source_file *out, char *error, s
 		ternary_set_errorf(error, error_capacity, "cannot open %s", path ? path : "");
 		return 0;
 	}
-	memset(&reader, 0, sizeof(reader));
 	reader.file = file;
 	reader.ok = 1;
 	reader.file_size = ternary_file_length(file);

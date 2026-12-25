@@ -4,6 +4,12 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_RETRY_H
 #define PCHIE_C_RETRY_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_RETRY_ERR_EMPTY_PROMPT "empty prompt"
+#define PCHIE_RETRY_ERR_FORK_FAILED "fork failed"
+#define PCHIE_RETRY_ERR_NONE ""
+#define PCHIE_RETRY_ERR_NO_LOGITS "no logits"
+#define PCHIE_RETRY_ERR_TRACE_WITHOUT_A_PRIMED_FRAME "trace without a primed frame"
 #include "pchie_c/trace.h"
 
 /* FailureTrace: trusted frames (literals, tokenize_no_bos) around untrusted fields (tokenize_untrusted). */

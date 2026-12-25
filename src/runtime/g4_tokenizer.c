@@ -125,7 +125,7 @@ bool pchie_g4_tok_load(pchie_g4_tokenizer *t, const pchie_gguf *g, pchie_err *er
 	if(!mk || !mk->has_str_arr)
 	{
 		pchie_err_set(err, "no tokenizer.ggml.merges");
-		return false;
+		goto fail;
 	}
 	if(!strmap_reserve(&t->merge_rank, mk->n_str_arr)) goto oom;
 	for(size_t i = 0; i < mk->n_str_arr; ++i)
@@ -169,7 +169,7 @@ bool pchie_g4_tok_load(pchie_g4_tokenizer *t, const pchie_gguf *g, pchie_err *er
 	if(!ids_ok || t->bos < 0 || (size_t)t->bos >= t->n_tokens || t->eos < 0 || (size_t)t->eos >= t->n_tokens)
 	{
 		pchie_err_set(err, "tokenizer bos or eos id outside the vocabulary");
-		return false;
+		goto fail;
 	}
 	{
 		const pchie_gguf_key *f = pchie_gguf_key_find(g, "tokenizer.ggml.add_bos_token");
@@ -204,11 +204,16 @@ bool pchie_g4_tok_load(pchie_g4_tokenizer *t, const pchie_gguf *g, pchie_err *er
 	if(!ids_ok)
 	{
 		pchie_err_set(err, "tokenizer special token id out of range");
-		return false;
+		goto fail;
 	}
 	return true;
 oom:
 	pchie_err_set(err, "out of memory loading the tokenizer");
+	goto fail;
+fail:
+	/* A-009: every post-allocation failure exit frees what the load built,
+	 * so a failed load leaves the tokenizer in its init state. */
+	pchie_g4_tok_free(t);
 	return false;
 }
 

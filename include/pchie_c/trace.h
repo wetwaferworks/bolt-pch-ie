@@ -7,6 +7,12 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_TRACE_H
 #define PCHIE_C_TRACE_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_TRACE_ERR_NONE ""
+#define PCHIE_TRACE_ERR_NO_LOGITS "no logits"
+#define PCHIE_TRACE_ERR_NO_PROPOSAL "no proposal"
+#define PCHIE_TRACE_ERR_OPEN_FAILED "open failed"
+#define PCHIE_TRACE_ERR_WRITE_FAILED "write failed"
 #include "pchie_c/common.h"
 #include "pchie_c/nemo_model.h"
 #include <stdbool.h>

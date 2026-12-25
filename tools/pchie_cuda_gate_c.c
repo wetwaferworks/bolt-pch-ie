@@ -192,13 +192,8 @@ int PCHIE_TOOL_ENTRY(int argc, char **argv)
 	pchie_ids_init(&ids);
 	pchie_g4_tok_encode(&m.tok, (const char *)prompt.data, prompt.len, true, &ids);
 	pchie_thread_pool *pool = NULL;
-	pchie_g4_backend gpu, cpu;
-	memset(&gpu, 0, sizeof gpu);
-	memset(&cpu, 0, sizeof cpu);
-	run g1, g2, c;
-	memset(&g1, 0, sizeof g1);
-	memset(&g2, 0, sizeof g2);
-	memset(&c, 0, sizeof c);
+	pchie_g4_backend gpu = {0}, cpu = {0};
+	run g1 = {0}, g2 = {0}, c = {0};
 	char name[256] = {0};
 	size_t free_b = 0, total_b = 0;
 	int sm = 0;

@@ -8,6 +8,41 @@
  * Coordinator thread only. MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. Original implementation: Cortana. */
 #ifndef PCHIE_C_CHAIN_H
 #define PCHIE_C_CHAIN_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_CHAIN_ERR_CHAIN_RECORD_PAYLOAD_IS_4_GIB_OR_MORE_THE_RECORD_HEADER_HOLDS_A                                \
+	"chain: record payload is 4 GiB or more; the record header holds a 32-bit length"
+#define PCHIE_CHAIN_ERR_CHAIN_RESTORE_A_SNAPSHOT_HEAD_OF_1_TO_32_BYTES_IS_REQUIRED                                     \
+	"chain restore: a snapshot head of 1 to 32 bytes is required"
+#define PCHIE_CHAIN_ERR_CHAIN_RESTORE_PREPARE_THE_OFFICIAL_CHAIN_ITSELF_NOT_A_WRAPPER                                  \
+	"chain restore: prepare the official chain itself, not a wrapper around it"
+#define PCHIE_CHAIN_ERR_CHAIN_RESTORE_THE_RESTORED_HEAD_CANNOT_BE_RE_ROOTED_THE_LIVE                                   \
+	"chain restore: the restored head cannot be re-rooted; the live chain is untouched"
+#define PCHIE_CHAIN_ERR_CHAIN_RESTORE_THE_STAGED_STATE_FAILED_VERIFICATION_THE_LIVE                                    \
+	"chain restore: the staged state failed verification; the live chain is untouched"
+#define PCHIE_CHAIN_ERR_HKDF_EXPAND_SHA256_MORE_THAN_255_32_BYTES_REQUESTED                                            \
+	"hkdf_expand_sha256: more than 255 * 32 bytes requested"
+#define PCHIE_CHAIN_ERR_NOT_A_RATCHETED_CHAIN "not a ratcheted chain"
+#define PCHIE_CHAIN_ERR_RATCHETED_CHAIN_NEEDS_A_GENESIS "ratcheted chain needs a genesis"
+#define PCHIE_CHAIN_ERR_RATCHET_CHAIN_RESTORED_HEAD_MUST_BE_RE_ROOTED_REROOT_BEFORE_THE                                \
+	"ratchet chain: restored head must be re-rooted (reroot) before the next append"
+#define PCHIE_CHAIN_ERR_RATCHET_GENESIS_C_API_SALT_LIMIT_IS_64_BYTES "ratchet genesis: C API salt limit is 64 bytes"
+#define PCHIE_CHAIN_ERR_RATCHET_GENESIS_MISSING_GENERATION_OR_RUN_ID "ratchet genesis: missing generation or run_id"
+#define PCHIE_CHAIN_ERR_RATCHET_GENESIS_MISSING_INPUT_OR_C_API_STRING_LIMIT_EXCEEDED                                   \
+	"ratchet genesis: missing input or C API string limit exceeded"
+#define PCHIE_CHAIN_ERR_RATCHET_GENESIS_OUT_OF_MEMORY "ratchet genesis: out of memory"
+#define PCHIE_CHAIN_ERR_RATCHET_GENESIS_RUN_ID_IS_EMPTY "ratchet genesis: run_id is empty"
+#define PCHIE_CHAIN_ERR_RATCHET_GENESIS_SECRET_SALT_MUST_BE_AT_LEAST_16_BYTES                                          \
+	"ratchet genesis: secret salt must be at least 16 bytes"
+#define PCHIE_CHAIN_ERR_RATCHET_GENESIS_THE_SALTED_GENERATION_AND_A_SECRET_SALT_GO                                     \
+	"ratchet genesis: the salted generation and a secret salt go together"
+#define PCHIE_CHAIN_ERR_RATCHET_GENESIS_WEIGHTS_SHA256_MUST_BE_32_BYTES                                                \
+	"ratchet genesis: weights_sha256 must be 32 bytes"
+#define PCHIE_CHAIN_ERR_RATCHET_RE_ROOT_DETAIL_SHA256_MUST_BE_32_BYTES "ratchet re-root: detail_sha256 must be 32 bytes"
+#define PCHIE_CHAIN_ERR_RATCHET_RE_ROOT_EVENT_AND_EPOCH_RUN_ID_REQUIRED_RUN_ID_LIMIT                                   \
+	"ratchet re-root: event and epoch_run_id required; run id limit 255 bytes"
+#define PCHIE_CHAIN_ERR_RATCHET_RE_ROOT_MISSING_EVENT_OR_RUN_ID "ratchet re-root: missing event or run id"
+#define PCHIE_CHAIN_ERR_UNKNOWN_CHAIN_GENERATION "unknown chain generation"
+#define PCHIE_CHAIN_MIN_CAP 64
 #include "pchie_c/sha256.h"
 #include <stdbool.h>
 #include <stddef.h>

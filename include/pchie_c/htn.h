@@ -6,7 +6,7 @@
  *    forward (delete, then add), backtracking to the next applicable method on a soft failure.
  * The planner's world text is untrusted and ignored; its optional chain record is one Custom record of the
  * little-endian primitive task ids. Plans are arrays of pointers into the domain (the domain owns the tasks).
- * Error text is the C++ text exactly, held in a growing string (pchie_htn_err).
+ * Error text follows the original C++ implementation's text, held in a growing string (pchie_htn_err).
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. Original implementation: Cortana. */
 #ifndef PCHIE_C_HTN_H
 #define PCHIE_C_HTN_H

@@ -9,8 +9,7 @@ static ternary_cuda_counters g_counters;
 
 ternary_cuda_info ternary_query_cuda_info(void)
 {
-	ternary_cuda_info info;
-	memset(&info, 0, sizeof(info));
+	ternary_cuda_info info = {0};
 	return info;
 }
 

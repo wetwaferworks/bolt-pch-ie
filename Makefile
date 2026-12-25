@@ -7,7 +7,7 @@ ORIG_SRC ?= src-orig
 CPPFLAGS = -Iinclude -Isrc/ternary -Ithird_party/monocypher $(EXTRA_CPPFLAGS)
 # The build directory carries one generated header (pchie_build_id.h, P1 build identity).
 CPPFLAGS += -I$(BUILD)
-OPENMP ?= 1
+OPENMP ?= 0
 CFLAGS = -std=c11 -Wall -Wextra -Werror -O2 -ffp-contract=off -fno-fast-math
 # Deterministic math: no libm builtins contracted or swapped, no x87 excess precision. pc_math is bit-identical
 # across platforms. -mfpmath=sse -msse2 only applies to an x86 target (detected from the compiler triple).
@@ -41,6 +41,11 @@ TOOLS = pchie_generate_c pchie_cuda_gate_c pchie_hemispheres_synthetic make_g4_f
 TESTS = cuda_lane_emu g4_dump g4_fidelity hemi_set_fuzz ternary_manifest_fuzz test_hemispheres parity_hemi_dump test_e2e
 CORE_TESTS = test_ternary test_ternary_research test_det_math test_pc_math test_kernels test_crypto_util test_ratchet_chain test_hash_chain test_threadpool test_cuda_limits test_search_rules test_strict_standin_gate test_pch_gate test_join_order test_htn_domain test_htn_planner test_rl_flags test_minijson_limits test_gguf_types test_spine test_harness_eval test_research test_trace_grader test_stageb_door test_rl_contract test_rl_run_compare test_neml test_visnav_pure test_rl_l1l2 test_interleave_vision test_metacognate test_interleave_text test_pillars test_nq2_stream test_feed_pack test_state_table test_u8_seat_guard test_glimmer_argv test_pet_verify_cache test_glimmer_kv_reused test_pet_session test_pet_engine_setup test_pet_modes test_pet_emotion_probe test_speaker_tag test_reflect test_dream test_dream_provenance test_body test_event_ledger test_kv_ownership test_run_manifest test_receipt test_chain_restore test_kv_fault_injection test_anchor_recovery test_c1_integration test_c1_refinements
 TESTS += $(CORE_TESTS) test_mcp_stdio test_tesla_stream test_anchor_unit test_anchor_verifier
+# PCHIE audit fixes round regression fixtures (audit/PCHIE-AUDIT-FINDINGS-REGISTER.md):
+# one fixture per fixed finding or tight cluster, each failing on the unmodified
+# code and passing after its fix. Run by the fix-test target below.
+FIX_TESTS = test_fix_anchor_d006 test_fix_anchor_e001 test_fix_anchor_e003 test_fix_anchor_e004 test_fix_anchor_e006 test_fix_anchor_e008 test_fix_anchor_e011 test_fix_anchor_e014 test_fix_core_a007 test_fix_core_a008 test_fix_core_a009 test_fix_core_a010 test_fix_core_c003 test_fix_core_c005 test_fix_err_null test_fix_join_deposit test_fix_join_dispatcher test_fix_kv_a001 test_fix_kv_a002 test_fix_kv_a003 test_fix_kv_a004 test_fix_kv_a005 test_fix_kv_a006 test_fix_kv_a011 test_fix_kv_b003 test_fix_lifecycle_c004 test_fix_lifecycle_d006 test_fix_lifecycle_e005 test_fix_lifecycle_e006
+TESTS += $(FIX_TESTS)
 # Tests that load the tiny Gemma4 fixture (PCHIE_MODEL); their output must equal the C++ test's on the same file.
 MODEL_TESTS = test_mcts_search test_rollouts_at test_pch_stack test_ncm_candidate test_ncm_join test_maze test_mirror_sim test_gauntlet test_injection test_budget test_scaled_pit_maze test_trace_curriculum test_retry test_maze_rl
 TESTS += $(MODEL_TESTS)
@@ -87,7 +92,7 @@ $(BUILD)/test_hemispheres: tests/test_hemispheres.c tests/test_util.c $(BUILD)/l
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_hemispheres.c tests/test_util.c $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
 $(BUILD)/parity_hemi_dump: tests/parity_hemi_dump.c tests/test_util.c $(BUILD)/libpchie_c.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/parity_hemi_dump.c tests/test_util.c $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
-test: all fuzz-smoke g4-test lane-test hemi-g4-test peachy-test core-test mcp-test model-test thread-gate
+test: all fuzz-smoke g4-test lane-test hemi-g4-test peachy-test core-test fix-test mcp-test model-test thread-gate
 	$(BUILD)/test_hemispheres $(abspath $(BUILD)/test_hemispheres)
 	$(BUILD)/parity_hemi_dump > $(BUILD)/hemi_dump.txt
 	cd $(BUILD) && sha256sum -c ../tests/golden/hemi_dump.sha256
@@ -101,8 +106,11 @@ scan: $(BUILD)/src/mcp/mcp_stdio.o
 	@! find include src tests tools fuzz -type f | grep -Ei '\.(py|cpp|cc|cxx|hpp|cu|cuh)$$'
 	@if [ -d accel ]; then ! find accel -type f | grep -Ei '\.(py|cpp|cc|cxx|hpp)$$'; fi
 	@if [ -d accel ]; then ! grep -REn 'pthread_mutex|pthread_cond|sem_(init|wait|post|timedwait|trywait|destroy)|std::mutex' accel; fi
-$(filter-out $(BUILD)/test_kv_ownership $(BUILD)/test_kv_fault_injection,$(addprefix $(BUILD)/,$(CORE_TESTS) $(MODEL_TESTS) test_tesla_stream test_anchor_unit test_anchor_verifier)): $(BUILD)/%: tests/%.c $(BUILD)/libpchie_c.a
+$(filter-out $(BUILD)/test_kv_ownership $(BUILD)/test_kv_fault_injection $(BUILD)/test_fix_kv_a004,$(addprefix $(BUILD)/,$(CORE_TESTS) $(MODEL_TESTS) $(FIX_TESTS) test_tesla_stream test_anchor_unit test_anchor_verifier)): $(BUILD)/%: tests/%.c $(BUILD)/libpchie_c.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
+# The A-004 fixture injects allocation failure through a wrapped realloc (same kit as test_kv_ownership).
+$(BUILD)/test_fix_kv_a004: tests/test_fix_kv_a004.c $(BUILD)/libpchie_c.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD)/libpchie_c.a -Wl,--wrap=realloc $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
 # The T1 ownership suite injects allocation failure through a wrapped realloc (Gadget's kit).
 $(BUILD)/test_kv_ownership: tests/test_kv_ownership.c $(BUILD)/libpchie_c.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD)/libpchie_c.a -Wl,--wrap=realloc $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
@@ -110,6 +118,9 @@ $(BUILD)/test_kv_ownership: tests/test_kv_ownership.c $(BUILD)/libpchie_c.a
 # allocation inside each ownership operation and asserts failure atomicity at every ordinal.
 $(BUILD)/test_kv_fault_injection: tests/test_kv_fault_injection.c $(BUILD)/libpchie_c.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(BUILD)/libpchie_c.a -Wl,--wrap=malloc,--wrap=realloc $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
+fix-test: $(addprefix $(BUILD)/,$(FIX_TESTS))
+	@for t in $(FIX_TESTS); do $(BUILD)/$$t > $(BUILD)/$$t.log 2>&1 || { cat $(BUILD)/$$t.log; echo "$$t FAILED"; exit 1; }; tail -n 1 $(BUILD)/$$t.log; done
+
 core-test: $(addprefix $(BUILD)/,$(CORE_TESTS)) $(BUILD)/test_tesla_stream $(BUILD)/pchie_tesla_watcher$(EXE) $(BUILD)/test_anchor_unit $(BUILD)/test_anchor_verifier $(BUILD)/pchie_anchor$(EXE) $(BUILD)/pchie_ternary_measure$(EXE) $(BUILD)/pchie_neml$(EXE) $(BUILD)/pchie_plug_server$(EXE) $(BUILD)/pchie_research_tool$(EXE)
 	@for t in $(CORE_TESTS); do $(BUILD)/$$t > $(BUILD)/$$t.log 2>&1 || { cat $(BUILD)/$$t.log; echo "$$t FAILED"; exit 1; }; tail -n 1 $(BUILD)/$$t.log; done
 	@$(BUILD)/test_tesla_stream --watcher $(BUILD)/pchie_tesla_watcher$(EXE) > $(BUILD)/test_tesla_stream.log 2>&1 || { cat $(BUILD)/test_tesla_stream.log; echo "test_tesla_stream FAILED"; exit 1; }; tail -n 1 $(BUILD)/test_tesla_stream.log

@@ -116,8 +116,7 @@ void pchie_htn_state_free(pchie_htn_state *s)
 }
 bool pchie_htn_state_copy(pchie_htn_state *dst, const pchie_htn_state *src)
 {
-	pchie_htn_state t;
-	memset(&t, 0, sizeof t);
+	pchie_htn_state t = {0};
 	if(src->facts.n)
 	{
 		t.facts.v = u32_dup(src->facts.v, src->facts.n);
@@ -563,8 +562,7 @@ static bool decompose_state_into(const pchie_htn_domain *d,
 		}
 		++out->expansions;
 		const size_t n_tasks = out->tasks.n, n_methods = out->methods.n;
-		pchie_htn_state saved;
-		memset(&saved, 0, sizeof saved);
+		pchie_htn_state saved = {0};
 		if(!pchie_htn_state_copy(&saved, &out->end_state) || !u32_push(&out->methods, m->id))
 		{
 			pchie_htn_state_free(&saved);

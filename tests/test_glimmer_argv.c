@@ -27,8 +27,7 @@ static bool same(const char **argv, int n, const char *const *want, int nw)
 int main(void)
 {
 	pchie_glimmer_process g;
-	pchie_err err;
-	memset(&err, 0, sizeof err);
+	pchie_err err = {0};
 	const char *argv[24];
 	char bufs[3][16];
 	check(pchie_glimmer_process_init(&g, "bin/nq2_glimmer_infer.exe", "ckpt", NULL, "left", 8, 16, 4, &err),

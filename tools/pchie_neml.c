@@ -262,8 +262,7 @@ int main(int argc, char **argv)
 	free(expects);
 	if(strcmp(mode, "--repair-tail") == 0) return repair_tail(c);
 
-	pchie_neml_snapshot s;
-	memset(&s, 0, sizeof s);
+	pchie_neml_snapshot s = {0};
 	pchie_neml_snapshot_take(&s, c);
 	if(!s.ok)
 	{

@@ -32,8 +32,7 @@ static bool has(const char **argv, int n, const char *s)
 }
 static void setup(pchie_glimmer_process *l, pchie_glimmer_process *r, const char *engine)
 {
-	pchie_err err;
-	memset(&err, 0, sizeof err);
+	pchie_err err = {0};
 	pchie_glimmer_process_init(l, engine, "ckpt", NULL, "left", 8, 16, 4, &err);
 	pchie_glimmer_process_init(r, engine, "ckpt", NULL, "right", 8, 16, 4, &err);
 	snprintf(l->pack, sizeof l->pack, "%s", "pack.nq2");

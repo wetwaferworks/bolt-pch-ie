@@ -6,6 +6,17 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_RL_LAYERS_H
 #define PCHIE_C_RL_LAYERS_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_RL_LAYERS_ERR_MISSING_ARRAY_FIELD "missing array field"
+#define PCHIE_RL_LAYERS_ERR_MISSING_REQUIRED_STRING_FIELD "missing required string field"
+#define PCHIE_RL_LAYERS_ERR_NONE ""
+#define PCHIE_RL_LAYERS_ERR_OBSERVATION "observation"
+#define PCHIE_RL_LAYERS_ERR_OBSERVATION_CELLS_RADIUS "observation.cells/radius"
+#define PCHIE_RL_LAYERS_ERR_OBSERVATION_POSE "observation.pose"
+#define PCHIE_RL_LAYERS_ERR_OBSERVATION_POSE_HEADING "observation.pose.heading"
+#define PCHIE_RL_LAYERS_ERR_OUT_OF_MEMORY "out of memory"
+#define PCHIE_RL_LAYERS_ERR_PREFERRED_METHOD "preferred_method"
+#define PCHIE_RL_LAYERS_ERR_REVIEWED_BY "reviewed_by"
 #include "pchie_c/rl.h"
 
 /* ---- L1 LeafValueSource ---- */

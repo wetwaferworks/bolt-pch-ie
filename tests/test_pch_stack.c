@@ -33,8 +33,7 @@ static bool add_unit_domain(pchie_htn_domain *d)
 {
 	const pchie_htn_task_desc g = {1, "Goal", false, NULL, 0, NULL, 0}, u = {2, "Utter", true, NULL, 0, NULL, 0};
 	const uint32_t body[1] = {2};
-	pchie_htn_method_desc m;
-	memset(&m, 0, sizeof m);
+	pchie_htn_method_desc m = {0};
 	m.id = 1;
 	m.name = "DoUtter";
 	m.head_task_id = 1;

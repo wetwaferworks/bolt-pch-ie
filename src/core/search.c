@@ -3,6 +3,7 @@
 #include "pchie_c/search.h"
 #include "pchie_c/g4_kernels.h"
 #include "pchie_c/gguf.h"
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -86,8 +87,7 @@ pchie_puct_edge pchie_puct_edge_make(int32_t token, uint32_t prior_q20)
 }
 static pchie_puct_node node_default(void)
 {
-	pchie_puct_node n;
-	memset(&n, 0, sizeof n);
+	pchie_puct_node n = {0};
 	n.parent = PCHIE_PUCT_NONE;
 	n.tree_node = PCHIE_PUCT_NONE;
 	return n;
@@ -165,7 +165,12 @@ static int edge_token_cmp(const void *pa, const void *pb)
 size_t
 pchie_puct_priors_from_logits(const float *lg, size_t n, int K, float temp, uint64_t node_seed, pchie_puct_edge *out)
 {
-	if(n == 0 || K <= 0) return 0;
+	if(!lg || !out || n == 0 || K <= 0) return 0;
+	/* A-007: refuse a temperature that is not finite and positive, and any
+	 * non-finite logit, before any float-to-uint32 conversion can see a NaN. */
+	if(!isfinite(temp) || temp <= 0.0f) return 0;
+	for(size_t i = 0; i < n; ++i)
+		if(!isfinite(lg[i])) return 0;
 	if((size_t)K > n) K = (int)n;
 	if(n > SIZE_MAX / sizeof(prio_item)) return 0;
 	prio_item *it = (prio_item *)malloc(n * sizeof *it);
@@ -431,7 +436,7 @@ int pchie_commit_select(double temp, const pchie_puct_search *s, uint32_t node)
 			best = (int)i;
 		}
 	}
-	if(best < 0 || !(temp > 0.0)) return best;
+	if(best < 0 || !(temp > 0.0) || !isfinite(temp)) return best;
 	/* No allocation: the deterministic weight is recomputed in the second pass (same bits, same order). */
 	double sum = 0.0;
 	for(size_t i = 0; i < nd->n_edges; ++i)
@@ -472,8 +477,7 @@ double pchie_logit_stats_log_prob(const pchie_logit_stats *st, int32_t token)
 
 pchie_leaf_context pchie_leaf_context_default(void)
 {
-	pchie_leaf_context c;
-	memset(&c, 0, sizeof c);
+	pchie_leaf_context c = {0};
 	c.gate_pass = true;
 	return c;
 }

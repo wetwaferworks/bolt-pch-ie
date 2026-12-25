@@ -203,6 +203,8 @@ bool pchie_mirror_gate_simulate(const pchie_mirror_gate *g,
 /* ---- MirrorSimPreview ---- */
 bool pchie_mirror_preview_request(const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	*err = PCHIE_MIRROR_PREVIEW_ERR;
 	return false;
 }

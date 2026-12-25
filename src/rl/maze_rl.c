@@ -76,8 +76,7 @@ static void cache_clear(pchie_maze_rl *r)
 }
 static void release_branch(pchie_maze_rl *r, pchie_g4_branch *b)
 {
-	pchie_err e;
-	memset(&e, 0, sizeof e);
+	pchie_err e = {0};
 	(void)pchie_nemo_release(r->model, b, &e);
 }
 void pchie_maze_rl_free(pchie_maze_rl *r)
@@ -167,8 +166,7 @@ static void state_free(const pchie_maze_traits *tr, void *c)
 /* ---- model pieces ---- */
 static void fwd(pchie_maze_rl *r, pchie_g4_branch *b, int32_t t)
 {
-	pchie_err e;
-	memset(&e, 0, sizeof e);
+	pchie_err e = {0};
 	(void)pchie_nemo_forward(r->model, b, t, &e);
 	++r->st.model_forwards;
 	if(b->n_past > r->st.max_ctx_used) r->st.max_ctx_used = b->n_past;
@@ -216,8 +214,7 @@ static bool prime_decision(pchie_maze_rl *r, const int32_t *obs, size_t n_obs, c
 		set_err(err, cap, "rl: context budget exceeded (fail closed)");
 		return false;
 	}
-	pchie_err e;
-	memset(&e, 0, sizeof e);
+	pchie_err e = {0};
 	r->dec = pchie_g4_new_branch();
 	if(!pchie_nemo_fork(r->model, &r->hdr, &r->dec, &e))
 	{
@@ -281,8 +278,7 @@ eval(pchie_maze_rl *r, const int32_t *rel, size_t n_rel, bool need_value, pchie_
 		set_err(err, cap, "rl: context budget exceeded at leaf (fail closed)");
 		return false;
 	}
-	pchie_err pe;
-	memset(&pe, 0, sizeof pe);
+	pchie_err pe = {0};
 	pchie_g4_branch b = pchie_g4_new_branch();
 	if(!pchie_nemo_fork(r->model, &r->dec, &b, &pe))
 	{
@@ -296,8 +292,7 @@ eval(pchie_maze_rl *r, const int32_t *rel, size_t n_rel, bool need_value, pchie_
 		for(size_t k = 0; k < r->word_ids[s].n; ++k)
 			fwd(r, &b, r->word_ids[s].v[k]);
 	}
-	pchie_rl_eval e;
-	memset(&e, 0, sizeof e);
+	pchie_rl_eval e = {0};
 	copy6(r, e.lg6);
 	if(need_value)
 	{
@@ -501,8 +496,7 @@ static void l2_query(pchie_maze_rl *r,
 					 pchie_puct_edge *edges,
 					 size_t n_edges)
 {
-	pchie_situation_key key;
-	memset(&key, 0, sizeof key);
+	pchie_situation_key key = {0};
 	key.task_id = task_id;
 	key.obs_tokens = obs;
 	key.n_obs = n_obs;
@@ -706,8 +700,7 @@ static bool research_adjust(pchie_maze_rl *r,
 	int32_t legal[8];
 	for(size_t i = 0; i < n_edges; ++i)
 		legal[i] = edges[i].token;
-	pchie_research_view v;
-	memset(&v, 0, sizeof v);
+	pchie_research_view v = {0};
 	tr->research_view(tr->ctx, g, &v);
 	const pchie_research_proposal *props = NULL;
 	const pchie_research_cap *caps = NULL;
@@ -1098,8 +1091,7 @@ bool pchie_maze_rl_decide(pchie_maze_rl *r,
 		if(research_on(r))
 		{
 			void *after = state_dup(tr, g);
-			pchie_research_view v;
-			memset(&v, 0, sizeof v);
+			pchie_research_view v = {0};
 			if(after)
 			{
 				(void)tr->apply(tr->ctx, after, *act);
