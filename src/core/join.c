@@ -20,23 +20,29 @@ bool pchie_det_join_init(pchie_det_join *j, size_t count, size_t elem_size)
 	if(count > SIZE_MAX / sizeof(atomic_uchar) || (elem_size && count > SIZE_MAX / elem_size)) return false;
 	j->slots = (uint8_t *)calloc(count ? count : 1, elem_size ? elem_size : 1);
 	j->filled = (atomic_uchar *)malloc((count ? count : 1) * sizeof(atomic_uchar));
+	j->claimed = (atomic_uchar *)malloc((count ? count : 1) * sizeof(atomic_uchar));
 	atomic_init(&j->out_of_range, false);
 	atomic_init(&j->duplicate, false);
-	if(!j->slots || !j->filled)
+	if(!j->slots || !j->filled || !j->claimed)
 	{
 		pchie_det_join_free(j);
 		return false;
 	}
 	for(size_t i = 0; i < count; ++i)
+	{
 		atomic_init(&j->filled[i], 0);
+		atomic_init(&j->claimed[i], 0);
+	}
 	return true;
 }
 void pchie_det_join_free(pchie_det_join *j)
 {
 	free(j->slots);
 	free((void *)j->filled);
+	free((void *)j->claimed);
 	j->slots = NULL;
 	j->filled = NULL;
+	j->claimed = NULL;
 }
 bool pchie_det_join_deposit(pchie_det_join *j, uint64_t work_id, const void *value)
 {
@@ -45,12 +51,13 @@ bool pchie_det_join_deposit(pchie_det_join *j, uint64_t work_id, const void *val
 		atomic_store_explicit(&j->out_of_range, true, memory_order_relaxed);
 		return false;
 	}
-	if(atomic_exchange_explicit(&j->filled[work_id], 1, memory_order_acq_rel))
+	if(atomic_exchange_explicit(&j->claimed[work_id], 1, memory_order_acq_rel))
 	{
 		atomic_store_explicit(&j->duplicate, true, memory_order_relaxed);
 		return false;
 	}
 	memcpy(j->slots + (size_t)work_id * j->elem_size, value, j->elem_size);
+	atomic_store_explicit(&j->filled[work_id], 1, memory_order_release);
 	return true;
 }
 bool pchie_det_join_complete(const pchie_det_join *j)
