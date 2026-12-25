@@ -596,6 +596,14 @@ bool pchie_hbs_key_from_seed(
 		seterr(err, "bad I length");
 		return false;
 	}
+	/* E-014: a next_q past the last leaf can never be an honest key state
+	 * (signing already refuses at PCHIE_HBS_LEAVES); refuse it at load with
+	 * a named error instead of silently accepting a rolled-forward key. */
+	if(next_q > PCHIE_HBS_LEAVES)
+	{
+		seterr(err, "signing key next_q out of range: exceeds the HBS leaf count");
+		return false;
+	}
 	memcpy(k->I, I, 16);
 	memcpy(k->seed, seed, 32);
 	k->next_q = next_q;
