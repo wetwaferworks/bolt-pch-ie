@@ -88,7 +88,7 @@ static bool ov_set(void *s, const char *name, const uint16_t *data, pchie_err *e
 	{
 		if(h->n_saved == h->cap_saved)
 		{
-			const size_t nc = h->cap_saved ? 2 * h->cap_saved : 64;
+			const size_t nc = h->cap_saved ? 2 * h->cap_saved : PCHIE_G4_HEMI_MIN_CAP;
 			saved_slot *p = (saved_slot *)realloc(h->saved, nc * sizeof *p);
 			if(!p)
 			{
