@@ -447,8 +447,7 @@ fail:
 
 bool pchie_receipt_digest(const pchie_receipt *r, uint8_t out[32], const char **err)
 {
-	pchie_bytebuf b;
-	pchie_bytes_init(&b);
+	pchie_bytebuf b = {0};
 	if(!pchie_receipt_serialize(r, &b, err))
 	{
 		pchie_bytes_free(&b);
@@ -865,8 +864,7 @@ bool pchie_trust_policy_digest(const pchie_trust_policy *p, uint8_t out[32])
 			rs[i] = &p->reqs[i];
 		qsort(rs, p->nreqs, sizeof *rs, cmp_trust_req_ptr);
 	}
-	pchie_bytebuf b;
-	pchie_bytes_init(&b);
+	pchie_bytebuf b = {0};
 	pchie_bytes_put_str(&b, "pchie-trust-digest/1");
 	pchie_bytes_put_lp(&b, p->policy_id);
 	uint8_t nb[8];
@@ -1279,8 +1277,11 @@ bool pchie_receipt_analyze_journal(const char *chainfile,
 	}
 	snprintf(out->generation, sizeof out->generation, "%s", generation);
 	snprintf(out->genesis_run_id, sizeof out->genesis_run_id, "%s", run_id);
-	pchie_ratchet_genesis gen;
-	pchie_ratchet_genesis_init(&gen);
+	pchie_ratchet_genesis gen = {
+		.run_id = "",
+		.harness_version = "",
+		.generation = PCHIE_RATCHET_GENERATION_ID,
+	};
 	gen.generation = generation;
 	gen.run_id = run_id;
 	gen.harness_version = harness;
@@ -1554,8 +1555,7 @@ static bool close_and_sign_impl(pchie_receipt *r,
 		pchie_receipt_free(r);
 		return false;
 	}
-	pchie_bytebuf payload;
-	pchie_bytes_init(&payload);
+	pchie_bytebuf payload = {0};
 	if(!pchie_receipt_signing_payload(r, &payload, err))
 	{
 		pchie_bytes_free(&payload);
@@ -1657,8 +1657,7 @@ static bool verify_bundle_impl(const char *bundle_dir,
 	join_path(p_capture, sizeof p_capture, bundle_dir, "source-capture.bin");
 
 	/* Manifest: structure, then completeness. */
-	pchie_manifest m;
-	pchie_manifest_init(&m);
+	pchie_manifest m = {0};
 	bool have_manifest = file_exists(p_manifest);
 	if(!have_manifest)
 	{
@@ -1727,8 +1726,7 @@ static bool verify_bundle_impl(const char *bundle_dir,
 		return true;
 	}
 	/* Receipt structure. */
-	pchie_receipt r;
-	pchie_receipt_init(&r);
+	pchie_receipt r = {0};
 	{
 		uint8_t *raw = NULL;
 		size_t n = 0;
@@ -1979,8 +1977,7 @@ static bool verify_bundle_impl(const char *bundle_dir,
 		}
 		if(!awhy)
 		{
-			pchie_bytebuf payload;
-			pchie_bytes_init(&payload);
+			pchie_bytebuf payload = {0};
 			const char *perr = "";
 			if(!pchie_receipt_signing_payload(&r, &payload, &perr) ||
 			   !pchie_ed_verify(tk->pub, payload.p, payload.n, sig))

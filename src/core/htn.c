@@ -726,8 +726,7 @@ bool pchie_htn_plan_with_state(const pchie_htn_planner *p,
 		err_set(err, "goal not set");
 		return false;
 	}
-	pchie_htn_decomposition dd;
-	pchie_htn_decomposition_init(&dd);
+	pchie_htn_decomposition dd = {0};
 	if(!pchie_htn_decompose_with_state(d, p->goal_id, start, &dd, err, PCHIE_HTN_DEFAULT_MAX_EXPANSIONS))
 	{
 		if(!err || pchie_htn_err_empty(err)) err_set(err, "empty plan");

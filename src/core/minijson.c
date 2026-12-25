@@ -470,8 +470,10 @@ static bool value(mj_ctx *cx, size_t *i, mj_value *v, int depth)
 				return false;
 			}
 			++*i;
-			mj_value child;
-			value_init(&child);
+			mj_value child = {
+				.type = MJ_NULL,
+				.str_cap_ = MJ_SSO_CAP,
+			};
 			if(!value(cx, i, &child, depth + 1) ||
 			   !room_for_one((void **)&v->obj, v->obj_len, &v->obj_cap_, MJ_MEMBER_BYTES, sizeof(mj_member), cx))
 			{
@@ -525,8 +527,10 @@ static bool value(mj_ctx *cx, size_t *i, mj_value *v, int depth)
 				cx->err = "json: too many items in one array";
 				return false;
 			}
-			mj_value child;
-			value_init(&child);
+			mj_value child = {
+				.type = MJ_NULL,
+				.str_cap_ = MJ_SSO_CAP,
+			};
 			if(!value(cx, i, &child, depth + 1) ||
 			   !room_for_one((void **)&v->arr, v->arr_len, &v->arr_cap_, MJ_VALUE_BYTES, sizeof(mj_value), cx))
 			{

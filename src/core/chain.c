@@ -306,8 +306,7 @@ static void hmac_tagged(const uint8_t key[32], uint8_t tag, const char *label, u
 
 bool pchie_ratchet_genesis_state(const pchie_ratchet_genesis *g, uint8_t ck0[32], const char **err)
 {
-	pchie_bytebuf gb;
-	pchie_bytes_init(&gb);
+	pchie_bytebuf gb = {0};
 	if(!pchie_ratchet_genesis_bytes(g, &gb, err))
 	{
 		if(err && gb.oom) *err = PCHIE_CHAIN_ERR_RATCHET_GENESIS_OUT_OF_MEMORY;
@@ -482,8 +481,7 @@ bool pchie_chain_reset(pchie_hash_chain *c, const char **err)
 	}
 	pchie_ratchet_genesis_head(c->ck, c->head);
 	c->epoch = 0;
-	pchie_bytebuf gb;
-	pchie_bytes_init(&gb);
+	pchie_bytebuf gb = {0};
 	if(!pchie_ratchet_genesis_bytes(&c->genesis, &gb, err))
 	{ /* cannot fail after genesis_state succeeded unless OOM */
 		pchie_bytes_free(&gb);

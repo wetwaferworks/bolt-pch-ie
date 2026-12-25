@@ -898,8 +898,7 @@ static bool drive_task(pchie_headless_maze *hm,
 	int32_t *path = NULL;
 	pchie_puct_node *nodes_snap = NULL;
 	size_t n_nodes_snap = 0;
-	pchie_puct_pick p;
-	pchie_puct_pick_init(&p);
+	pchie_puct_pick p = {0};
 	pchie_maze scratch;
 	pchie_maze_init(&scratch);
 	bool ret = false;
@@ -1266,8 +1265,7 @@ static void neml_write(pchie_headless_maze *hm, bool model_run, pchie_maze_resul
 {
 	const pchie_neml_config *c = hm->neml_cfg ? hm->neml_cfg : pchie_neml_process_config();
 	if(!hm->neml_record || !c->record || !(model_run || hm->neml_record_unit)) return;
-	pchie_neml_receipt_info info;
-	pchie_neml_receipt_info_init(&info);
+	pchie_neml_receipt_info info = {0};
 	info.maze_key = pchie_hm_maze_key(hm);
 	info.maze_seed = (uint32_t)hm->seed;
 	info.maze_w = hm->grid.w;

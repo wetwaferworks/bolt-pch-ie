@@ -302,8 +302,10 @@ bool pchie_puct_nodes_copy(const pchie_puct_node *src, size_t n, pchie_puct_node
 }
 static uint64_t nodes_digest(pchie_puct_node *nodes, size_t n)
 {
-	pchie_puct_search probe;
-	pchie_puct_init(&probe);
+	pchie_puct_search probe = {
+		.cfg = pchie_search_config_default(),
+		.vloss_weight_q20 = PCHIE_PUCT_Q20,
+	};
 	probe.nodes = nodes;
 	probe.n_nodes = n;
 	return pchie_puct_digest(&probe); /* probe borrows the table: never freed here */
@@ -754,8 +756,7 @@ static bool expand_span_root(pchie_pch_stack *s,
 							 pchie_pch_result *out)
 {
 	const float temp = prior_temp(s);
-	pchie_ncm_list cands;
-	pchie_ncm_list_init(&cands);
+	pchie_ncm_list cands = {0};
 	const pchie_ncm_concept *bound = s->binder ? pchie_ncm_concept_for_task(s->binder, task_id) : NULL;
 	bool ok = true;
 	if(pchie_ncm_is_concept_task(task_id))
@@ -867,8 +868,7 @@ static bool simulate_task(pchie_pch_stack *s,
 	const bool have_model = mc && mc->m && mc->work && mc->step && mc->kv_chain;
 	const bool joined = s->discard_hook && have_model;
 	int retried_iteration = -1;
-	pchie_puct_pick p;
-	pchie_puct_pick_init(&p);
+	pchie_puct_pick p = {0};
 	float *leaf_lg = NULL, *leaf_hid = NULL;
 	int32_t *prop = NULL;
 	bool ok = false;
@@ -1072,8 +1072,10 @@ bool pchie_pch_run(pchie_pch_stack *s,
 	/* The local FNV chain is step-back coordination state only: it carries no ratchet, is never
 	 * signed, and is not evidence of anything the engine executed (conflict C7). C1 replaces it
 	 * with the versioned receipt path; until then it is explicitly bounded as non-evidence. */
-	pchie_hash_chain kv_chain;
-	pchie_chain_init_fnv(&kv_chain);
+	pchie_hash_chain kv_chain = {
+		.type = PCHIE_CHAIN_FNV,
+		.fnv = PCHIE_FNV_OFFSET,
+	};
 	pchie_chain_reset(&kv_chain, NULL);
 	pchie_g4_branch work = pchie_g4_new_branch();
 	bool have_work = false, ok = false;

@@ -377,8 +377,7 @@ bool pchie_manifest_serialize(const pchie_manifest *m, pchie_bytebuf *out, const
 }
 bool pchie_manifest_digest_full(const pchie_manifest *m, uint8_t out[32], const char **err)
 {
-	pchie_bytebuf b;
-	pchie_bytes_init(&b);
+	pchie_bytebuf b = {0};
 	if(!mf_serialize(m, "PCMF", mf_want_all, &b, err))
 	{
 		pchie_bytes_free(&b);
@@ -390,8 +389,7 @@ bool pchie_manifest_digest_full(const pchie_manifest *m, uint8_t out[32], const 
 }
 bool pchie_manifest_digest_config(const pchie_manifest *m, uint8_t out[32], const char **err)
 {
-	pchie_bytebuf b;
-	pchie_bytes_init(&b);
+	pchie_bytebuf b = {0};
 	if(!mf_serialize(m, "PCMC", mf_want_deterministic, &b, err))
 	{
 		pchie_bytes_free(&b);
@@ -633,8 +631,7 @@ bool pchie_manifest_verify_file(const pchie_manifest *m, uint16_t tag, const cha
 
 bool pchie_manifest_write_file(const pchie_manifest *m, const char *path, const char **err)
 {
-	pchie_bytebuf b;
-	pchie_bytes_init(&b);
+	pchie_bytebuf b = {0};
 	if(!pchie_manifest_serialize(m, &b, err))
 	{
 		pchie_bytes_free(&b);
@@ -662,8 +659,7 @@ bool pchie_manifest_read_file(const char *path, pchie_manifest *out, const char 
 		if(err) *err = PCHIE_RUN_MANIFEST_ERR_MANIFEST_CANNOT_OPEN_MANIFEST_FILE;
 		return false;
 	}
-	pchie_bytebuf b;
-	pchie_bytes_init(&b);
+	pchie_bytebuf b = {0};
 	uint8_t chunk[65536];
 	size_t r;
 	bool bad = false;

@@ -129,8 +129,7 @@ bool pchie_run_session_bind(pchie_run_session *s, const pchie_manifest *m, const
 	}
 	if(!pchie_manifest_check_complete(m, err)) return false;
 	/* Owned copy via the canonical serialization round trip. */
-	pchie_bytebuf ser;
-	pchie_bytes_init(&ser);
+	pchie_bytebuf ser = {0};
 	pchie_manifest_init(&s->manifest);
 	if(!pchie_manifest_serialize(m, &ser, err) || !pchie_manifest_parse(ser.p, ser.n, &s->manifest, err))
 	{
