@@ -94,8 +94,7 @@ bool pchie_scaled_pit_maze_make(pchie_maze *g, uint64_t seed, int width, int hei
 	g->cells = malloc(nc ? nc : 1);
 	if(!g->cells) return false;
 	memset(g->cells, PCHIE_CELL_WALL, nc);
-	spm s;
-	memset(&s, 0, sizeof s);
+	spm s = {0};
 	s.g = g;
 	s.rx = g->w > 0 ? (g->w - 1) / PCHIE_SCALED_PIT_STEP : 0;
 	s.ry = g->h > 0 ? (g->h - 1) / PCHIE_SCALED_PIT_STEP : 0;
