@@ -22,6 +22,12 @@ typedef struct pchie_thread_pool pchie_thread_pool;
 pchie_thread_pool *pchie_thread_pool_new(int n);
 void pchie_thread_pool_free(pchie_thread_pool *p);
 int pchie_thread_pool_size(const pchie_thread_pool *p);
+/* Caller contract (D-002): one caller thread at a time per pool. pchie_parallel_for must not be
+ * called concurrently on the same pool from two caller threads, and must not be nested: a job
+ * running under pchie_parallel_for must not call pchie_parallel_for on the same pool.
+ * pchie_thread_pool_free may only be called when no pchie_parallel_for is in flight on the pool.
+ * The pool carries no interlock for these cases; concurrent or nested calls overwrite the
+ * in-flight job state and are out of contract. */
 /* Runs fn(ctx, i) for i in [0, count). False if any item returned false. */
 bool pchie_parallel_for(pchie_thread_pool *p, int count, pchie_job_fn fn, void *ctx);
 /* After pchie_parallel_for: the lowest failing item index, or -1 if every item returned true. */
