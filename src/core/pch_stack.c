@@ -381,8 +381,7 @@ bool pchie_joined_checkpoint(pchie_joined_stepback *j,
 	}
 	/* Stage the replacement first: the previous checkpoint (tree copy and KV snapshot alike) stays
 	 * intact until both halves of the new one exist, and is published over only at the end. */
-	pchie_puct_checkpoint staged;
-	memset(&staged, 0, sizeof staged);
+	pchie_puct_checkpoint staged = {0};
 	staged.task_id = s->task_id;
 	if(!pchie_puct_nodes_copy(P->nodes, P->n_nodes, &staged.nodes))
 	{
@@ -900,8 +899,7 @@ static bool simulate_task(pchie_pch_stack *s,
 				set_err(out, "rollback failed");
 				goto done;
 			}
-			pchie_err e;
-			memset(&e, 0, sizeof e);
+			pchie_err e = {0};
 			if(!pchie_nemo_forward(mc->m, mc->work, p.token, &e))
 			{
 				set_err(out, "forward failed");
@@ -1082,8 +1080,7 @@ bool pchie_pch_run(pchie_pch_stack *s,
 	{
 		pchie_joined_stepback step;
 		pchie_joined_init(&step, &m->g.pool_swa, &m->g.pool_glob);
-		pchie_err e;
-		memset(&e, 0, sizeof e);
+		pchie_err e = {0};
 		if(!pchie_nemo_fork(m, root, &work, &e))
 		{
 			set_err(out, "fork failed");
@@ -1111,8 +1108,7 @@ bool pchie_pch_run(pchie_pch_stack *s,
 	}
 	if(have_work)
 	{
-		pchie_err e;
-		memset(&e, 0, sizeof e);
+		pchie_err e = {0};
 		/* Cleanup failure is a failure: a run that cannot release its work branch has not finished
 		 * cleanly, and the caller hears about it instead of absorbing it silently. */
 		if(!pchie_nemo_release(m, &work, &e) && ok)
@@ -1228,8 +1224,7 @@ bool pchie_ncm_span_propose(pchie_nemo_model *m,
 		double score = (double)root_logits[toks[0]];
 		if(!pchie_terminal_policy_is_terminal(&stop, toks[0]) && span_len > 1)
 		{
-			pchie_err e;
-			memset(&e, 0, sizeof e);
+			pchie_err e = {0};
 			pchie_g4_branch w;
 			if(!pchie_nemo_fork(m, root, &w, &e))
 			{
