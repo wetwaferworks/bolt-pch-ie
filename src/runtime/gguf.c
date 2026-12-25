@@ -351,6 +351,7 @@ static bool bytes_eq(const pchie_bytes *a, const char *p, size_t n)
 }
 const pchie_gguf_key *pchie_gguf_key_find(const pchie_gguf *g, const char *key)
 {
+	if(!g || !key) return NULL;
 	const size_t n = strlen(key);
 	for(size_t i = 0; i < g->n_keys; ++i)
 		if(bytes_eq(&g->keys[i].key, key, n)) return &g->keys[i];
@@ -668,6 +669,7 @@ bool pchie_gguf_open(pchie_gguf *g, const char *path, pchie_err *err)
 
 const pchie_gguf_tensor *pchie_gguf_find(const pchie_gguf *g, const char *name)
 {
+	if(!g || !name) return NULL;
 	const size_t n = strlen(name);
 	for(size_t i = 0; i < g->n_tensors; ++i)
 		if(bytes_eq(&g->tensors[i].name, name, n)) return &g->tensors[i];
