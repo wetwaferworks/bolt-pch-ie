@@ -20,6 +20,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static int passes = 0, failures = 0;
@@ -420,14 +421,31 @@ typedef struct
 	int t, per;
 	atomic_int *launched_ok, *dup_ok;
 } emit_job;
+/* The busy retry budget for one emit, in seconds of wall clock. The product
+ * lock is fail-fast by design (PCHIE_ANCHOR_BUSY: the library refuses instead
+ * of waiting), so retrying on busy is the documented contract; but the holder
+ * keeps the lock across a full HBS signing, so both the lock hold time and
+ * the cost of one spawn-and-fail attempt scale with machine load. A try count
+ * is therefore a load-sensitive unit: the old 2000-try budget was exhausted
+ * by starved workers on a contended bench while every emit they waited on
+ * was healthy (maturity round entry M-001 in
+ * audit/PCHIE-AUDIT-FINDINGS-REGISTER.md). A deadline denominates the same
+ * budget in a load-insensitive unit; 600 s is far past the uncontended hold
+ * time and still bounds a genuinely wedged lock. */
+#define EMIT_BUSY_BUDGET_SECONDS 600
 static int run_emit_exe(const emit_job *j, const char *run_id)
 {
 	uint8_t h[32];
 	char head[65], outp[512], cmd[2400];
 	pchie_sha256((const uint8_t *)run_id, strlen(run_id), h);
 	pchie_hex(h, 32, head);
-	snprintf(outp, sizeof outp, "%s/ce-%d-%s.out", j->T, getpid(), run_id);
-	for(int tries = 0; tries < 2000; ++tries)
+	/* The capture path carries the worker index: all workers share one pid,
+	 * so keying the path on pid and run id alone made the two run-c-same
+	 * workers share one capture file and corrupt each other's busy reads. */
+	snprintf(outp, sizeof outp, "%s/ce-%d-%d-%s.out", j->T, getpid(), j->t, run_id);
+	struct timespec t0;
+	clock_gettime(CLOCK_MONOTONIC, &t0);
+	for(;;)
 	{
 		snprintf(cmd, sizeof cmd,
 				 "\"%s\" emit \"%s\" --run-id %s --label Scratch --weights %s --chain-head %s --chain-length 1 "
@@ -447,6 +465,9 @@ static int run_emit_exe(const emit_job *j, const char *run_id)
 			unlink(outp);
 			return rc;
 		}
+		struct timespec now;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		if(now.tv_sec - t0.tv_sec >= EMIT_BUSY_BUDGET_SECONDS) break;
 		usleep(10000);
 	}
 	unlink(outp);
