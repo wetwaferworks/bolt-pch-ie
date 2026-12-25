@@ -408,7 +408,7 @@ static bool visit_insert(pchie_neml_tracker *t, int x, int y)
 	if(lo < t->n_visited && t->visited[lo].x == x && t->visited[lo].y == y) return false;
 	if(t->n_visited == t->cap_visited)
 	{
-		const size_t c = t->cap_visited ? t->cap_visited * 2 : 64;
+		const size_t c = t->cap_visited ? t->cap_visited * 2 : PCHIE_NEML_MIN_CAP;
 		pchie_neml_cell *p = realloc(t->visited, c * sizeof *p);
 		if(!p)
 		{
