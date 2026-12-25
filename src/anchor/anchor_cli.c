@@ -579,7 +579,7 @@ static bool load_policy(const char *f, policy *P, const char **err)
 		if(!pchie_witness_id_ok(P->witnesses[i]))
 		{
 			policy_free(P);
-			*err = "bad witness id";
+			seterr_local(err, "bad witness id");
 			return false;
 		}
 	for(size_t i = 0; i < P->n_r; ++i)
@@ -590,7 +590,7 @@ static bool load_policy(const char *f, policy *P, const char **err)
 		if(!found)
 		{
 			policy_free(P);
-			*err = "required witness is not listed";
+			seterr_local(err, "required witness is not listed");
 			return false;
 		}
 	}
@@ -632,7 +632,7 @@ check_policy(const pchie_anchor_log *lg, const pchie_sth *s, const policy *P, ch
 			kvfree(rk, rv, rn);
 			free(ok);
 			free(missing);
-			*err = "out of memory";
+			seterr_local(err, "out of memory");
 			return false;
 		}
 		if(pub && strcmp(pub, "UNREGISTERED") != 0 && exists(cpath))
