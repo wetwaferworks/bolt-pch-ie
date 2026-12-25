@@ -7,7 +7,7 @@ ORIG_SRC ?= src-orig
 CPPFLAGS = -Iinclude -Isrc/ternary -Ithird_party/monocypher $(EXTRA_CPPFLAGS)
 # The build directory carries one generated header (pchie_build_id.h, P1 build identity).
 CPPFLAGS += -I$(BUILD)
-OPENMP ?= 1
+OPENMP ?= 0
 CFLAGS = -std=c11 -Wall -Wextra -Werror -O2 -ffp-contract=off -fno-fast-math
 # Deterministic math: no libm builtins contracted or swapped, no x87 excess precision. pc_math is bit-identical
 # across platforms. -mfpmath=sse -msse2 only applies to an x86 target (detected from the compiler triple).

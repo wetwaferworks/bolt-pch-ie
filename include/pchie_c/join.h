@@ -20,13 +20,16 @@ typedef struct
 {
 	uint8_t *slots;
 	atomic_uchar *filled;
+	atomic_uchar *claimed;
 	size_t count, elem_size;
 	atomic_bool out_of_range, duplicate;
 } pchie_det_join;
 
 bool pchie_det_join_init(pchie_det_join *j, size_t count, size_t elem_size);
 void pchie_det_join_free(pchie_det_join *j);
-/* One deposit per id, from any thread; an atomic exchange claims the slot. */
+/* One deposit per id, from any thread. An atomic exchange on the separate claimed flag detects
+ * duplicates; the payload is copied first and only then published by a release store on filled,
+ * so a reader that acquire-loads filled as set never sees a partial payload (D-003). */
 bool pchie_det_join_deposit(pchie_det_join *j, uint64_t work_id, const void *value);
 bool pchie_det_join_complete(const pchie_det_join *j);
 /* Coordinator, after the phase boundary. False with *err ("work id out of range", "duplicate work id",
