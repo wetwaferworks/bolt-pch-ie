@@ -45,7 +45,7 @@ static bool push_action(pchie_maze_result *r, int32_t a)
 {
 	if(r->n_actions == r->cap_actions)
 	{
-		const size_t c = r->cap_actions ? r->cap_actions * 2 : 64;
+		const size_t c = r->cap_actions ? r->cap_actions * 2 : PCHIE_HEADLESS_MAZE_MIN_CAP;
 		int32_t *p = realloc(r->actions, c * sizeof *p);
 		if(!p) return false;
 		r->actions = p;

@@ -7,6 +7,7 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_HEADLESS_MAZE_H
 #define PCHIE_C_HEADLESS_MAZE_H
+#define PCHIE_HEADLESS_MAZE_MIN_CAP 64
 #include "pchie_c/chain.h"
 #include "pchie_c/htn.h"
 #include "pchie_c/loop_guard.h"
