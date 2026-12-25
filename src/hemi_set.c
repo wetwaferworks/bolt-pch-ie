@@ -234,7 +234,7 @@ bool pchie_hemi_set_add(pchie_hemi_set *s, const pchie_hemi_record *r, pchie_err
 			return false;
 		}
 	}
-	if(s->n == s->cap && !reserve(s, s->cap ? s->cap * 2 : 64))
+	if(s->n == s->cap && !reserve(s, s->cap ? s->cap * 2 : PCHIE_HEMI_SET_MIN_CAP))
 	{
 		pchie_err_set(err, "out of memory");
 		return false;
