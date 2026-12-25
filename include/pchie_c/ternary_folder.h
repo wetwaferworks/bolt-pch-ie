@@ -4,6 +4,7 @@
  * Port of include/pchie/hemispheres/TernaryFolder.h. MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_TERNARY_FOLDER_H
 #define PCHIE_C_TERNARY_FOLDER_H
+#define PCHIE_TERNARY_FOLDER_MIN_CAP 64
 #include "pchie_c/common.h"
 
 typedef struct pchie_ternary_entry
