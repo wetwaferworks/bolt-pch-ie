@@ -137,7 +137,8 @@ static int range_main(void *p)
 
 bool pchie_join_parallel_for(pchie_join_dispatcher *d, int count, pchie_job_fn fn, void *ctx)
 {
-	if(d->workers <= 0 || count <= 0) return true;
+	if(d->workers <= 0) return false;
+	if(count <= 0) return true;
 	if(d->workers == 1 || count == 1)
 	{
 		for(int i = 0; i < count; ++i)
