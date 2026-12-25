@@ -224,7 +224,7 @@ bool pchie_rh_prime(pchie_retry_harness *h, pchie_nemo_model *m, const pchie_tra
 {
 	static const char *sink;
 	if(!err) err = &sink;
-	*err = "";
+	*err = PCHIE_RETRY_ERR_NONE;
 	if(h->primed) pchie_rh_release(h, m);
 	char prompt[256];
 	pchie_trace_l1_prompt_for(task, prompt, sizeof prompt);
@@ -234,7 +234,7 @@ bool pchie_rh_prime(pchie_retry_harness *h, pchie_nemo_model *m, const pchie_tra
 	if(ids.n == 0)
 	{
 		pchie_ids_free(&ids);
-		*err = "empty prompt";
+		*err = PCHIE_RETRY_ERR_EMPTY_PROMPT;
 		return false;
 	}
 	h->br = pchie_g4_new_branch();
@@ -260,7 +260,7 @@ bool pchie_rh_prime(pchie_retry_harness *h, pchie_nemo_model *m, const pchie_tra
 	pchie_ids_free(&ids);
 	if(!h->n_base_logits)
 	{
-		*err = "no logits";
+		*err = PCHIE_RETRY_ERR_NO_LOGITS;
 		return false;
 	}
 	return true;
@@ -281,10 +281,10 @@ bool pchie_rh_rank(pchie_retry_harness *h,
 	static const char *sink;
 	if(!err) err = &sink;
 	*n_out = 0;
-	*err = "";
+	*err = PCHIE_RETRY_ERR_NONE;
 	if(!h->primed)
 	{
-		*err = "trace without a primed frame";
+		*err = PCHIE_RETRY_ERR_TRACE_WITHOUT_A_PRIMED_FRAME;
 		return false;
 	}
 	float *lg = NULL;
@@ -301,7 +301,7 @@ bool pchie_rh_rank(pchie_retry_harness *h,
 		pchie_g4_branch f = pchie_g4_new_branch();
 		if(!pchie_nemo_fork(m, &h->br, &f, &e))
 		{
-			*err = "fork failed";
+			*err = PCHIE_RETRY_ERR_FORK_FAILED;
 			return false;
 		}
 		for(size_t i = 0; i < n_trace; ++i)
@@ -320,7 +320,7 @@ bool pchie_rh_rank(pchie_retry_harness *h,
 	if(!nl)
 	{
 		if(lg != h->base_logits) free(lg);
-		*err = "no logits";
+		*err = PCHIE_RETRY_ERR_NO_LOGITS;
 		return false;
 	}
 	static const char *const names[2] = {PCHIE_DIVIDOR_NAME, PCHIE_MULTIPLEXOR_NAME};

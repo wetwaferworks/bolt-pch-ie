@@ -6,6 +6,9 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_STAGEB_H
 #define PCHIE_C_STAGEB_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_STAGEB_ERR_BAD_DOOR "bad door"
+#define PCHIE_STAGEB_ERR_NONE ""
 #include "pchie_c/maze.h"
 #include "pchie_c/trace.h"
 

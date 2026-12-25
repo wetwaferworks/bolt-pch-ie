@@ -466,11 +466,11 @@ bool pchie_sb_attempt_model(
 	out->door = -1;
 	out->task_id = out->proposed = out->reason = "";
 	out->grade = pchie_trace_grade_init();
-	*err = "";
+	*err = PCHIE_STAGEB_ERR_NONE;
 	pchie_trace_l1_task t;
 	if(!pchie_sb_task_for_door(door, &t))
 	{
-		*err = "bad door";
+		*err = PCHIE_STAGEB_ERR_BAD_DOOR;
 		return false;
 	}
 	pchie_trace_l1_result r;
