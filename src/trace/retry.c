@@ -222,6 +222,8 @@ void pchie_rh_free(pchie_retry_harness *h, pchie_nemo_model *m)
 }
 bool pchie_rh_prime(pchie_retry_harness *h, pchie_nemo_model *m, const pchie_trace_l1_task *task, const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	*err = "";
 	if(h->primed) pchie_rh_release(h, m);
 	char prompt[256];
@@ -276,6 +278,8 @@ bool pchie_rh_rank(pchie_retry_harness *h,
 				   size_t *n_out,
 				   const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	*n_out = 0;
 	*err = "";
 	if(!h->primed)
