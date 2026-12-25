@@ -245,8 +245,7 @@ bool pchie_hemi_set_add(pchie_hemi_set *s, const pchie_hemi_record *r, pchie_err
 
 pchie_hemi_tally pchie_hemi_set_tally(const pchie_hemi_set *s)
 {
-	pchie_hemi_tally t;
-	memset(&t, 0, sizeof t);
+	pchie_hemi_tally t = {0};
 	for(size_t k = 0; k < s->n; ++k)
 	{
 		const pchie_hemi_record *r = &s->r[k];
