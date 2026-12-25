@@ -156,8 +156,7 @@ bool pchie_mcp_start(
 		set_err(err, "out of memory");
 		return false;
 	}
-	SECURITY_ATTRIBUTES sa;
-	memset(&sa, 0, sizeof sa);
+	SECURITY_ATTRIBUTES sa = {0};
 	sa.nLength = sizeof sa;
 	sa.bInheritHandle = TRUE;
 	HANDLE in_r = NULL, out_w = NULL, in_w = NULL, out_r = NULL, logh = INVALID_HANDLE_VALUE;
@@ -188,16 +187,14 @@ bool pchie_mcp_start(
 			set_err(err, "cannot limit the handles the game inherits");
 			goto fail;
 		}
-		STARTUPINFOEXW si;
-		memset(&si, 0, sizeof si);
+		STARTUPINFOEXW si = {0};
 		si.StartupInfo.cb = sizeof si;
 		si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
 		si.StartupInfo.hStdInput = in_r;
 		si.StartupInfo.hStdOutput = out_w;
 		si.StartupInfo.hStdError = logh;
 		si.lpAttributeList = al;
-		PROCESS_INFORMATION pi;
-		memset(&pi, 0, sizeof pi);
+		PROCESS_INFORMATION pi = {0};
 		const BOOL cok =
 			CreateProcessW(exe, wcl, NULL, NULL, TRUE, EXTENDED_STARTUPINFO_PRESENT, NULL, wdir, &si.StartupInfo, &pi);
 		const DWORD gle = GetLastError();
