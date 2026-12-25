@@ -180,11 +180,9 @@ int pchie_run_program(const char *const *argv, size_t argc)
 		free(exe.v);
 		return 127;
 	}
-	STARTUPINFOW si;
-	memset(&si, 0, sizeof si);
+	STARTUPINFOW si = {0};
 	si.cb = sizeof si;
-	PROCESS_INFORMATION pi;
-	memset(&pi, 0, sizeof pi);
+	PROCESS_INFORMATION pi = {0};
 	const BOOL started = CreateProcessW((LPCWSTR)exe.v, (LPWSTR)cl, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
 	free(exe.v);
 	free(cl);
