@@ -1172,7 +1172,7 @@ record.
 | A-010 | FIXED | efc038a; fixture test_fix_core_a010 |
 | A-011 | FIXED | cf16037; fixture test_fix_kv_a011 (before-reproduction not run by design, tens-of-GB attempt) |
 | A-012a | FIXED | Subsumed by the F-002 census sweep (32 sites) |
-| A-012b | RESERVED | 40 declare-then-init-call sites untouched, listed at the A-012 entry above; JD's Phase 6 disposition |
+| A-012b | REVIEWED (maturity round) | All 40 sites individually reviewed (per-site decisions at the A-012b maturity review addendum above): 28 converted to declaration-initialization in 10 per-file commits on maturity/a012b; 12 left with reasons (6 init calls with lazy-static side effects beyond the struct, 1 clear/reset applied to live objects, 5 delegating a nested field to another module's invariant-establishing init; the 5 are JD's open judgment call). No behavior change: batteries equal to base |
 | B-001 | FIXED | Per-file sink-guard commits 8dc83aa, e9d3469, d30d546, 2fa6d58, 8c14aba, 297b20a, ebfb8f1, 4be804e, d9f1ef8, a7427db plus ncm bc4a134; fixture test_fix_err_null, 22/22 (all crashed under ASan before). See N-001 for a sanitizer note on this fixture |
 | B-002 | FIXED | bc4a134 |
 | B-003 | FIXED | kv part 7a93323; stream part in 8dc83aa; anchor part 826f215 |
@@ -1218,7 +1218,7 @@ record.
 | E-006 | FIXED | anchor part 20ad74b, fixture test_fix_anchor_e006; pet part 8d945a2, fixture test_fix_lifecycle_e006 (that fixture's preservation-failure injection case NOT RUN, no deterministic in-process block) |
 | E-007 | DISPOSITIONED | Anchor certification withheld by design; no correction proposed or taken |
 | E-008 | FIXED | 2fe114c; fixture test_fix_anchor_e008 (rollback now named, never a silent PASS) |
-| E-009 | PARTIAL | 995202f records the historical-only basis in promotion reports. The publish/adopt half is DISPOSITIONED: the report type has no field to carry the basis; recommendation (a bundle3-style variant or an added report field) needs JD's API approval |
+| E-009 | FIXED (maturity round) | The promotion half was fixed in the fixes round (995202f). The publish/adopt half is FIXED in the maturity round under JD's 2026-12-25 API authorization: new entry points pchie_bundle_publish_generation2 and pchie_bundle_adopt_generation2 take a current trust policy and enforce present-day authorization through pchie_verify_bundle2; the v1 entry points keep their historical-only basis with unchanged behavior. Report format change: pchie_publish_report gains a fourth field, pchie_vcheck current_authorization, appended at the end; in-process report only, readers are field-by-field, no raw serialization depends on the struct. Commits 3ea34fa (implementation), 053c961 (fixture tests/test_fix_lifecycle_e009.c, 13 checks). Detail: audit/maturity-notes/E-009.md |
 | E-010 | FIXED (doc) | 280848f (checked bindings named; generation id documented as label only) |
 | E-011 | FIXED | 91b240d; fixture test_fix_anchor_e011 |
 | E-012 | FIXED | f75365f; verification BLOCKED (Windows) |
@@ -1231,7 +1231,7 @@ record.
 | E-019 | DISPOSITIONED | Informational. The Stage 5 VSR battery stays CITED for this tree, never PASS |
 | F-001 | FIXED | 20 sites in 18 per-file commits (d037db4..e2635cb, placement fix 421a9c2). Note: the register headline says 21 sites but its own enumeration lists 20, and re-derivation on the current tree finds 20; every enumerated site is converted |
 | F-002 | FIXED | 206 census instances converted in 72 per-file commits; re-check: 8 memset(&name...) sites remain, none of them census instances, each explained in the report |
-| F-003 | PARTIAL | Decomposition landed (ea91eed, with JD-F2). The distinct-error-strings half is DISPOSITIONED: the shared texts are load-bearing (tests compare message text exactly); renaming is a test-visible behavior change for JD's Phase 6 call |
+| F-003 | FIXED (maturity round) | Decomposition landed in the fixes round (ea91eed, with JD-F2). The distinct-error-strings half landed in the maturity round (ed517af): the shared "add_method" text, which served three failure points in pchie_ncm_bind, is split. The method-name allocation now reports "method name out of memory" (PCHIE_NCM_ERR_METHOD_NAME_OOM) and the binder-record allocation "concept record out of memory" (PCHIE_NCM_ERR_CONCEPT_RECORD_OOM); "add_method" remains only on the pchie_htn_add_method failure it literally names. Every other bind string already served exactly one failure point and is unchanged. No test asserted the shared text, so no test changed. Evidence: clean -Werror build, fix-test green, ncm goldens byte-identical, and an allocation fault-injection sweep producing each binding-stage string from distinct ordinals. Detail: audit/maturity-notes/F-003.md |
 | F-004 | FIXED | In the ncm cluster, ea91eed (PCHIE_NCM_TNAME_CAP, PCHIE_NCM_MAX_ID_BUF) |
 | F-005 | FIXED | In the ncm cluster, ea91eed (sizeof("ncm:")) |
 | F-006 | CLOSED | Informational at the baseline; no action |
@@ -1262,9 +1262,14 @@ record.
 | N-001 | FIXED (maturity round) | Surfaced by this round's Phase 5 sanitizer pass: src/runtime/nemo_model.c:140 calls memset(m->residual, 0, ...) where a zero-initialized model gives a NULL pointer and zero size; UBSan reports a null argument to a never-null parameter. The file is byte-identical to the baseline (the round did not touch it); the behavior is functionally benign here (the forward proceeds and returns false through begin_token validation). FIXED in the maturity round (JD authorization 2026-12-25): guard fix af3e69c on pchie-maturity; pchie_nemo_forward now checks m->loaded and returns false with "model not loaded" before either memset, and the sibling scan found no other instance of the pattern. Fixture tests/test_fix_n001_nemo.c: before the fix it aborts under ASan+UBSan -fno-sanitize-recover=all with the nemo_model.c:140 null-argument runtime error; after the fix it passes, and test_fix_err_null now completes ALL PASS under the same flags. Independently confirmed by Gizmo (GZ-005, his Christmas audit of main at 6cabb2c): he compiled the affected source with UBSan, exercised the uninitialized-model case, and reproduced the identical runtime error. Evidence: battery-asan run of test_fix_err_null under -fno-sanitize-recover=all aborts at this line after 17 of 22 cases; under default UBSan recovery all 22 cases pass (wave 1 evidence) |
 
 Counts: 107 register findings, 108 outcome rows (A-012 splits into A-012a and
-A-012b). FIXED 63 (including doc-only fixes, subsumptions, and the JD seeds),
-PARTIAL 2 (E-009, F-003), DISPOSITIONED 28, RESERVED 1 (A-012b), CLOSED 14.
-One new finding (N-001) recorded and dispositioned.
+A-012b). FIXED 65 (including doc-only fixes, subsumptions, and the JD seeds;
+E-009 and F-003 completed in the maturity round), PARTIAL 0, DISPOSITIONED 29
+(including A-012b, reviewed per-site in the maturity round), RESERVED 0,
+CLOSED 14. One new finding (N-001) recorded, fixed in the maturity round.
+The maturity round additionally closed five findings from Gizmo's
+independent Christmas audit (GZ-001, GZ-002, GZ-003, GZ-004, LOW-EXTRACT)
+and one pre-existing test defect (M-001); those six are recorded in the
+maturity addenda below and are not part of the 108-row count.
 
 ## Maturity round addendum (2026-12-25; JD authorization: "address all of Gizmo's concerns and get those merged")
 
@@ -1480,3 +1485,54 @@ independently proves the mechanism. The harness source and run logs are
 kept in the bench record at
 ~/workspace/pch-audit/fixwork-maturity/flake-scratch/ (outside the repo
 tree; the repo change is the test fix and this entry only).
+
+### GZ findings from Gizmo's independent Christmas audit (maturity round)
+
+Recorded and closed in the maturity round under the same JD authorization.
+Full per-finding records: audit/maturity-notes/GZ-003.md, GZ-004.md,
+LOW-EXTRACT.md; GZ-001 and GZ-002 are summarized here.
+
+- **GZ-001 FIXED** (High, reproduced by Gizmo): src/anchor/anchor_fs.c
+  pchie_anchor_durable_write returned true when opening the parent directory
+  for the post-rename fsync failed, skipping the sync and reporting a durable
+  commit that was never verified (EACCES injected at the directory open:
+  durable_write=1, no error). Fix 4f13cfb: the open failure now returns false
+  with "write fail: cannot open parent directory for sync", the renamed file
+  is retained for inspection, and the contract in include/pchie_c/anchor.h
+  states that true means a verified durable commit. Fixture
+  tests/test_fix_anchor_gz001.c (LD_PRELOAD fault injection at the directory
+  open): fails before, passes after.
+- **GZ-002 FIXED** (Medium, reproduced by Gizmo): the CURRENT reader in
+  src/core/run_close.c accepted embedded NUL bytes and resolved a malformed
+  record as its pre-NUL prefix. Fix 43f60c3: the reader validates the full
+  byte sequence (exactly one id plus one trailing newline; embedded NULs
+  rejected), a single canonical generation-ID length
+  (PCHIE_GENERATION_ID_MAX_LEN 254, the largest id the CURRENT writer can
+  emit) is enforced identically in publication, adoption, and recovery, and
+  snprintf truncation is checked before writing CURRENT. Fixture
+  tests/test_fix_gz002_current.c: malformed records accepted before, refused
+  after; well-formed records still read and resolve.
+- **GZ-003 FIXED** (High for provenance, reproduced by Gizmo): the
+  build-identity header's regeneration prerequisites were source timestamps,
+  so a configuration change left the header stale. Fix 3a8d9e5: a
+  configuration fingerprint stamp (compiler identity, fully expanded flags,
+  OPENMP, CUDA, git commit) invalidates the header and all objects when the
+  configuration changes; an unchanged configuration rebuilds nothing.
+  Evidence: OPENMP flips regenerate the header and rebuild all objects in
+  both directions; no-change make rebuilds nothing.
+- **GZ-004 FIXED** (Medium, test infrastructure): thread-gate pipelines
+  could mask a failed producer (empty output hashes cleanly, pipeline exit
+  0). Fix 726b626: outputs are captured to files; the gate requires producer
+  exit 0, nonempty output, exactly 14 entries per record file, and hash
+  equality across thread counts. Negative controls: a producer exiting 1
+  and a producer printing nothing both FAIL the hardened gate. Gizmo's
+  framing is preserved: this identifies a weakness in the acceptance
+  instrument and does not by itself invalidate prior results. Scope note:
+  the 3b55247 baseline hash list is not in this repo, so this round's
+  comparison is the cross-thread-count comparison plus the gate's printed
+  values, not a fresh hash-by-hash check against a 3b55247 list.
+- **LOW-EXTRACT FIXED** (dependency declaration only): core-test now
+  declares $(BUILD)/pchie_visnav_extract as a prerequisite (f60ecb8). The
+  extract step then fails honestly at the missing WF-06 source
+  (src-orig/vision/pchie_lk_visnav.cpp), which remains BLOCKED and out of
+  scope.
