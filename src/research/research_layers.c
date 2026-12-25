@@ -763,6 +763,8 @@ static bool num_field(const char *s, size_t n, unsigned long long *v)
 bool pchie_frozen_dyn_from_canonical(
 	const char *text, size_t n, const char *pin, pchie_frozen_dyn *out, const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	while(n && (text[n - 1] == '\n' || text[n - 1] == '\r'))
 		--n;
 	char sha[65];
