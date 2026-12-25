@@ -1232,3 +1232,172 @@ Counts: 107 register findings, 108 outcome rows (A-012 splits into A-012a and
 A-012b). FIXED 63 (including doc-only fixes, subsumptions, and the JD seeds),
 PARTIAL 2 (E-009, F-003), DISPOSITIONED 28, RESERVED 1 (A-012b), CLOSED 14.
 One new finding (N-001) recorded and dispositioned.
+
+## Maturity round entry (2026-12-25): M-001, the test_anchor_verifier concurrent-emit flake
+
+Appended by the maturity-round crew on branch maturity/flake, base 6cabb2c
+(the ratified fixes round on main). This entry closes the open item recorded
+as unfavorable item 2 in audit/PCHIE-FIXES-ROUND-REPORT.md: the case
+"concurrent emit: 8 processes x 3 emits all land once, and of two racing
+emits of one run id exactly one is accepted" in tests/test_anchor_verifier.c
+failed 36 passed / 1 failed in two runs under heavy bench contention and
+passed 37/0 in an unloaded battery run; Crew STYLE proved the identical 36/1
+at the pre-fixes-round base c22d8d8. Gizmo's disposition, authorized by JD:
+record as a pre-existing defect and investigate separately. This entry is
+that investigation.
+
+### Verdict
+
+PRE-EXISTING TEST DEFECT, root cause proven, fixed in the test only. No
+product code is implicated: in every characterization run below, every emit
+the product accepted landed exactly once, the anchor chain stayed linked,
+and the latest signed head covered every record (the case's second check
+passed in every run, including every failing run). The product's duplicate
+refusal also behaved exactly as designed in every instrumented run.
+
+### The mechanism (proven)
+
+The case's 8 workers are pthreads in the test process, each spawning real
+pchie_anchor processes via system(). The product lock is fail-fast by
+design: pchie_anchor_lock_acquire is O_CREAT|O_EXCL and returns
+PCHIE_ANCHOR_BUSY at once (src/anchor/anchor_fs.c), and the test file's own
+header records the ruling: "Concurrent sections retry on PCHIE_ANCHOR_BUSY
+(library refuses instead of waiting; same ruling as NEML)." Retrying on
+busy is therefore the documented contract, not a workaround. The holder
+keeps anchors.lock across the whole emit, including pchie_anchor_make_sth,
+whose pchie_anchor_sign_persist rebuilds the full HBS tree (1024 leaves)
+on every signature (src/anchor/anchor.c). Both the lock hold time and the
+cost of one spawn-and-fail retry therefore scale with machine load.
+
+run_emit_exe denominated its retry budget in attempts: 2000 tries,
+usleep(10000) between tries, then return 3, and the emit is silently lost
+to the count. A try count is a load-sensitive unit. An instrumented harness
+(the emit logic copied verbatim, plus in-memory recording of tries, final
+outcome kind, and last capture text per emit) shows successful emits
+routinely needing hundreds of tries on this bench: observed successful try
+counts include 1649, 1646, 1601, 1479, 1429, 1409 and 1398, with a median
+near 400. The 2000-try ceiling sits barely above the healthy range, so
+under heavier contention a worker starves past it while every emit it
+waits for is healthy.
+
+Direct convictions, two independent runs:
+- Ambient bench, harness iteration 3: thread 4's second emit (run-c-4-1)
+  ended kind=EXHAUSTED, tries=2000, rc=3, and that run id is the one
+  record missing from the log (launched_ok=23, dup_ok=1, records=24,
+  run_ids=24, linked=1, latest_tree=24, root matches; check 1 FAIL,
+  check 2 PASS).
+- Controlled load (4 CPU spinners added on the 4-core bench), harness
+  iteration 0: TWO workers exhausted (thread 2 slot 0, run-c-2-0; thread 5
+  slot 1, run-c-5-1), launched_ok=22, dup_ok=1, records=23, check 1 FAIL,
+  check 2 PASS.
+The failing assertion in the full test is therefore the first
+concurrent-emit check, quoted above.
+
+### Characterization numbers
+
+Full test binary (build/test_anchor_verifier, MJ_HEMI=none tree):
+- Fixes round record: 36/1 twice under heavy contention, 37/0 once
+  unloaded; Crew STYLE 36/1 at pre-round base c22d8d8.
+- This crew, pre-fix, ambient bench: 1 run, 37 passed / 0 failed, 6m19s.
+
+Instrumented harness (verbatim emit logic; the scenario alone, 25 counted
+emits per iteration: 24 distinct ids plus the run-c-same duplicate race):
+- Ambient bench, 4 iterations: check 1 FAILED in 1 of 4 (the EXHAUSTED
+  run above); check 2 passed in 4 of 4. The duplicate race resolved
+  exactly as designed in 4 of 4 (one SUCCESS; one refusal whose capture
+  text was "ERROR: run_id already anchored: run-c-same", system rc 768,
+  i.e. child exit 3).
+- Controlled load (4 spinners), BEFORE the fix, 3 iterations: check 1
+  FAILED in 1 of 3 (the two-EXHAUSTED run above); check 2 passed in 3
+  of 3.
+- Pre-restart ambient run (heavier bench, load average near 6; harness
+  without instrumentation; the bench VM restarted mid-investigation and
+  wiped /tmp, so these two iterations rest on the crew's run notes):
+  2 iterations, check 1 FAILED in 2 of 2. Iteration 0: launched_ok=23,
+  dup_ok=1, records=24 (one distinct emit lost, consistent with the
+  exhaustion mechanism proven later; the specific worker was not
+  instrumented in that run). Iteration 1: launched_ok=24, dup_ok=0,
+  records=24 (the duplicate emit never landed; both duplicate workers
+  lost, consistent with exhaustion under that heavier load; the shared
+  capture path below is a second candidate for this one iteration and is
+  NOT convicted for it).
+
+### Hypotheses tested
+
+- H1, shared output capture path (test defect, real but not convicted):
+  run_emit_exe built its capture path as "<T>/ce-<getpid()>-<run_id>.out".
+  All 8 workers share one pid, so the two run-c-same workers shared ONE
+  capture file: concurrent shell truncation, cross-reads and unlink under
+  the sibling could in principle corrupt busy detection for the duplicate
+  pair. In the instrumented iterations the duplicate pair's busy detection
+  worked correctly every time (losing workers read "anchor busy" and kept
+  retrying, in one case for 491 tries, before the designed duplicate
+  refusal), so H1 is not convicted by any observed failure. It remains a
+  proven-by-reading hazard in the same function, and the fix removes it
+  while that function is open (per-worker capture path). Distinct-id
+  workers always had unique paths, so H1 never could explain a lost
+  distinct emit.
+- H2, retry-budget starvation: CONVICTED, see above.
+- H3, non-busy transient failure returned immediately: not observed. In
+  all instrumented runs the only NONBUSY outcomes were the designed
+  duplicate refusals; no emit landed without being counted, and none
+  failed after landing (records always equalled launched_ok + dup_ok).
+- H4, product duplicate-check race: killed. No run ever produced dup_ok=2
+  or 26 records; the scan is re-done on a log re-read under anchors.lock
+  (src/anchor/anchor_cli.c), and observed behavior matches that reading in
+  every iteration.
+- H5, lock primitive failure: killed by the same evidence as H4; no
+  double-hold was ever observed.
+- H6, system() concurrency in a multithreaded caller: not observed; every
+  system() result in the instrumented runs matched the child process's
+  real outcome as verified against the landed log.
+- H7, shared product temp paths: killed by reading. Product durable
+  writes use pid plus 96-bit random suffixes (unique_suffix,
+  src/anchor/anchor_fs.c); STH files are per tree size and written under
+  the lock.
+- H8, STH timestamp effects on the second check: killed by reading; the
+  check compares tree size and root only.
+
+### The fix (test only, assertions unchanged)
+
+tests/test_anchor_verifier.c, run_emit_exe only:
+1. The busy retry budget is now a wall-clock deadline
+   (EMIT_BUSY_BUDGET_SECONDS, 600 s per emit, CLOCK_MONOTONIC) instead of
+   a 2000-try count, with the reasoning recorded in a comment at the site.
+   The retry-on-busy loop itself, the 10 ms poll interval, and every
+   assertion in the case are unchanged; a wedged lock still fails the
+   emit, in bounded time. This is not retries-until-pass and adds no
+   sleep: it denominates an existing, contract-required budget in a
+   load-insensitive unit.
+2. The capture path gains the worker index (ce-<pid>-<t>-<run_id>.out),
+   so no two workers ever share a capture file (H1).
+
+No product file is touched. The concurrent-signing section's separate
+retry loop (sign_worker, 4000 tries at 20 ms) is the same pattern but was
+not implicated by any observed failure and is left alone under scope
+discipline; it is recorded here so a future crew knows it was considered.
+
+### After-fix evidence
+
+- Instrumented harness with the fixed logic, same controlled load
+  (4 spinners), 6 iterations: check 1 and check 2 PASSED in 6 of 6;
+  150 of 150 counted emits succeeded; zero EXHAUSTED outcomes. Three
+  emits in those iterations needed more than the old 2000-try ceiling
+  (2041, 2154 and 2165 tries) and succeeded under the deadline, so those
+  iterations would each have lost an emit under the old budget.
+- Full test binary after the fix: 37 passed / 0 failed in an ambient run
+  (7m01s; bench load average 5.6 to 9.8 during the run) and 37 passed /
+  0 failed under the 4-spinner load (load average 11.9 at start).
+- Whole tree after the fix: MJ_HEMI=none make -j2 exits 0, -Werror clean;
+  the touched test file is at the JD Style formatter fixed point
+  (cf.sh, clang-format 18.1.3).
+
+### Bench note
+
+The bench VM restarted once during this investigation (uptime reset
+between runs, /tmp wiped). Pre-restart observations are marked as such
+above and are used only where the post-restart instrumented evidence
+independently proves the mechanism. The harness source and run logs are
+kept in the bench record at
+~/workspace/pch-audit/fixwork-maturity/flake-scratch/ (outside the repo
+tree; the repo change is the test fix and this entry only).
