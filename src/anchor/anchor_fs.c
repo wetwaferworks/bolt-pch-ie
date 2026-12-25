@@ -120,10 +120,15 @@ bool pchie_anchor_durable_write(const char *path, const char *data, size_t n, co
 	const int dfd = open(parent, O_RDONLY | O_CLOEXEC);
 	if(dfd >= 0)
 	{
-		if(fsync(dfd) != 0)
-		{ /* best-effort dir sync */
-		}
+		/* E-003: a directory sync failure is a durability failure of this
+		 * write, not a silent best-effort skip: report it as one. */
+		const bool dsync_ok = fsync(dfd) == 0;
 		close(dfd);
+		if(!dsync_ok)
+		{
+			seterr(err, "write fail: directory sync failed");
+			return false;
+		}
 	}
 	return true;
 }
@@ -198,9 +203,19 @@ bool pchie_anchor_lock_acquire(pchie_anchor_lock *lk, const char *path, char *er
 		const int sn = snprintf(stamp, sizeof stamp, "pid=%ld host=%s nonce=%016llx\n", (long)getpid(), host, nonce);
 		if(sn > 0)
 		{
+			/* E-003: the stamp write and its sync are part of acquiring the
+			 * claim; if either fails the claim is not held, so fail the
+			 * acquire and leave no claim file behind. */
 			const ssize_t w = write(fd, stamp, (size_t)sn);
-			(void)w;
-			(void)fsync(fd);
+			if(w != (ssize_t)sn || fsync(fd) != 0)
+			{
+				close(fd);
+				lk->fd = -1;
+				unlink(path);
+				lk->path[0] = 0;
+				if(err && err_cap) snprintf(err, err_cap, "cannot stamp lock %s", path);
+				return false;
+			}
 		}
 	}
 	return true;
