@@ -20,6 +20,10 @@
 #include "pchie_c/common.h"
 
 #define PCHIE_KV_PAGE_TOKENS 16u
+/* Sentinel returned by pchie_kv_page_checksum for a page id outside [0, max_pages): no valid page
+ * checksum is read for such an id, and callers must treat this value as "no such page", never as
+ * the checksum of a real page. */
+#define PCHIE_KV_PAGE_CHECKSUM_INVALID 0ULL
 
 typedef struct pchie_kv_table
 {					/* one branch's view of the pool */
@@ -87,7 +91,8 @@ bool pchie_kv_trim_before(pchie_kv_pool *p, pchie_kv_table *t, uint32_t first_ne
 bool pchie_kv_truncate(pchie_kv_pool *p, pchie_kv_table *t, uint32_t n_tokens);
 
 uint32_t pchie_kv_live_pages(const pchie_kv_pool *p);
-uint64_t pchie_kv_page_checksum(const pchie_kv_pool *p, int32_t page); /* FNV over the page's float bits */
+/* FNV over the page's float bits; PCHIE_KV_PAGE_CHECKSUM_INVALID for a page outside [0, max_pages). */
+uint64_t pchie_kv_page_checksum(const pchie_kv_pool *p, int32_t page);
 uint32_t pchie_kv_table_live(const pchie_kv_table *t);
 /* Float offset of (layer, token slot inside its page, K or V) within one page. */
 size_t pchie_kv_elem_offset(const pchie_kv_pool *p, uint32_t layer, uint32_t pos, bool v);

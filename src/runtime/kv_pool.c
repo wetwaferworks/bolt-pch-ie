@@ -342,6 +342,7 @@ pchie_kv_v_read(const pchie_kv_pool *p, const pchie_kv_table *t, uint32_t layer,
 uint32_t pchie_kv_live_pages(const pchie_kv_pool *p) { return p->max_pages - p->n_free; }
 uint64_t pchie_kv_page_checksum(const pchie_kv_pool *p, int32_t page)
 {
+	if(page < 0 || (uint32_t)page >= p->max_pages) return PCHIE_KV_PAGE_CHECKSUM_INVALID;
 	uint64_t h = 14695981039346656037ULL;
 	const float *f = &p->arena[(size_t)page * p->page_floats];
 	for(size_t i = 0; i < p->page_floats; ++i)
