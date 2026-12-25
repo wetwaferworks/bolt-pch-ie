@@ -146,7 +146,11 @@ $(BUILD)/test_kv_fault_injection: tests/test_kv_fault_injection.c $(BUILD)/libpc
 fix-test: $(addprefix $(BUILD)/,$(FIX_TESTS))
 	@for t in $(FIX_TESTS); do $(BUILD)/$$t > $(BUILD)/$$t.log 2>&1 || { cat $(BUILD)/$$t.log; echo "$$t FAILED"; exit 1; }; tail -n 1 $(BUILD)/$$t.log; done
 
-core-test: $(addprefix $(BUILD)/,$(CORE_TESTS)) $(BUILD)/test_tesla_stream $(BUILD)/pchie_tesla_watcher$(EXE) $(BUILD)/test_anchor_unit $(BUILD)/test_anchor_verifier $(BUILD)/pchie_anchor$(EXE) $(BUILD)/pchie_ternary_measure$(EXE) $(BUILD)/pchie_neml$(EXE) $(BUILD)/pchie_plug_server$(EXE) $(BUILD)/pchie_research_tool$(EXE)
+# LOW-EXTRACT: core-test runs the visnav extract step with $(BUILD)/pchie_visnav_extract,
+# which is now a declared prerequisite of the target; on a fresh tree the step then fails
+# honestly at its real blocker (the absent src-orig C++ source, WF-06, still BLOCKED)
+# instead of failing for a missing extractor binary.
+core-test: $(addprefix $(BUILD)/,$(CORE_TESTS)) $(BUILD)/test_tesla_stream $(BUILD)/pchie_tesla_watcher$(EXE) $(BUILD)/test_anchor_unit $(BUILD)/test_anchor_verifier $(BUILD)/pchie_anchor$(EXE) $(BUILD)/pchie_ternary_measure$(EXE) $(BUILD)/pchie_neml$(EXE) $(BUILD)/pchie_plug_server$(EXE) $(BUILD)/pchie_research_tool$(EXE) $(BUILD)/pchie_visnav_extract$(EXE)
 	@for t in $(CORE_TESTS); do $(BUILD)/$$t > $(BUILD)/$$t.log 2>&1 || { cat $(BUILD)/$$t.log; echo "$$t FAILED"; exit 1; }; tail -n 1 $(BUILD)/$$t.log; done
 	@$(BUILD)/test_tesla_stream --watcher $(BUILD)/pchie_tesla_watcher$(EXE) > $(BUILD)/test_tesla_stream.log 2>&1 || { cat $(BUILD)/test_tesla_stream.log; echo "test_tesla_stream FAILED"; exit 1; }; tail -n 1 $(BUILD)/test_tesla_stream.log
 	@$(BUILD)/test_anchor_unit > $(BUILD)/test_anchor_unit.log 2>&1 || { cat $(BUILD)/test_anchor_unit.log; echo "test_anchor_unit FAILED"; exit 1; }; tail -n 1 $(BUILD)/test_anchor_unit.log
