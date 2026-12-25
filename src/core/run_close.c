@@ -435,6 +435,7 @@ void pchie_run_session_free(pchie_run_session *s)
 static bool valid_generation_id(const char *id)
 {
 	if(!id || !id[0] || id[0] == '.') return false;
+	if(strlen(id) > PCHIE_GENERATION_ID_MAX_LEN) return false;
 	for(const char *p = id; *p; ++p)
 	{
 		char c = *p;
@@ -512,7 +513,11 @@ bool pchie_bundle_publish_generation(const char *root,
 	pchie_hex(nonce, 8, nonce_hex);
 	{
 		char name[512];
-		snprintf(name, sizeof name, ".staging-%s-%s", generation_id, nonce_hex);
+		if(snprintf(name, sizeof name, ".staging-%s-%s", generation_id, nonce_hex) >= (int)sizeof name)
+		{
+			rc_err(err, "publish: staging directory name too long");
+			return false;
+		}
 		joinp(staging, sizeof staging, root, name);
 	}
 	if(rep) snprintf(rep->staging_dir, sizeof rep->staging_dir, "%s", staging);
@@ -607,7 +612,7 @@ bool pchie_bundle_publish_generation(const char *root,
 		char cur[256];
 		int cn = snprintf(cur, sizeof cur, "%s\n", generation_id);
 		const char *werr = "";
-		if(cn < 0 || !pchie_anchor_durable_write(cur_path, cur, (size_t)cn, &werr))
+		if(cn < 0 || (size_t)cn >= sizeof cur || !pchie_anchor_durable_write(cur_path, cur, (size_t)cn, &werr))
 		{
 			rc_err(err, "publish: generation is in place but CURRENT could not be recorded");
 			return false;
@@ -632,9 +637,21 @@ bool pchie_bundle_read_current(const char *root, char *out, size_t cap, const ch
 		rc_err(err, "publish: no CURRENT generation recorded");
 		return false;
 	}
-	while(n && (buf[n - 1] == '\n' || buf[n - 1] == '\r' || buf[n - 1] == ' '))
-		--n;
-	if(n == 0 || n >= cap)
+	/* GZ-002: validate the raw byte sequence before any C-string
+	 * treatment. The on-disk format is exactly one generation id and
+	 * one trailing newline; an embedded NUL, extra content, or an
+	 * overlong id is malformed state and fails closed, never a
+	 * silently truncated id. */
+	if(n && buf[n - 1] == '\n') --n;
+	bool malformed = (n == 0 || n >= cap || n > PCHIE_GENERATION_ID_MAX_LEN);
+	for(size_t i = 0; !malformed && i < n; ++i)
+		if(buf[i] == 0) malformed = true;
+	if(!malformed)
+	{
+		buf[n] = 0; /* read_file_bytes allocates cap + 1, so this is in bounds */
+		if(!valid_generation_id((const char *)buf)) malformed = true;
+	}
+	if(malformed)
 	{
 		free(buf);
 		rc_err(err, "publish: CURRENT is malformed");
@@ -740,7 +757,7 @@ bool pchie_bundle_adopt_generation(const char *root,
 	char cur[256];
 	const int cn = snprintf(cur, sizeof cur, "%s\n", generation_id);
 	const char *werr = "";
-	if(cn < 0 || !pchie_anchor_durable_write(cur_path, cur, (size_t)cn, &werr))
+	if(cn < 0 || (size_t)cn >= sizeof cur || !pchie_anchor_durable_write(cur_path, cur, (size_t)cn, &werr))
 	{
 		rc_err(err, "adopt: the generation verifies but CURRENT could not be recorded (C1-R06)");
 		return false;

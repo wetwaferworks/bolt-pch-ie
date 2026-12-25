@@ -192,6 +192,15 @@ void pchie_run_session_free(pchie_run_session *s);
 
 /* ---- generation publication (C1-A02) ---- */
 
+/* The canonical maximum generation id length, enforced identically by
+ * publication, adoption, resolution, and the CURRENT reader (GZ-002).
+ * 254 is the largest id the CURRENT writer can ever emit: its content
+ * buffer holds the id, one newline, and the terminator in 256 bytes, so
+ * every CURRENT written by any version of this code stays within it.
+ * The CURRENT file's format is exactly one generation id followed by
+ * one newline; anything else is malformed state and fails closed. */
+#define PCHIE_GENERATION_ID_MAX_LEN 254
+
 typedef struct
 {
 	char generation_dir[1200];	/* <root>/generations/<id> after success */
