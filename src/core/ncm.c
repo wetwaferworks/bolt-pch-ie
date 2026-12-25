@@ -190,6 +190,89 @@ static const pchie_ncm_concept *binder_find(const pchie_ncm_binder *b, uint32_t 
 		if(b->concepts.v[i].id == id) return &b->concepts.v[i];
 	return NULL;
 }
+/* Validation stage for pchie_ncm_bind: every guard, in the original order, with the
+ * original messages. On success it also reports the derived ids and lookups the
+ * binding stage needs, so no check runs twice and no effect is reordered. */
+static bool ncm_bind_validate(pchie_ncm_binder *b,
+							  pchie_htn_domain *d,
+							  const pchie_ncm_concept *c,
+							  uint32_t head_task_id,
+							  const pchie_htn_condition *pre,
+							  const char **err,
+							  uint32_t *tid_out,
+							  uint32_t *mid_out,
+							  const pchie_htn_task **existing_out,
+							  const pchie_ncm_concept **known_out,
+							  char tname[PCHIE_NCM_TNAME_CAP])
+{
+	if(c->n_tokens == 0 || c->n_tokens > PCHIE_NCM_MAX_SPAN)
+	{
+		*err = PCHIE_NCM_ERR_SPAN_LENGTH;
+		return false;
+	}
+	if(isnan(c->score))
+	{
+		*err = PCHIE_NCM_ERR_NAN_SCORE;
+		return false;
+	}
+	for(size_t i = 0; i < c->n_tokens; ++i)
+		if(c->tokens[i] < 0)
+		{
+			*err = PCHIE_NCM_ERR_NEGATIVE_TOKEN;
+			return false;
+		}
+	if(c->id > PCHIE_NCM_MAX_CONCEPT_ID)
+	{
+		*err = PCHIE_NCM_ERR_CONCEPT_ID_RANGE;
+		return false;
+	}
+	if(pchie_ncm_is_concept_task(head_task_id))
+	{
+		*err = PCHIE_NCM_ERR_HEAD_CONCEPT_TASK;
+		return false;
+	}
+	const pchie_htn_task *head = pchie_htn_find_task(d, head_task_id);
+	if(!head)
+	{
+		*err = PCHIE_NCM_ERR_UNKNOWN_HEAD;
+		return false;
+	}
+	if(head->primitive)
+	{
+		*err = PCHIE_NCM_ERR_HEAD_PRIMITIVE;
+		return false;
+	}
+	if(pchie_htn_condition_contradictory(pre))
+	{
+		*err = PCHIE_NCM_ERR_CONTRADICTORY_PRE;
+		return false;
+	}
+	const uint32_t tid = pchie_ncm_concept_task_id(c->id);
+	const uint32_t mid = pchie_ncm_method_id(c->id);
+	if(pchie_htn_has_method(d, mid))
+	{
+		*err = PCHIE_NCM_ERR_METHOD_ID_TAKEN;
+		return false;
+	}
+	snprintf(tname, PCHIE_NCM_TNAME_CAP, "ncm.concept:%u", c->id);
+	const pchie_htn_task *existing = pchie_htn_find_task(d, tid);
+	if(existing && (!existing->primitive || strcmp(existing->name, tname) != 0))
+	{
+		*err = PCHIE_NCM_ERR_TASK_ID_TAKEN;
+		return false;
+	}
+	const pchie_ncm_concept *known = binder_find(b, c->id);
+	if(known && !pchie_ncm_concept_equal(known, c))
+	{
+		*err = PCHIE_NCM_ERR_CONCEPT_REBOUND;
+		return false;
+	}
+	*tid_out = tid;
+	*mid_out = mid;
+	*existing_out = existing;
+	*known_out = known;
+	return true;
+}
 bool pchie_ncm_bind(pchie_ncm_binder *b,
 					pchie_htn_domain *d,
 					const pchie_ncm_concept *c,
@@ -200,87 +283,29 @@ bool pchie_ncm_bind(pchie_ncm_binder *b,
 {
 	static const char *sink;
 	if(!err) err = &sink;
-	*err = "";
-	if(c->n_tokens == 0 || c->n_tokens > PCHIE_NCM_MAX_SPAN)
-	{
-		*err = "span length";
-		return false;
-	}
-	if(isnan(c->score))
-	{
-		*err = "nan score";
-		return false;
-	}
-	for(size_t i = 0; i < c->n_tokens; ++i)
-		if(c->tokens[i] < 0)
-		{
-			*err = "negative token";
-			return false;
-		}
-	if(c->id > PCHIE_NCM_MAX_CONCEPT_ID)
-	{
-		*err = "concept id out of range";
-		return false;
-	}
-	if(pchie_ncm_is_concept_task(head_task_id))
-	{
-		*err = "head is a concept task";
-		return false;
-	}
-	const pchie_htn_task *head = pchie_htn_find_task(d, head_task_id);
-	if(!head)
-	{
-		*err = "unknown head";
-		return false;
-	}
-	if(head->primitive)
-	{
-		*err = "head is primitive";
-		return false;
-	}
-	if(pchie_htn_condition_contradictory(pre))
-	{
-		*err = "contradictory precondition";
-		return false;
-	}
-	const uint32_t tid = pchie_ncm_concept_task_id(c->id);
-	const uint32_t mid = pchie_ncm_method_id(c->id);
-	if(pchie_htn_has_method(d, mid))
-	{
-		*err = "method id taken";
-		return false;
-	}
-	char tname[48];
-	snprintf(tname, sizeof tname, "ncm.concept:%u", c->id);
-	const pchie_htn_task *existing = pchie_htn_find_task(d, tid);
-	if(existing && (!existing->primitive || strcmp(existing->name, tname) != 0))
-	{
-		*err = "task id taken";
-		return false;
-	}
-	const pchie_ncm_concept *known = binder_find(b, c->id);
-	if(known && !pchie_ncm_concept_equal(known, c))
-	{
-		*err = "concept id rebound with a different span";
-		return false;
-	}
+	*err = PCHIE_NCM_ERR_NONE;
+	uint32_t tid = 0, mid = 0;
+	const pchie_htn_task *existing = NULL;
+	const pchie_ncm_concept *known = NULL;
+	char tname[PCHIE_NCM_TNAME_CAP];
+	if(!ncm_bind_validate(b, d, c, head_task_id, pre, err, &tid, &mid, &existing, &known, tname)) return false;
 	if(!existing)
 	{
 		pchie_htn_task_desc td = {tid, tname, true, NULL, 0, NULL, 0};
 		if(!pchie_htn_add_task(d, &td))
 		{
-			*err = "add_task";
+			*err = PCHIE_NCM_ERR_ADD_TASK;
 			return false;
 		}
 	}
-	char idbuf[16];
+	char idbuf[PCHIE_NCM_MAX_ID_BUF];
 	snprintf(idbuf, sizeof idbuf, "%u", c->id);
 	const char *nm = (c->name && c->name[0]) ? c->name : idbuf;
-	size_t ml = strlen(nm) + 5;
+	size_t ml = strlen(nm) + sizeof("ncm:");
 	char *mname = malloc(ml);
 	if(!mname)
 	{
-		*err = "add_method";
+		*err = PCHIE_NCM_ERR_ADD_METHOD;
 		return false;
 	}
 	snprintf(mname, ml, "ncm:%s", nm);
@@ -303,12 +328,12 @@ bool pchie_ncm_bind(pchie_ncm_binder *b,
 	free(mname);
 	if(!ok)
 	{
-		*err = "add_method";
+		*err = PCHIE_NCM_ERR_ADD_METHOD;
 		return false;
 	}
 	if(!known && !pchie_ncm_list_push(&b->concepts, c))
 	{
-		*err = "add_method";
+		*err = PCHIE_NCM_ERR_ADD_METHOD;
 		return false;
 	}
 	return true;
