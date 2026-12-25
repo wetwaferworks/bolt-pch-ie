@@ -118,17 +118,24 @@ bool pchie_anchor_durable_write(const char *path, const char *data, size_t n, co
 		if(slash == path) memcpy(parent, "/", 2);
 	}
 	const int dfd = open(parent, O_RDONLY | O_CLOEXEC);
-	if(dfd >= 0)
+	if(dfd < 0)
 	{
-		/* E-003: a directory sync failure is a durability failure of this
-		 * write, not a silent best-effort skip: report it as one. */
-		const bool dsync_ok = fsync(dfd) == 0;
-		close(dfd);
-		if(!dsync_ok)
-		{
-			seterr(err, "write fail: directory sync failed");
-			return false;
-		}
+		/* GZ-001: the rename has completed, so the file is in place, but
+		 * the directory sync that makes the rename itself durable could
+		 * not even be attempted. A completed rename is not a verified
+		 * durable commit: report the write as failed, and leave the file
+		 * in place for inspection rather than unlinking it. */
+		seterr(err, "write fail: cannot open parent directory for sync");
+		return false;
+	}
+	/* E-003: a directory sync failure is a durability failure of this
+	 * write, not a silent best-effort skip: report it as one. */
+	const bool dsync_ok = fsync(dfd) == 0;
+	close(dfd);
+	if(!dsync_ok)
+	{
+		seterr(err, "write fail: directory sync failed");
+		return false;
 	}
 	return true;
 }
