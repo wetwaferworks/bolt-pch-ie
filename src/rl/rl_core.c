@@ -400,8 +400,7 @@ static void load(pchie_plan_memory *m, bool *oom)
 		}
 		if(line.len == 0) continue;
 		++lineno;
-		pchie_memory_row r;
-		memset(&r, 0, sizeof r);
+		pchie_memory_row r = {0};
 		if(!parse_row((const char *)line.data, line.len, &r, oom))
 		{
 			pchie_memory_row_free(&r);
