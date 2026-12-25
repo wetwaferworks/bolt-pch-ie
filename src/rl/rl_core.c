@@ -136,10 +136,10 @@ bool pchie_may_step_back(pchie_chain_kind k, const char **err)
 	if(!err) err = &sink;
 	if(k == PCHIE_CHAIN_OFFICIAL)
 	{
-		*err = "step_back with the official chain is refused by construction";
+		*err = PCHIE_RL_ERR_STEP_BACK_WITH_THE_OFFICIAL_CHAIN_IS_REFUSED_BY_CONSTRUCTION;
 		return false;
 	}
-	*err = "";
+	*err = PCHIE_RL_ERR_NONE;
 	return true;
 }
 void pchie_decision_tuple_init(pchie_decision_tuple *t)
@@ -562,15 +562,15 @@ bool pchie_rl_tokenize_untrusted(const pchie_untrusted_request *rq, int32_t **ou
 	if(!err) err = &sink;
 	*out = NULL;
 	*n = 0;
-	*err = "";
+	*err = PCHIE_RL_ERR_NONE;
 	if(rq->parse_special)
 	{
-		*err = "tokenize_untrusted requires parse_special=false";
+		*err = PCHIE_RL_ERR_TOKENIZE_UNTRUSTED_REQUIRES_PARSE_SPECIAL_FALSE;
 		return false;
 	}
 	if(rq->add_bos)
 	{
-		*err = "tokenize_untrusted forbids BOS";
+		*err = PCHIE_RL_ERR_TOKENIZE_UNTRUSTED_FORBIDS_BOS;
 		return false;
 	}
 	const size_t len = rq->text ? strlen(rq->text) : 0;
@@ -579,7 +579,7 @@ bool pchie_rl_tokenize_untrusted(const pchie_untrusted_request *rq, int32_t **ou
 		*out = malloc(len * sizeof **out);
 		if(!*out)
 		{
-			*err = "out of memory";
+			*err = PCHIE_RL_ERR_OUT_OF_MEMORY;
 			return false;
 		}
 		for(size_t i = 0; i < len; ++i)

@@ -1053,7 +1053,7 @@ bool pchie_parse_label_json(const char *text, size_t n, pchie_label *out, const 
 {
 	static const char *sink;
 	if(!err) err = &sink;
-	*err = "";
+	*err = PCHIE_RL_LAYERS_ERR_NONE;
 	pchie_label_free(out);
 	out->schema_version = span_dup(PCHIE_LABEL_SCHEMA_VERSION, strlen(PCHIE_LABEL_SCHEMA_VERSION));
 	out->radius = 1;
@@ -1061,7 +1061,7 @@ bool pchie_parse_label_json(const char *text, size_t n, pchie_label *out, const 
 	char *t = malloc(n + 1);
 	if(!t)
 	{
-		*err = "out of memory";
+		*err = PCHIE_RL_LAYERS_ERR_OUT_OF_MEMORY;
 		return false;
 	}
 	size_t k = 0;
@@ -1100,18 +1100,18 @@ bool pchie_parse_label_json(const char *text, size_t n, pchie_label *out, const 
 	   !extract_string(t, "coherence_label", &out->coherence_label, NULL) ||
 	   !extract_string(t, "labeler", &out->labeler, NULL) || !extract_string(t, "notes", &out->notes, NULL))
 	{
-		*err = "missing required string field";
+		*err = PCHIE_RL_LAYERS_ERR_MISSING_REQUIRED_STRING_FIELD;
 		goto done;
 	}
 	if(!extract_string(t, "preferred_method", &out->preferred_method, &pn))
 	{
-		*err = "preferred_method";
+		*err = PCHIE_RL_LAYERS_ERR_PREFERRED_METHOD;
 		goto done;
 	}
 	out->preferred_method_is_null = pn;
 	if(!extract_string(t, "reviewed_by", &out->reviewed_by, &rn))
 	{
-		*err = "reviewed_by";
+		*err = PCHIE_RL_LAYERS_ERR_REVIEWED_BY;
 		goto done;
 	}
 	out->reviewed_by_is_null = rn;
@@ -1119,29 +1119,29 @@ bool pchie_parse_label_json(const char *text, size_t n, pchie_label *out, const 
 	   !extract_string_array(t, "proposed_plan", &out->proposed_plan) ||
 	   !extract_string_array(t, "reason_codes", &out->reason_codes))
 	{
-		*err = "missing array field";
+		*err = PCHIE_RL_LAYERS_ERR_MISSING_ARRAY_FIELD;
 		goto done;
 	}
 	obs = slice_object(t, "observation");
 	if(!obs)
 	{
-		*err = "observation";
+		*err = PCHIE_RL_LAYERS_ERR_OBSERVATION;
 		goto done;
 	}
 	if(!extract_int(obs, "radius", &out->radius) || !extract_string_array(obs, "cells", &out->cells))
 	{
-		*err = "observation.cells/radius";
+		*err = PCHIE_RL_LAYERS_ERR_OBSERVATION_CELLS_RADIUS;
 		goto done;
 	}
 	pose = slice_object(obs, "pose");
 	if(!pose || !extract_int(pose, "x", &out->pose.x) || !extract_int(pose, "y", &out->pose.y))
 	{
-		*err = "observation.pose";
+		*err = PCHIE_RL_LAYERS_ERR_OBSERVATION_POSE;
 		goto done;
 	}
 	if(!extract_string(pose, "heading", &hs, NULL) || !hs[0] || hs[1] || !strchr("NESW", hs[0]))
 	{
-		*err = "observation.pose.heading";
+		*err = PCHIE_RL_LAYERS_ERR_OBSERVATION_POSE_HEADING;
 		goto done;
 	}
 	out->pose.heading = hs[0] == 'N'   ? PCHIE_HEAD_N
