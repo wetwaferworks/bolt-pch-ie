@@ -197,12 +197,21 @@ typedef struct
 	char generation_dir[1200];	/* <root>/generations/<id> after success */
 	char staging_dir[1200];		/* the staging directory used (renamed away on success) */
 	pchie_verify_result verify; /* verification of the staged bundle */
+	/* E-009: the present-day authorization verdict when a current policy was
+	 * supplied to a *2 entry point; PCHIE_VC_NA when authorization was judged
+	 * historically only (the v1 entry points, or a *2 call with a NULL
+	 * current policy). Appended at the end: no existing field moved. */
+	pchie_vcheck current_authorization;
 } pchie_publish_report;
 
 /* Publish the bundle in src_dir (manifest.pcmf, journal.chainfile,
  * result.bin, receipt.pcrc, receipt.sig, and source-diff.patch when present)
  * as generation `generation_id` under `root`. See the header for the
- * sequence and the refusal rules. rep may be NULL. */
+ * sequence and the refusal rules. rep may be NULL.
+ * Authorization basis (E-009): this entry point judges HISTORICAL
+ * authorization only, under pol, the archived policy the receipt was signed
+ * under. A signer revoked after issuance still passes here; use
+ * pchie_bundle_publish_generation2 to enforce present-day authorization. */
 bool pchie_bundle_publish_generation(const char *root,
 									 const char *src_dir,
 									 const char *generation_id,
@@ -213,6 +222,26 @@ bool pchie_bundle_publish_generation(const char *root,
 									 bool have_salt,
 									 pchie_publish_report *rep,
 									 const char **err);
+
+/* E-009: as pchie_bundle_publish_generation, and additionally enforce
+ * PRESENT-DAY authorization when current_pol is non-NULL: the staged bundle
+ * is verified with pchie_verify_bundle2 under pol (archived) and
+ * current_pol (current), and publication is refused when the current check
+ * fails, even when historical verification passes. When current_pol is
+ * NULL the call behaves exactly like the v1 entry point. The report's
+ * current_authorization field records the present-day verdict, or
+ * PCHIE_VC_NA when no current policy was supplied. */
+bool pchie_bundle_publish_generation2(const char *root,
+									  const char *src_dir,
+									  const char *generation_id,
+									  const pchie_trust_policy *pol,
+									  const pchie_trust_policy *current_pol,
+									  const char *profile,
+									  const uint8_t *salt,
+									  size_t salt_len,
+									  bool have_salt,
+									  pchie_publish_report *rep,
+									  const char **err);
 
 /* Read <root>/CURRENT: the id of the most recently published generation. */
 bool pchie_bundle_read_current(const char *root, char *out, size_t cap, const char **err);
@@ -228,6 +257,11 @@ bool pchie_bundle_read_current(const char *root, char *out, size_t cap, const ch
  * recovery; a CURRENT that is missing, malformed, or names a generation that fails
  * verification is repairable by adoption. rep may be NULL. */
 bool pchie_bundle_resolve_current(const char *root, char *out_dir, size_t cap, const char **err);
+/* Adoption (C1-R06, see above). Authorization basis (E-009): this entry
+ * point judges HISTORICAL authorization only, under pol, the archived
+ * policy the receipts were signed under. A signer revoked after issuance
+ * still passes here; use pchie_bundle_adopt_generation2 to enforce
+ * present-day authorization. */
 bool pchie_bundle_adopt_generation(const char *root,
 								   const char *generation_id,
 								   const pchie_trust_policy *pol,
@@ -237,6 +271,26 @@ bool pchie_bundle_adopt_generation(const char *root,
 								   bool have_salt,
 								   pchie_publish_report *rep,
 								   const char **err);
+
+/* E-009: as pchie_bundle_adopt_generation, and additionally enforce
+ * PRESENT-DAY authorization when current_pol is non-NULL: both the
+ * incumbent check and the candidate check verify with
+ * pchie_verify_bundle2 under pol (archived) and current_pol (current), and
+ * adoption is refused when the candidate's current check fails, even when
+ * historical verification passes. When current_pol is NULL the call
+ * behaves exactly like the v1 entry point. The report's
+ * current_authorization field records the candidate's present-day verdict,
+ * or PCHIE_VC_NA when no current policy was supplied. */
+bool pchie_bundle_adopt_generation2(const char *root,
+									const char *generation_id,
+									const pchie_trust_policy *pol,
+									const pchie_trust_policy *current_pol,
+									const char *profile,
+									const uint8_t *salt,
+									size_t salt_len,
+									bool have_salt,
+									pchie_publish_report *rep,
+									const char **err);
 
 /* Count orphaned staging directories under root (interrupted publications).
  * Returns -1 when the root cannot be listed. */
