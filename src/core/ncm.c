@@ -198,6 +198,8 @@ bool pchie_ncm_bind(pchie_ncm_binder *b,
 					int32_t priority,
 					const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	*err = "";
 	if(c->n_tokens == 0 || c->n_tokens > PCHIE_NCM_MAX_SPAN)
 	{
