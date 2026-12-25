@@ -1778,6 +1778,51 @@ int pchie_anchor_main(int argc, char **argv)
 		const bool rrok = s.tree_size <= lg.n && pchie_anchor_log_root(&lg, (size_t)s.tree_size, recroot, &err) &&
 						  memcmp(recroot, s.root, 32) == 0;
 		Rline(&fails, "sth_root_recompute", rrok, "log entries reproduce STH root");
+		{
+			/* E-008: sth_latest.txt alone is not trusted. Cross-check it
+			 * byte-for-byte against the per-size STH file it names, and scan
+			 * the directory for the largest STH that itself verifies
+			 * (signature and recomputed root): if a larger verified STH
+			 * exists, the latest pointer has been rolled back and verify
+			 * must say so, never pass silently. */
+			char *latest2 = join2(lg.dir, "sth_latest.txt");
+			char *sfile = NULL;
+			if(xasprintf(&sfile, "%s/sth/sth_%llu.txt", lg.dir, (unsigned long long)s.tree_size) < 0) sfile = NULL;
+			char *raw_latest = NULL, *raw_file = NULL;
+			size_t ln2 = 0, fn2 = 0;
+			const bool have_latest = latest2 && pchie_anchor_slurp(latest2, &raw_latest, &ln2, &err);
+			const bool have_file = sfile && pchie_anchor_slurp(sfile, &raw_file, &fn2, &err);
+			const bool same = have_latest && have_file && ln2 == fn2 && memcmp(raw_latest, raw_file, ln2) == 0;
+			snprintf(det, sizeof det, "sth_latest.txt %s sth/sth_%llu.txt",
+					 same ? "is byte-identical to" : "DIFFERS from", (unsigned long long)s.tree_size);
+			Rline(&fails, "sth_latest_matches_sth_file", same, det);
+			free(raw_latest);
+			free(raw_file);
+			free(latest2);
+			free(sfile);
+			uint64_t largest = 0;
+			for(uint64_t tn = 1; tn <= (uint64_t)lg.n; ++tn)
+			{
+				pchie_sth cand;
+				if(!pchie_anchor_log_sth(&lg, (size_t)tn, &cand, &err)) continue;
+				pchie_buf tx;
+				pchie_buf_init(&tx);
+				(void)pchie_sth_signed_text(&cand, &tx);
+				const bool sig_ok =
+					pchie_hbs_verify(pub, (const uint8_t *)pchie_buf_cstr(&tx), tx.len, cand.sig, cand.sig_len);
+				pchie_buf_free(&tx);
+				uint8_t croot[32];
+				const bool root_ok = pchie_anchor_log_root(&lg, (size_t)cand.tree_size, croot, &err) &&
+									 memcmp(croot, cand.root, 32) == 0;
+				if(sig_ok && root_ok && cand.tree_size > largest) largest = cand.tree_size;
+				pchie_sth_free(&cand);
+			}
+			const bool not_rolled_back = largest <= s.tree_size;
+			snprintf(det, sizeof det, "largest verified STH size=%llu, sth_latest tree_size=%llu%s",
+					 (unsigned long long)largest, (unsigned long long)s.tree_size,
+					 not_rolled_back ? "" : ": ROLLED BACK (a larger verified STH exists in sth/)");
+			Rline(&fails, "sth_rollback_check", not_rolled_back, det);
+		}
 		uint8_t(*inc)[32] = NULL;
 		size_t ni = 0;
 		bool inc_ok = false;
