@@ -27,7 +27,7 @@ void pchie_bytes_put(pchie_bytebuf *b, const void *data, size_t n)
 	}
 	if(b->n + n > b->cap)
 	{
-		size_t cap = b->cap ? b->cap : 64;
+		size_t cap = b->cap ? b->cap : PCHIE_CHAIN_MIN_CAP;
 		while(cap < b->n + n)
 		{
 			if(cap > SIZE_MAX / 2)
