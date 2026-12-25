@@ -866,3 +866,129 @@ Full text and evidence: the crew findings file held by the coordinator; the work
 - **Affected behavior:** None. This entry discharges Crew G's F-008 follow-up duty: naming which literals in the two densest files are policy values versus data values, as observations for the register; Crew F owns any style finding and Crew G files none here. In visnav.c, the F-008 density (170 literals, 283.8 per 1,000 lines) is mostly data: the 13-entry prototype RGB table (:229 to 231) and pixel arithmetic. The genuine policy values are the encoder defaults: band geometry tables band_top {99, 67, 43, 30} and band_bot {127, 99, 67, 43} (:213 to 220), strip_half 18, pit_pct 25, lamp_pct 20, glass_pct 30 (:221 to 225), the 320.0 x 180.0 reference frame (:327), and the decision thresholds in pchie_visnav_glass_at_feet (3, 12, 70; :470) and pchie_visnav_key_bands_clean (10; :479). These are exactly the values a human naming pass should name, because they are the vision policy. In pet_seat.c, the F-008 density (182 literals, 260.4 per 1,000 lines) is overwhelmingly data: the record-format tag numbers and byte-offset arithmetic inside pchie_pet_describe (:118 to 330) and the event-name switch (:46 to 111) describe a fixed journal format, not tunable policy. The few policy-flavored values are resource choices: the 8 MiB hashing buffer (:296), the record log's initial capacity 64 (:23, already counted in F-001's grow-idiom sites), and the fixed text buffers 2048, 1400, and 4096 (:360, 476, 545). A naming pass over pet_seat.c would find far less to name than the density figure suggests.
 - **Proposed correction:** None from Crew G. Register note for Crew F's naming pass: visnav.c first, pet_seat.c mostly skippable except the resource values named above.
 - **Acceptance test:** CITED (F-008's own acceptance test governs any naming pass: re-measurement with the same method).
+
+## Crew C findings: deterministic execution (landed 2026-12-24)
+
+Full text and evidence: PCHIE-DETERMINISM-AUDIT.md and the crew findings file held by the coordinator. Count: 14 findings. Critical 0, High 1, Medium 2, Low 2, Informational 9. Confirmed 11, Suspected 2, Confirmed by CITED record 1 (C-001). Checks run on the crew's scratch copy (make -j2, MJ_HEMI=none): full build PASS; 14 determinism-relevant test binaries PASS (det_math, pc_math, dream, dream_provenance, rollouts_at, join_order, threadpool, spine, search_rules, research, rl_run_compare, neml, run_manifest, receipt). NOT RUN, kept distinct: make thread-gate by this crew (the process was killed by SIGTERM after the 1-thread column only; an earlier draft of the crew's findings briefly carried a PASS claim for the gate sourced from the Makefile's own success-message text, and the crew caught and corrected it to NOT RUN with the reason stated before delivery... recorded here because that is the precision standard working); cross-compiler reproduction (no second toolchain on the bench); g4-fidelity-test; full make test; the row-by-row Appendix A diff (C-014).
+
+### C-001: Cross-machine training parity gate FAILED, 2026-12-24 (preserved historical finding)
+
+- **Classification:** High (confirmed determinism defect, cross-platform scope)
+- **Status:** Confirmed by the gate record (CITED as evidence; the gate was not re-run by this crew and must not be re-run against the frozen Stage 5A campaign)
+- **Location:** No single line in this tree; see the code-level analysis and C-002.
+- **Facts of record (CITED from the parity gate report in the Stage 5 record):** the workstation re-run of training run s5a-b-r1 reproduced every episode trajectory and every recorded score exactly, but the final checkpoint is not bit-identical. Bench SHA-256 35470fcf8d2171732a6a2e92e272bf104d0813db41f4c632c68386157d91367e; workstation SHA-256 9fc12c80d95bdd07eb314752b228c679db1f9f6b52fc72bfea1e511f195c83c4; both 2,382,945 bytes. First divergence at dream 1, weight_delta_l2 relative difference about 8e-08 (0.000167218705 vs 0.000167218719), a floating point last-bit class difference between the two builds' compilers and math libraries (bench Ubuntu gcc 13.3.0; workstation MSYS2 gcc 16.2.0). Cross-machine EVALUATION parity is bit-exact (mean -3.188576 on both machines).
+- **Affected behavior:** Training (the dream consolidation weight update path) is not bit-reproducible across compilers or math libraries, although evaluation and episode trajectories are. Any claim of cross-machine training replay bit-exactness is false as of 2026-12-24.
+- **Code-level analysis (crew's inference, labeled as such):** the arithmetic that produced weight_delta_l2 is not in this tree (C-002). Within this tree the same last-bit exposure class exists at exactly the sites in C-003 and is elsewhere engineered away: deterministic math (pchie_exp_det, include/pchie_c/g4_kernels.h:150 to 172, built from + - * / only; pchie_det_ln and pchie_det_pow, src/core/search.c:9 to 43; the pc_* family, src/pc_math.c:110 to 302), pinned FP flags (Makefile:11 to 19), and FP results quantized to integers before they feed any hash (PUCT priors become prior_q20 integers at src/core/search.c:191 to 198 before the hash mix at :385). The parity failure therefore localizes, by elimination inside this tree, to FP arithmetic in the out-of-tree learner path that neither uses a deterministic-math implementation nor quantizes before recording. That localization is the crew's inference from the tree plus the gate record, not a gate fact.
+- **Proposed correction:** In the learner path that owns the dream weight update, route the update arithmetic through a deterministic-math implementation of the kind this tree already carries, or record a per-platform numeric-mode binding in the run manifest and refuse cross-platform checkpoint bit-identity claims. Do not weaken the parity gate.
+- **Acceptance test:** The same training run executed on the bench (gcc 13.3.0) and the workstation (MSYS2 gcc 16.2.0) produces bit-identical checkpoint SHA-256, with trajectories and scores still identical; the new gate record replaces nothing in the historical record.
+
+### C-002: The training path that failed parity is not present in this tree
+
+- **Classification:** Informational (scope fact bounding every other Crew C verdict)
+- **Status:** Confirmed
+- **Evidence:** A tree-wide search for weight_delta, consolidation, and dream-weight symbols across src/, include/, tests/, and tools/ returns zero hits. The only dream implementation in the tree, src/harness/dream.c, performs fragment SELECTION only: its sole FP uses are the mode-3 jitter at :223 (floor, an exactly-rounded operation) and double sort keys at :241 with a total-order comparator at :186 to 194; it mutates no weights and computes no weight delta. Present in the tree: the PCHIE harness, search, RL, research, and trace layers, the deterministic math libraries, the manifest and receipt machinery. Not present: the Carl learner's weight-update (dream consolidation) code and the Mjolnir model code; those live in the project-carl and Mjolnir trees outside this audit tree (per the Stage 5 record), which is where the C-001 divergence physically occurred.
+- **Affected behavior:** No determinism verdict in this audit covers the learner arithmetic itself. Any future parity remediation must be audited in the tree that holds that arithmetic.
+- **Proposed correction:** None (recorded so the register does not overclaim coverage).
+- **Acceptance test:** None.
+
+### C-003: Raw libm transcendentals feed recorded bytes in the pet emotion probe
+
+- **Classification:** Medium
+- **Status:** Suspected (mechanism confirmed by reading; no cross-compiler reproduction run by this crew)
+- **Locations:** src/harness/pet_emotion_probe.c:20 (exp into absolute_probability), :21 (lround into a recorded byte), :47 (lround of 255.0 * exp(...) into a recorded byte)
+- **Affected behavior:** exp() is a libm transcendental whose last bit is not guaranteed identical across libm implementations (the exact failure class of C-001: bench gcc 13.3.0 and glibc versus workstation MSYS2 gcc 16.2.0). Here the FP result is rounded into recorded uint8 outputs (absolute_byte, relative_affinity), so a last-bit difference at a rounding boundary flips a recorded byte. The tree's own deterministic exp (pchie_exp_det, include/pchie_c/g4_kernels.h:150) exists and is not used at these sites. Two lesser instances of the same pattern, display or report only: src/hemi_driver.c:864 (sqrt inside a printf at 4 decimal places) and src/ternary/pchie_ternary_convert.c:797, 803, 809 (sqrt in reported reconstruction statistics; sqrt is IEEE correctly rounded, so the exposure there is the surrounding double arithmetic and division, not sqrt itself).
+- **Proposed correction:** Route the probe's exp through pchie_exp_det or an equivalent deterministic implementation, and state in the header whether the probe's bytes are replay-grade or display-grade.
+- **Acceptance test:** The probe run under two different libm builds produces byte-identical absolute_byte and relative_affinity outputs on the existing test_pet_emotion_probe fixtures, or the outputs are documented as display-grade and excluded from recorded digests.
+
+### C-004: Trust policy digest input order is unspecified when key ids or profiles repeat
+
+- **Classification:** Medium
+- **Status:** Suspected (the comparators and digest path are confirmed by reading; whether duplicate ids can reach the sort was not verified... policy validation upstream was not fully traced by this crew)
+- **Locations:** src/core/receipt.c:802 to 805 (cmp_trust_key_ptr compares key_id by strcmp only) and :806 to 809 (cmp_trust_req_ptr compares profile by strcmp only); both feed qsort at :820 and :832 inside pchie_trust_policy_digest (:810), whose output is a SHA-256 digest over the sorted entries
+- **Affected behavior:** qsort is not stable, and the order of comparator-equal elements is unspecified and differs between qsort implementations (glibc versus the MSYS2 runtime is exactly the C-001 platform pair). If a policy ever carries two keys with the same key_id (or two requirements with the same profile) with different remaining fields, the digest can differ across platforms for identical policy content... an evidence-integrity surface, cross-referenced to Crew E's verification territory. Every other qsort comparator in the deep-reading territory is a total order (C-011), which makes this pair the exception. The same pattern at lower stakes: src/core/minijson.c:129 to 136, key_cmp is total on key bytes and length, so only exactly duplicate keys are comparator-equal there.
+- **Proposed correction:** Extend both comparators with a final tie-break over the full serialized entry, or reject duplicate key_id and profile values before sorting, with a test.
+- **Acceptance test:** A fixture policy containing duplicate key_id entries with different fields yields the same pchie_trust_policy_digest when its entries are presented in permuted input orders, on both platform families; or the duplicate case is refused with a named error.
+
+### C-005: Manifest nonce falls back to time, pid, and a process counter... and on Windows that fallback is the only path
+
+- **Classification:** Low
+- **Status:** Confirmed
+- **Locations:** src/core/run_manifest.c:833 to 858 (pchie_manifest_nonce). The /dev/urandom read is inside `#if !defined(_WIN32)` at :836 to 844; the fallback at :845 to 858 mixes (uint64_t)time(NULL), getpid() (non-Windows only), and a static counter. Header contract: include/pchie_c/run_manifest.h:206 to 208 (the nonce is instance class; its source is not part of any deterministic claim)
+- **Affected behavior:** No experiment output depends on the nonce, so run determinism is unaffected. The concern is uniqueness and predictability of an instance identifier: on Windows builds the time-derived path is unconditional, the counter is per-process, and two processes started in the same second on the same machine are separated only by pid and counter state. Cross-reference Crew E for any place a nonce collision would matter.
+- **Proposed correction:** Use the OS randomness source on Windows as well (the tree already wraps BCryptGenRandom in pchie_os_random_bytes, src/auth/stream_auth.c:22 to 50), and keep the time path only as a last resort with the limitation stated.
+- **Acceptance test:** On a Windows build, pchie_manifest_nonce output is sourced from BCryptGenRandom (code inspection plus a stubbed-failure test showing the fallback is reached only on OS-source failure).
+
+### C-006: A wall-clock timestamp is a field of the recorded NEML receipt
+
+- **Classification:** Low
+- **Status:** Confirmed
+- **Locations:** src/neml/neml_io.c:1225 passes (uint32_t)time(NULL) into pchie_neml_recorder_finish (src/neml/neml.c:78 to 83), which stores it in rc.timestamp_utc; the receipt is the fixed 256-byte record defined at include/pchie_c/neml.h:23 to 37 and enters the ring and journal byte stream (src/neml/neml.c:173 to 177)
+- **Affected behavior:** By design (it is a timestamp), but two otherwise identical runs produce receipt bytes that differ in exactly this field. Any byte-exact replay comparison over NEML receipts must exclude timestamp_utc explicitly, or it will report a false divergence of the same shape as C-001.
+- **Proposed correction:** None to the field; document the exclusion in the replay comparison procedure, next to the field definition.
+- **Acceptance test:** Documentation check: the replay procedure names timestamp_utc as the one non-replay field of the receipt record.
+
+### C-007: UDecimal16 and UDecimal12 are not present in this tree
+
+- **Classification:** Informational
+- **Status:** Confirmed
+- **Evidence:** Tree-wide search for UDecimal, udecimal, Decimal16, and Decimal12 across all first-party files (excluding .git) returns zero hits. The only decimal mentions are canonical decimal TEXT parsing (for example src/harness/pillars.c:283) and a generated-table comment (src/ternary_core/ternary_research_tables.h:5).
+- **Affected behavior:** None in this tree. Per the directive, UDecimal16 and UDecimal12 belong to a separately commissioned research track; this crew records presence and status only and makes no numerical representation proposal. Status in this tree: absent... neither implemented, stubbed, nor referenced.
+- **Proposed correction:** None.
+- **Acceptance test:** None.
+
+### C-008: The build links OpenMP, but no first-party code uses it
+
+- **Classification:** Informational
+- **Status:** Confirmed
+- **Locations:** Makefile:18 to 20 adds -fopenmp when OPENMP=1 (the default). A tree-wide search for `#pragma omp` and omp_ runtime calls across src/, include/, tests/, and tools/ returns zero hits.
+- **Affected behavior:** The -fopenmp flag is inert for first-party code: it links libgomp but parallelizes nothing. All actual threading in the tree is C11 threads and pthreads (src/core/join.c, src/runtime/thread_pool.c, src/ternary/pchie_ternary_convert_util.c). In particular there is no OpenMP reduction anywhere, so the directive's OpenMP-reduction question has a clean negative answer for this tree. The flag remains a latent risk only if a future pragma is added casually, because an OpenMP FP reduction's order can vary with thread count.
+- **Proposed correction:** Either drop -fopenmp from the default flags or add a comment in the Makefile stating why it is linked (the generated build identity already records the full flag string, Makefile:69).
+- **Acceptance test:** Build with OPENMP=0 and OPENMP=1 produces identical test-battery results (already the expectation; the check documents it).
+
+### C-009: Thread-count invariance is engineered at the reduction sites checked
+
+- **Classification:** Informational (positive observation with stated limits; limits in C-010)
+- **Status:** Confirmed (by code reading). This crew's own thread-gate run did NOT complete (NOT RUN; see the checks note above), so no gate PASS is claimed by this crew; the gate's standing PASS record belongs to the earlier crews' runs.
+- **Evidence:** Rollouts: src/core/spine.c:465 to 479, each rollout item derives its seed from its index and writes only its own out[i] slot; the combined digest at :481 to 490 folds results in index order, sequentially. The dispatcher (src/core/join.c:131 to 190, pchie_join_parallel_for) partitions [0, count) into fixed contiguous ranges by worker index; item results do not depend on which worker ran them. Ternary conversion statistics: src/ternary/pchie_ternary_convert.c:836 to 868 accumulates FP statistics per row only (a row is never split across workers), and :890 to 903 combines the per-row partials in fixed row order (the code comments say exactly this). The group fit worker (:736 to 757) writes disjoint per-group outputs. Result: statistics are identical for any thread count, even though ternary_pick_thread_count defaults to the online CPU count when the caller passes 0 (src/ternary/pchie_ternary_convert_util.c:127 to 145).
+- **Proposed correction:** None.
+- **Acceptance test:** make thread-gate run to completion (its Makefile:228 to 246 definition compares 1, 2, 4, and 8 threads); NOT RUN to completion by this crew.
+
+### C-010: What the thread gate does not cover
+
+- **Classification:** Informational
+- **Status:** Confirmed
+- **Evidence:** The thread gate (Makefile:228 to 246) compares output hashes across 1, 2, 4, and 8 threads for its listed workloads, on one machine, with one compiler and one libm. It does not cover: cross-compiler or cross-libm variation (the C-001 axis); the ternary converter at varying thread counts (no gate line runs it); the g4 fidelity reconstruction check, a standalone target explicitly not wired into make test (Makefile:195 to 203, comment at :195 to 197); or any code outside this tree, including the C-001 learner path.
+- **Proposed correction:** Wire g4-fidelity-test into the standard battery or record why it stays standalone; add a ternary conversion line to the thread gate.
+- **Acceptance test:** make test output shows the fidelity and ternary lines, or the Makefile comment records the deliberate exclusion.
+
+### C-011: Iteration and sort order in the deep-reading territory is deterministic, with the C-004 exception
+
+- **Classification:** Informational (positive observation)
+- **Status:** Confirmed
+- **Evidence:** There are no hash maps or unordered containers in the C tree; all iteration over collections is over arrays in index order. Every qsort comparator in src/core, src/rl, src/research, src/trace, and src/harness was read: prio_cmp (src/core/search.c:152 to 159, total order over logit, key, index), edge_token_cmp (src/core/search.c:160 to 164, distinct tokens), rank_cmp (src/core/pch_stack.c:1163 to 1168, tie-break on id), lesson_cmp (src/research/research_layers.c:293 to 305, tie-break on original index), thought_rank (src/research/research_layers.c:956 to 961, tie-break on id), candidate_cmp (src/harness/dream.c:186 to 194, tie-break on position), cmp_item (src/core/ncm.c:129 to 140, original index as last key), key_cmp (src/core/minijson.c:129 to 136), entry_cmp (src/ternary_folder.c:221 to 224), and the scalar i32/u32 comparators (src/core/gate.c:25, src/core/htn.c:105, src/core/search.c:500). The only comparators that can return 0 for distinct items are the pair in C-004. FP reductions in the territory are sequential single-threaded loops in fixed index order (for example src/core/search.c:404 to 414 and :439 to 449), apart from the engineered cases in C-009.
+- **Proposed correction:** None.
+- **Acceptance test:** None (standing check: any new qsort comparator must be a total order).
+
+### C-012: Canonical serialization verdicts per site examined
+
+- **Classification:** Informational (positive observations, one byte-order note)
+- **Status:** Confirmed for the sites listed; sites not listed were not examined (see the crew report's unexamined list)
+- **Evidence:** Hash chain records: src/core/chain.c hashes length-prefixed payload bytes and field-wise encodings (sha_lp at :354 to 360 writes a 4-byte length then the bytes; record framing at :208). No struct image is hashed. Receipts and manifests: built field by field through the byte buffer puts used throughout src/core/receipt.c and src/core/run_manifest.c; the manifest digest binds field encodings, and the manifest records PLATFORM, BYTE_ORDER, and NUMERIC_MODE explicitly (src/core/run_manifest.c:820 to 831). Dream records: field-wise big-endian encoding including the RNG name and the seed (src/harness/dream.c:388 to 445), so a dream replays from its record alone. The one raw-struct serialization in the tree is safe by construction: the NEML receipt and ring (include/pchie_c/neml.h:15 to 64) sit under `#pragma pack(push, 1)` with explicit reserved fields and _Static_assert sizes (event 32 bytes, receipt 256 bytes, ring header 32 bytes), so there is no padding to leak; producers zero the struct before filling it (src/neml/neml.c:82 and :115); the ring serializes by memcpy of the packed header and slots (src/neml/neml.c:173 to 177). Note: the packed image is host byte order; no byte-order conversion or check exists on this path, so the record format is portable only between same-endian hosts. Both C-001 machines are little-endian, so this is a portability note, not a parity factor. No instance of a struct memcpy into a digest, or of fwrite of a bare struct, was found in src/core, src/rl, src/research, or src/trace (pattern search plus reading of every fwrite site in src/: all write byte buffers, text, or fixed byte arrays; the one sizeof-block write, src/synthetic.c:290, writes a uint8_t array).
+- **Proposed correction:** State the little-endian assumption at the NEML record definition, or record it in the portability notes.
+- **Acceptance test:** Documentation check at include/pchie_c/neml.h.
+
+### C-013: Seed custody: no ambient randomness reaches a recorded experiment artifact
+
+- **Classification:** Informational (positive observation, census summary; the full census is in PCHIE-DETERMINISM-AUDIT.md)
+- **Status:** Confirmed
+- **Evidence:** Zero calls to rand(), random(), srand(), or any libc PRNG anywhere in src/ or include/ (tree-wide search). All experiment randomness derives from caller-supplied uint64 seeds through deterministic generators: splitmix64 (src/maze.c:7, src/core/spine.c:388 to 395), mulberry32 (src/harness/dream.c:21 to 30, seed sealed into the dream record at :394 to 395). The run manifest classifies SEED_AGENT, SEED_ENVIRONMENT, RNG_SCHEDULE, and NOISE_SEED as DETERMINISTIC fields (src/core/run_manifest.c:84 to 91) and requires them per run class (:523 to 545). OS randomness (pchie_os_random_bytes, src/auth/stream_auth.c:22 to 50) is used only for key material and the TESLA secret seed, whose kind is recorded (src/auth/stream_auth.c:574 to 610, :651 to 709), and for anchor key generation (src/anchor/anchor.c:558) and Ed25519 key generation (src/core/receipt.c:584 to 591)... key custody, not experiment content. One default to note: the joined stack's root seed defaults to the constant 42 at src/core/pch_stack.c:535; it is a fixed constant, not an ambient source, and callers set it through the normal configuration path.
+- **Proposed correction:** None.
+- **Acceptance test:** None (standing check: the rand-family search stays at zero hits).
+
+### C-014: Declare-then-memset in Crew C territory: no instances beyond the Crew F census found by this crew's scan
+
+- **Classification:** Informational
+- **Status:** Confirmed (within the stated method)
+- **Method and evidence:** This crew re-ran Crew B's adjacency scan (bare declaration immediately followed by memset(&var, 0, sizeof ...)) over src/core, src/rl, src/research, and src/trace. It found 48 instances, and the set is exactly Crew B's B-011 territory subset (which Crew F's census, F-002, subsumes): zero instances in the territory that the earlier lists missed, by this method. A row-by-row diff against Crew F's 206-row Appendix A table was NOT RUN by this crew; the adjacency method also cannot see wider declaration-to-memset separations, which is Crew F's stated pairing window, not this crew's.
+- **Proposed correction:** None beyond F-002's.
+- **Acceptance test:** None for this crew.
