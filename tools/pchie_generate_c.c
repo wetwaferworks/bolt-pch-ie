@@ -227,8 +227,7 @@ int PCHIE_TOOL_ENTRY(int argc, char **argv)
 	int rc = 1;
 	pchie_thread_pool *pool = NULL;
 	float *logits = NULL;
-	pchie_g4_backend be;
-	memset(&be, 0, sizeof be);
+	pchie_g4_backend be = {0};
 	pchie_g4_branch br = pchie_g4_new_branch();
 	pchie_buf piece;
 	pchie_buf_init(&piece);
