@@ -23,6 +23,9 @@
 #ifndef PCHIE_C_PET_SEAT_H
 #define PCHIE_C_PET_SEAT_H
 #define PCHIE_PET_SEAT_MIN_CAP 64
+/* Read chunk for pchie_pet_file_sha256 (F-008): a tunable resource size. The other
+ * literals in pet_seat.c are journal-format data (record tags, field widths). */
+#define PCHIE_PET_SEAT_FILE_CHUNK (8u << 20)
 #include "pchie_c/chain.h"
 #include "pchie_c/common.h"
 #include "pchie_c/metacognate.h"

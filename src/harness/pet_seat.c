@@ -293,7 +293,7 @@ bool pchie_pet_file_sha256(const char *path, uint8_t out[32], unsigned long long
 	if(!f) return false;
 	pchie_sha256_ctx s;
 	pchie_sha256_init(&s);
-	const size_t B = 8u << 20;
+	const size_t B = PCHIE_PET_SEAT_FILE_CHUNK;
 	unsigned char *buf = malloc(B);
 	if(!buf)
 	{
