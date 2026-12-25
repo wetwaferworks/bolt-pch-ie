@@ -19,9 +19,14 @@
  *      manufactured from thin evidence.
  *   4. KEEP        only after durable publication. pchie_promotion_commit
  *      performs it: the candidate bundle must verify PASS, the promotion
- *      authorization must be bound to the exact parent, candidate, trust
- *      policy, and generation, the incumbent must still be the expected
- *      parent, and the caller's publish step must complete durably. Any
+ *      authorization must be bound to the exact parent, candidate, and
+ *      trust policy (the three bindings re-checked against the candidate
+ *      bundle's own manifest, E-010), the incumbent must still be the
+ *      expected parent, and the caller's publish step must complete
+ *      durably. The generation id is NOT one of the checked bindings: no
+ *      manifest field carries it. It serves as the publication label and
+ *      registry record, and generation uniqueness is enforced separately
+ *      by publication's duplicate-generation refusal in run_close. Any
  *      failure leaves the verdict at ELIGIBLE (or NO_CHANGE on that path)
  *      with the blocking reason recorded: an eligible candidate is never
  *      silently promoted, and a blocked promotion is never silently dropped.
@@ -81,10 +86,14 @@ typedef struct
 pchie_promotion_verdict pchie_promotion_evaluate(
 	const pchie_promotion_evidence *ev, char *fault_reasons, size_t fault_cap, char *reason, size_t reason_cap);
 
-/* The durable-publication half of a promotion. The request binds the
- * authorization to one parent, one candidate, one trust policy, and one
- * generation; commit re-checks all four against the candidate bundle's own
- * manifest and the live incumbent before anything is published. */
+/* The durable-publication half of a promotion. The request names one
+ * parent, one candidate, one trust policy, and one generation; commit
+ * re-checks the first three against the candidate bundle's own manifest
+ * and the live incumbent before anything is published (E-010). The
+ * generation id is not re-checked against the manifest (no manifest field
+ * carries it); it is the publication label and registry record, and its
+ * uniqueness is enforced separately by publication's duplicate-generation
+ * refusal in run_close. */
 typedef struct
 {
 	pchie_promotion_verdict verdict; /* ELIGIBLE or NO_CHANGE */

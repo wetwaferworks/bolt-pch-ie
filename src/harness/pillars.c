@@ -419,7 +419,7 @@ static bool write_file_durable(const char *path, const pchie_buf *b)
 
 /* Push a folder's entries (here, a finished rename) to the disk. Best effort: some file
  * systems cannot sync a folder. Windows has no such step; MOVEFILE_WRITE_THROUGH covers it. */
-static void sync_parent_folder(const char *path)
+static bool sync_parent_folder(const char *path)
 {
 #if !defined(_WIN32)
 	char dir[1088];
@@ -434,7 +434,7 @@ static void sync_parent_folder(const char *path)
 		const size_t n = (size_t)(slash - path);
 		if(n == 0 || n >= sizeof dir)
 		{
-			if(n != 0) return;
+			if(n != 0) return false;
 			dir[0] = '/';
 			dir[1] = 0;
 		}
@@ -445,15 +445,15 @@ static void sync_parent_folder(const char *path)
 		}
 	}
 	const int fd = open(dir, O_RDONLY);
-	if(fd >= 0)
-	{
-		if(fsync(fd) != 0)
-		{ /* best effort */
-		}
-		close(fd);
-	}
+	if(fd < 0) return false;
+	/* E-003: the sync result is reported, not swallowed in a best-effort
+	 * branch; the caller (write_file_atomic) returns bool and propagates. */
+	bool ok = fsync(fd) == 0;
+	close(fd);
+	return ok;
 #else
 	(void)path;
+	return true;
 #endif
 }
 
@@ -482,8 +482,8 @@ static bool write_file_atomic(const char *path, const pchie_buf *b)
 		remove(tmp);
 		return false;
 	}
-	sync_parent_folder(path);
-	return true;
+	/* E-003: propagate a failed folder sync as a failed atomic write. */
+	return sync_parent_folder(path);
 }
 
 /* Read a whole file. NULL with *missing true: there is no such file. NULL with *missing

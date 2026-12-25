@@ -21,6 +21,8 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#else
+#include <io.h>
 #endif
 
 /* ---- small local helpers ---- */
@@ -631,7 +633,12 @@ static bool write_text_excl(const char *path, const char *text, bool secret, con
 		off += (size_t)w;
 	}
 	if(fsync(fd) != 0)
-	{ /* best effort on exotic filesystems */
+	{
+		/* E-003: a key file whose sync failed is not a durable key file;
+		 * report the failure instead of swallowing it. */
+		close(fd);
+		if(err) *err = "key file: sync failed";
+		return false;
 	}
 	if(close(fd) != 0)
 	{
@@ -646,7 +653,11 @@ static bool write_text_excl(const char *path, const char *text, bool secret, con
 		if(err) *err = "key file: cannot create (exists or bad path)";
 		return false;
 	}
-	bool ok = fputs(text, f) >= 0 && fclose(f) == 0;
+	/* E-013: commit the bytes to disk before close, the Windows
+	 * counterpart of the POSIX branch's fsync. */
+	bool ok = fputs(text, f) >= 0;
+	if(ok) ok = fflush(f) == 0 && _commit(_fileno(f)) == 0;
+	if(fclose(f) != 0) ok = false;
 	if(!ok && err) *err = "key file: write failed";
 	return ok;
 #endif
@@ -799,13 +810,36 @@ const char *pchie_trust_required_role(const pchie_trust_policy *p, const char *p
 		if(strcmp(p->reqs[i].profile, profile) == 0) return p->reqs[i].role;
 	return NULL;
 }
+/* C-004: total orders. The primary key alone leaves comparator-equal
+ * distinct entries at the mercy of qsort, which is not stable, so the digest
+ * could depend on input order when key ids or profiles repeat. The
+ * tie-breaks below walk the remaining fields in the same order the digest
+ * serializes them, so two entries compare equal only when they serialize
+ * identically... and identical serialization means the digest is the same
+ * either way. Policies without duplicates sort exactly as before, so their
+ * digests do not change. */
 static int cmp_trust_key_ptr(const void *a, const void *b)
 {
-	return strcmp((*(const pchie_trust_key *const *)a)->key_id, (*(const pchie_trust_key *const *)b)->key_id);
+	const pchie_trust_key *ka = *(const pchie_trust_key *const *)a;
+	const pchie_trust_key *kb = *(const pchie_trust_key *const *)b;
+	int c = strcmp(ka->key_id, kb->key_id);
+	if(c) return c;
+	c = strcmp(ka->role, kb->role);
+	if(c) return c;
+	c = memcmp(ka->pub, kb->pub, 32);
+	if(c) return c;
+	if(ka->revoked != kb->revoked) return ka->revoked ? 1 : -1;
+	if(ka->valid_from != kb->valid_from) return ka->valid_from < kb->valid_from ? -1 : 1;
+	if(ka->valid_to != kb->valid_to) return ka->valid_to < kb->valid_to ? -1 : 1;
+	return 0;
 }
 static int cmp_trust_req_ptr(const void *a, const void *b)
 {
-	return strcmp((*(const pchie_trust_require *const *)a)->profile, (*(const pchie_trust_require *const *)b)->profile);
+	const pchie_trust_require *ra = *(const pchie_trust_require *const *)a;
+	const pchie_trust_require *rb = *(const pchie_trust_require *const *)b;
+	int c = strcmp(ra->profile, rb->profile);
+	if(c) return c;
+	return strcmp(ra->role, rb->role);
 }
 bool pchie_trust_policy_digest(const pchie_trust_policy *p, uint8_t out[32])
 {
@@ -1162,8 +1196,44 @@ bool pchie_receipt_analyze_journal(const char *chainfile,
 	char *line = NULL;
 	size_t cap = 0;
 	ssize_t gn;
+	uint64_t total_bytes = 0;
 	while((gn = getline(&line, &cap, f)) >= 0)
 	{
+		/* E-005 caps: fail closed, distinctly, past any cap. No partial
+		 * analysis is presented as complete. */
+		if(gn > 0) total_bytes += (uint64_t)gn;
+		const char *cap_err = NULL;
+		if((uint64_t)gn > (uint64_t)PCHIE_RECEIPT_JOURNAL_MAX_LINE_BYTES)
+		{
+			snprintf(out->error, sizeof out->error,
+					 "journal exceeds PCHIE_RECEIPT_JOURNAL_MAX_LINE_BYTES (%d): one line is too long",
+					 PCHIE_RECEIPT_JOURNAL_MAX_LINE_BYTES);
+			cap_err = "journal: line exceeds PCHIE_RECEIPT_JOURNAL_MAX_LINE_BYTES";
+		}
+		else if(total_bytes > (uint64_t)PCHIE_RECEIPT_JOURNAL_MAX_BYTES)
+		{
+			snprintf(out->error, sizeof out->error,
+					 "journal exceeds PCHIE_RECEIPT_JOURNAL_MAX_BYTES (%d): file is too large",
+					 PCHIE_RECEIPT_JOURNAL_MAX_BYTES);
+			cap_err = "journal: total size exceeds PCHIE_RECEIPT_JOURNAL_MAX_BYTES";
+		}
+		else if(nl + 1 > (size_t)PCHIE_RECEIPT_JOURNAL_MAX_LINES)
+		{
+			snprintf(out->error, sizeof out->error,
+					 "journal exceeds PCHIE_RECEIPT_JOURNAL_MAX_LINES (%d): too many lines",
+					 PCHIE_RECEIPT_JOURNAL_MAX_LINES);
+			cap_err = "journal: line count exceeds PCHIE_RECEIPT_JOURNAL_MAX_LINES";
+		}
+		if(cap_err)
+		{
+			fclose(f);
+			free(line);
+			for(size_t i = 0; i < nl; ++i)
+				free(lines[i]);
+			free(lines);
+			if(err) *err = cap_err;
+			return false;
+		}
 		if(gn && line[gn - 1] == '\n') line[gn - 1] = 0;
 		size_t L = strlen(line);
 		if(L && line[L - 1] == '\r') line[L - 1] = 0;

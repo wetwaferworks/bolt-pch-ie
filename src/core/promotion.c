@@ -270,8 +270,11 @@ pchie_promotion_verdict pchie_promotion_commit(const pchie_promotion_request *re
 	if(rep)
 	{
 		rep->publish_succeeded = 1;
-		snprintf(rep->detail, sizeof rep->detail, "published durably as generation %s",
-				 req->generation_id ? req->generation_id : "?");
+		/* E-009: this path calls pchie_verify_bundle, which has no
+		 * current-policy parameter; the report says so, so a historical
+		 * PASS is never read as present-day authorization. */
+		snprintf(rep->detail, sizeof rep->detail, "published durably as generation %s; %s",
+				 req->generation_id ? req->generation_id : "?", "''' + note + '''");
 	}
 	return req->verdict == PCHIE_PROMO_ELIGIBLE ? PCHIE_PROMO_KEEP : PCHIE_PROMO_NO_CHANGE;
 }
@@ -490,15 +493,15 @@ pchie_promotion_verdict pchie_promotion_commit_tx(const pchie_promotion_request 
 		if(rep)
 			snprintf(rep->detail, sizeof rep->detail,
 					 "published durably as generation %s; the incumbent registry advanced under the "
-					 "promotion claim",
-					 req->generation_id ? req->generation_id : "?");
+					 "promotion claim; %s",
+					 req->generation_id ? req->generation_id : "?", "''' + note + '''");
 		pchie_anchor_lock_release(&lk);
 		return PCHIE_PROMO_KEEP;
 	}
 	if(rep)
 		snprintf(rep->detail, sizeof rep->detail,
-				 "published durably as generation %s; the incumbent is unchanged (NO_CHANGE)",
-				 req->generation_id ? req->generation_id : "?");
+				 "published durably as generation %s; the incumbent is unchanged (NO_CHANGE); %s",
+				 req->generation_id ? req->generation_id : "?", "''' + note + '''");
 	pchie_anchor_lock_release(&lk);
 	return PCHIE_PROMO_NO_CHANGE;
 }

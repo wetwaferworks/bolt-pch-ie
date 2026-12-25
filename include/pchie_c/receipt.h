@@ -27,6 +27,12 @@
 #define PCHIE_RECEIPT_MAX_FIELDS 64
 #define PCHIE_RECEIPT_MAX_STR 1024
 #define PCHIE_RECEIPT_MAX_BYTES 4096
+/* E-005 (audit fixes round): caps for pchie_receipt_analyze_journal, sized in
+ * the family of the tree's existing caps and modeled on the bolt-vsr CONF-3
+ * caps (CITED). Past any cap the analysis fails closed with the cap named. */
+#define PCHIE_RECEIPT_JOURNAL_MAX_LINES 20000
+#define PCHIE_RECEIPT_JOURNAL_MAX_LINE_BYTES 8192
+#define PCHIE_RECEIPT_JOURNAL_MAX_BYTES 16777216
 #define PCHIE_RECEIPT_PROFILE_BUNDLE "PCRC-BUNDLE/1"
 /* The certified research profile (packet Amendment 1): a manifest profile from
  * docs/Run-Manifest-Schema-v1.md that the producer carries into the receipt's PROFILE
@@ -155,9 +161,16 @@ void pchie_ed_key_free(pchie_ed_key *k);
 bool pchie_ed_sign(const pchie_ed_key *k, const uint8_t *msg, size_t n, uint8_t sig[64]);
 bool pchie_ed_verify(const uint8_t pub[32], const uint8_t *msg, size_t n, const uint8_t sig[64]);
 
-/* Key files (schema Section 4). The secret file is written mode 0600 and
- * refuses a path whose existing parent chain cannot be created. The git-tree
- * refusal lives in the keygen tool, not here. */
+/* Key files (schema Section 4). The secret file refuses a path whose
+ * existing parent chain cannot be created. The git-tree refusal lives in
+ * the keygen tool, not here.
+ * Permissions and sync, per platform (E-013): on POSIX the secret file is
+ * created mode 0600 and fsynced before close. On Windows the file is
+ * created exclusively and _commit is called before close, but NO
+ * restrictive ACL is applied: the file inherits the containing
+ * directory's default ACL, so the 0600 guarantee does NOT hold on
+ * Windows and operators must place secret keys in a directory whose ACL
+ * they control. Windows verification is BLOCKED (no Windows host). */
 bool pchie_ed_key_write(const char *path, const pchie_ed_key *k, const char *role, const char **err);
 bool pchie_ed_key_read(const char *path, pchie_ed_key *k, char *role_out, size_t role_cap, const char **err);
 bool pchie_ed_pub_write(const char *path, const uint8_t pub[32], const char *role, const char **err);
