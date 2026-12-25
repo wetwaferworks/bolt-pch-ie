@@ -377,8 +377,7 @@ bool pchie_option_add(pchie_option_registry *r, const pchie_option_spec *s)
 pchie_option_result
 pchie_run_option(const pchie_option_spec *spec, const pchie_belief *b, const int32_t *reject, size_t n_reject)
 {
-	pchie_option_result r;
-	memset(&r, 0, sizeof r);
+	pchie_option_result r = {0};
 	r.start = b->pose;
 	if(!spec->can_start || !spec->can_start(b))
 	{
@@ -590,8 +589,7 @@ int32_t pchie_apply_verdict(int32_t prior_q20, pchie_verifier_result vr, pchie_v
 }
 pchie_rl_proposal pchie_stub_symbolic_propose(const pchie_belief *b)
 {
-	pchie_rl_proposal p;
-	memset(&p, 0, sizeof p);
+	pchie_rl_proposal p = {0};
 	p.src = PCHIE_PSRC_SYMBOLIC;
 	p.rationale_label = "STUB_AWAITING_JD_REVIEW";
 	const pchie_action_mask m = pchie_belief_mask(b);
@@ -763,8 +761,7 @@ static bool parse_tuple_line(const char *line, pchie_decision_tuple *t, uint8_t 
 }
 pchie_tuple_verify_result pchie_verify_tuple_log(const char *path, const char *expected_head_hex)
 {
-	pchie_tuple_verify_result r;
-	memset(&r, 0, sizeof r);
+	pchie_tuple_verify_result r = {0};
 	FILE *f = fopen(path, "rb");
 	if(!f)
 	{
