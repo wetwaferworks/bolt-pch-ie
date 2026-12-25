@@ -352,6 +352,8 @@ bool pchie_joined_checkpoint(pchie_joined_stepback *j,
 							 const pchie_hash_chain *kv_chain,
 							 const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	*err = "";
 	const pchie_puct_search *P = &s->puct;
 	if(P->n_nodes == 0)
@@ -408,6 +410,8 @@ bool pchie_joined_step_back(pchie_joined_stepback *j,
 							pchie_hash_chain *kv_chain,
 							const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	*err = "";
 	if(label >= j->n_ckpts || !j->ckpts[label].valid)
 	{
@@ -1176,6 +1180,8 @@ bool pchie_ncm_span_propose(pchie_nemo_model *m,
 							pchie_ncm_list *out,
 							const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	pchie_ncm_list_clear(out);
 	*err = "";
 	if(branches <= 0 || span_len <= 0 || span_len > (int)PCHIE_NCM_MAX_SPAN)
