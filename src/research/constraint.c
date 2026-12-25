@@ -18,8 +18,7 @@
 
 pchie_gate_answer pchie_gate_door_solve(const pchie_trace_l1_task *task)
 {
-	pchie_gate_answer a;
-	memset(&a, 0, sizeof a);
+	pchie_gate_answer a = {0};
 	a.component = "";
 	const char *names[] = {PCHIE_DIVIDOR_NAME, PCHIE_MULTIPLEXOR_NAME};
 	for(int i = 0; i < 2; ++i)
@@ -1010,8 +1009,7 @@ static bool own_propose(void *ctx, const pchie_thought *parent, uint32_t breadth
 			if(u64_has(c->sight->pits, c->sight->n_pits, pchie_place_key(x + pchie_move_dx(m), y + pchie_move_dy(m))))
 				continue;
 			if(pass == 0 && m == back) continue;
-			pchie_thought t;
-			memset(&t, 0, sizeof t);
+			pchie_thought t = {0};
 			t.id = parent->id;
 			t.parent = parent->parent;
 			t.depth = parent->depth;
@@ -1082,8 +1080,7 @@ bool pchie_own_map_tree(const pchie_expmap *map,
 						pchie_tot_result *res)
 {
 	own_tot_ctx c = {.map = map, .sight = sight, .o = *o, .door_opened = door_opened};
-	pchie_thought root;
-	memset(&root, 0, sizeof root);
+	pchie_thought root = {0};
 	root.text = calloc(1, 1);
 	if(!root.text) return false;
 	const bool ok = pchie_tot_run(cfg, &root, own_propose, &c, own_evaluate, &c, jobs, res);
