@@ -137,6 +137,11 @@ bool pchie_nemo_forward(pchie_nemo_model *m, pchie_g4_branch *b, int32_t token, 
 	const pchie_g4_config *c = &m->g.cfg;
 	const int D = c->d_model, NP = c->n_layer * c->d_ple;
 	pchie_thread_pool *pool = m->ext ? m->ext : m->pool; /* set_dispatcher routes the forward's workers */
+	if(!m->loaded)
+	{
+		pchie_err_set(err, "model not loaded");
+		return false;
+	}
 	memset(m->residual, 0, sizeof(float) * (size_t)D);
 	memset(m->ple, 0, sizeof(float) * (size_t)NP);
 	if(!pchie_g4_begin_token(&m->g, b, err) || !pchie_g4_embed(&m->g, token, m->residual, m->ple, err) ||
