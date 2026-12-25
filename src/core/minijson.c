@@ -659,6 +659,7 @@ const char *mj_str_or(const mj_value *v, const char *key, const char *dflt)
 char *mj_quote(const char *s, size_t len, size_t *out_len)
 {
 	static const char hex[] = "0123456789abcdef";
+	if(len > (SIZE_MAX - 3) / 6) return NULL; /* A-010: len * 6 + 3 would wrap */
 	char *o = malloc(len * 6 + 3);
 	if(!o) return NULL;
 	size_t n = 0;
