@@ -87,8 +87,7 @@ pchie_puct_edge pchie_puct_edge_make(int32_t token, uint32_t prior_q20)
 }
 static pchie_puct_node node_default(void)
 {
-	pchie_puct_node n;
-	memset(&n, 0, sizeof n);
+	pchie_puct_node n = {0};
 	n.parent = PCHIE_PUCT_NONE;
 	n.tree_node = PCHIE_PUCT_NONE;
 	return n;
@@ -478,8 +477,7 @@ double pchie_logit_stats_log_prob(const pchie_logit_stats *st, int32_t token)
 
 pchie_leaf_context pchie_leaf_context_default(void)
 {
-	pchie_leaf_context c;
-	memset(&c, 0, sizeof c);
+	pchie_leaf_context c = {0};
 	c.gate_pass = true;
 	return c;
 }
