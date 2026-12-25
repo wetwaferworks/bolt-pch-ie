@@ -2,6 +2,7 @@
  * See include/pchie_c/run_close.h for the contract. MIT License. */
 #include "pchie_c/run_close.h"
 #include "pchie_c/sha256.h"
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -479,10 +480,16 @@ bool pchie_bundle_publish_generation(const char *root,
 	}
 	/* Staging name carries a nonce so a retry after an interrupted attempt
 	 * never collides with the orphan it left behind. */
-	static unsigned counter = 0;
+	/* D-005: the nonce counter is a C11 atomic (the tree's own idiom, see
+	 * gate.c), so two threads in one process never draw the same nonce
+	 * from shared mutable state. Cross-process separation still comes
+	 * from the pid term below; the publication root's single-writer
+	 * contract is stated in run_close.h. */
+	static atomic_uint counter = 0;
 	uint8_t nonce[8];
 	{
-		uint64_t mix = (uint64_t)(uintptr_t)&counter ^ ((uint64_t)++counter << 32);
+		const unsigned drawn = atomic_fetch_add_explicit(&counter, 1u, memory_order_relaxed) + 1u;
+		uint64_t mix = (uint64_t)(uintptr_t)&counter ^ ((uint64_t)drawn << 32);
 #ifndef _WIN32
 		mix ^= (uint64_t)getpid() << 16;
 #endif

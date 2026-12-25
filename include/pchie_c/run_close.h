@@ -38,6 +38,18 @@
  *    library is the harness-side close protocol every ratchet-journal run
  *    path uses, wired into the receipt producer tool.
  *
+ *    Concurrency contract (D-005): the publication root is SINGLE-WRITER.
+ *    One process at a time may publish or adopt generations against a
+ *    given root; concurrent publishers or adopters against one root are
+ *    out of contract. (The promotion transaction is the serialized path:
+ *    pchie_promotion_commit_tx holds the incumbent claim across publish.)
+ *    Within one process the staging nonce counter is atomic, so two
+ *    threads staging different generations never draw the same staging
+ *    directory; that removes the in-process nonce race only, and does
+ *    not widen the contract: the duplicate check and the CURRENT write
+ *    remain a check-then-act pair that the single-writer contract, not a
+ *    lock, protects.
+ *
  * 2. Generation-directory publication (C1-A02, adopted, not optional).
  *    pchie_bundle_publish_generation stages the bundle members into
  *    <root>/.staging-<id>-<nonce>, verifies the STAGED copy with
