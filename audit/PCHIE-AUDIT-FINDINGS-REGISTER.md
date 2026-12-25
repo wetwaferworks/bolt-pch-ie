@@ -584,3 +584,119 @@ Full text and evidence: the crew findings and report files held by the coordinat
 - **Ruling applied by Crew E throughout:** battery results are CITED when they describe the shared C1 substrate's design intent or a fix whose presence or absence was verified independently in this tree (see E-005 and E-006, where the bolt-vsr fixes are absent here), and are never restated as PASS for this tree. This tree's own verification test files (tests/test_receipt.c, tests/test_c1_integration.c, tests/test_c1_refinements.c, tests/test_anchor_recovery.c, tests/test_anchor_verifier.c, tests/test_anchor_unit.c, tests/test_gate1_crash_recovery.c, tests/test_gate3_journal_tampering.c) exist but were not executed by this crew: NOT RUN.
 - **Proposed correction:** None. This entry exists so no later report converts the battery into a claim about main.
 - **Acceptance test:** None (informational).
+
+## Crew A findings: memory safety and computational correctness (landed 2026-12-24)
+
+Full text and evidence: PCHIE-MEMORY-SAFETY-REPORT.md and the crew findings file held by the coordinator. Count: 12 findings. Critical 0, High 1, Medium 6 (1 Suspected), Low 4 (3 Suspected), Informational 1. Confirmed 8, Suspected 4. Tool passes on the crew's own scratch copy (make -j2, MJ_HEMI=none): baseline build PASS (gcc 13.3, -Wall -Wextra -Werror, zero warnings); extra-diagnostics pass COMPLETED (110 warnings: 5 -fanalyzer warnings examined and dispositioned as false positives with reasons, recorded in the crew findings; the conversion-warning output produced no confirmed defect); ASan+UBSan build of the library and all 58 CORE_TESTS: 57 of 58 tests PASS with no sanitizer report; test_anchor_recovery NOT RUN to completion under ASan (reached CASE 10, all PASS lines, no sanitizer report, inside a 600 s window; the baseline build's same test also exceeds 120 s, so it is long-running by design; recorded as NOT RUN to completion, not a pass). Clang static analyzer NOT RUN; ThreadSanitizer NOT RUN (Crew D's workstream, which will verify or refute its availability); standalone fuzz campaign NOT RUN; full make test NOT RUN (reasons in the crew report). Three of the findings below (A-001, A-002, A-003) were reproduced at runtime under the sanitizers, the strongest evidence class this audit produces.
+
+### A-001: KV write path has no layer bound check; out-of-bounds heap write through the public API
+
+- **Classification:** High
+- **Status:** Confirmed (code reading plus ASan reproducer)
+- **Location:** src/runtime/kv_pool.c:296 to 301 (static kv_write), reached from pchie_kv_k_write (:302 to 305) and pchie_kv_v_write (:306 to 309); offset math at :290 to 294
+- **Affected behavior:** kv_write validates the token position but never checks layer against p->layers. The read path in the same file does (kv_read, :311 to 324, check at :313; see also Crew B's B-003 for kv_read's err side), and the header states the contract for reads (include/pchie_c/kv_pool.h:79). The write functions' header comment (:76 to 78) promises "NULL on failure" but no layer failure exists. A layer at or past p->layers yields an offset past the page end; on the last page, past the arena allocation, and the caller writes floats through the returned pointer into unowned heap.
+- **Evidence:** ASan reproducer (pool: layers 2, kv_heads 1, head_dim 4, max_pages 1; arena 1024 bytes): pchie_kv_k_write(&p, &t, 7, 0) returned non-NULL; ASan reported a heap-buffer-overflow WRITE of size 4, 2560 bytes after the 1024-byte region allocated at src/runtime/kv_pool.c:16. No in-tree caller was found passing an unchecked layer; the defect is in the public function's contract asymmetry with the read path.
+- **Proposed correction:** In kv_write, refuse layer >= p->layers exactly as kv_read does (set p->err, return NULL) before the position check runs.
+- **Acceptance test:** Unit test calling both write functions with layer == p->layers and layer == UINT32_MAX on a small pool, requiring NULL plus a set error, under ASan with no report; test_kv_ownership and test_glimmer_kv_reused still pass.
+
+### A-002: pchie_kv_page_checksum indexes the arena with an unchecked page id
+
+- **Classification:** Medium
+- **Status:** Confirmed (code reading plus ASan reproducer)
+- **Location:** src/runtime/kv_pool.c:338 to 348 (faulting read at :346)
+- **Affected behavior:** The page parameter indexes &p->arena[(size_t)page * p->page_floats] with no check against 0 <= page < max_pages and no liveness check. A negative page reads before the arena; a page past max_pages reads past it.
+- **Evidence:** ASan reproducer with a 4-page pool: pchie_kv_page_checksum(&p, -1) produced a SEGV on READ at src/runtime/kv_pool.c:346.
+- **Proposed correction:** Validate page at entry and return a defined sentinel for an invalid page.
+- **Acceptance test:** Unit test calling with -1 and with max_pages on a live pool under ASan/UBSan, requiring no sanitizer report and the documented sentinel.
+
+### A-003: pchie_kv_page_of reads the page table with no bounds check
+
+- **Classification:** Medium
+- **Status:** Confirmed (code reading plus UBSan reproducer)
+- **Location:** src/runtime/kv_pool.c:295
+- **Affected behavior:** `return t->pages[pos / PCHIE_KV_PAGE_TOKENS];` never checks the index against t->n. On an empty table t->pages is NULL and the function loads through a null pointer; on a shorter table it reads out of bounds. The sibling kv_read checks the same index against t->n (:313).
+- **Evidence:** UBSan reproducer on a freshly initialized empty table: pchie_kv_page_of(&t, 0) produced "runtime error: load of null pointer of type 'int32_t'" at src/runtime/kv_pool.c:295.
+- **Proposed correction:** Return -1 (the file's released sentinel for "no page") when the index is out of range.
+- **Acceptance test:** Unit test on an empty table and past the end of a populated table under ASan/UBSan, requiring -1 and no sanitizer report.
+
+### A-004: pchie_kv_cow_clone increments reference counts for unchecked block ids, and leaks the references if the copy fails
+
+- **Classification:** Medium
+- **Status:** Confirmed (code reading; no runtime reproducer run)
+- **Location:** src/core/spine.c:273 to 283; the unchecked increment at :276; the un-rolled-back failure return at :278 to 282
+- **Affected behavior:** Two defects in one function. (1) parent is caller-supplied; no entry is checked against kv->max_blocks, so an out-of-range block id writes outside the ref_count array. The sibling implementation validates every page id first (src/runtime/kv_pool.c:141 to 198). (2) All increments happen before the table copy; if the copy fails on allocation, the function returns false with the increments in place, permanently leaking those references. In-tree callers pass pool-built tables (for example src/core/spine.c:400), so no in-tree trigger was established; the exposure is the public contract.
+- **Proposed correction:** Validate every parent->v[i] < kv->max_blocks before incrementing any count (fail with no mutation), and on copy failure decrement exactly the references taken.
+- **Acceptance test:** Unit test cloning a table with an out-of-range block id under ASan (refusal, no report), and a fault-injection clone failing the copy allocation, verifying the free-block count is unchanged.
+
+### A-005: pchie_kv_cow_release indexes ref_count with an unchecked block id
+
+- **Classification:** Medium
+- **Status:** Confirmed (code reading; no runtime reproducer run)
+- **Location:** src/core/spine.c:328 to 338; unchecked reads and writes at :333 and :338
+- **Affected behavior:** Release detects a zero ref count (double release) but an out-of-range block id indexes ref_count out of bounds for both the check and the decrement. Same exposure class as A-004, in the release entry point.
+- **Proposed correction:** Refuse b >= kv->max_blocks with kv_fail before indexing, consistent with A-004.
+- **Acceptance test:** Unit test releasing a table containing an out-of-range block id under ASan, requiring a clean failure and no sanitizer report.
+
+### A-006: pchie_vtree_append_child indexes the node array with an unchecked parent id
+
+- **Classification:** Medium
+- **Status:** Confirmed (missing check verified by reading; no in-tree caller passes an invalid parent)
+- **Location:** src/core/spine.c:206 to 232; unchecked uses at :221, 223, 226
+- **Affected behavior:** parent indexes t->nodes without a parent < t->n_nodes check; an invalid parent reads and writes outside the nodes array. The same file validates fork_id before indexing elsewhere (src/core/spine.c:170 to 182).
+- **Proposed correction:** Return PCHIE_INVALID_ID when parent >= t->n_nodes, before any indexing.
+- **Acceptance test:** Unit test calling with parent == t->n_nodes under ASan, requiring PCHIE_INVALID_ID and no sanitizer report.
+
+### A-007: pchie_puct_priors_from_logits: unvalidated temperature and logits can put NaN into a float-to-integer conversion (undefined behavior)
+
+- **Classification:** Medium
+- **Status:** Suspected (trigger depends on caller-supplied values; no in-tree caller shown to pass a bad value)
+- **Location:** src/core/search.c:168 to 199; inv_t at :187 (1.0f / temp); the conversion at :196
+- **Affected behavior:** The function validates n and K but not temp or the logits. temp == 0 makes inv_t +inf and the maximal logit's term NaN (0 * inf); a NaN logit propagates through pchie_exp_det (include/pchie_c/g4_kernels.h:152) into the sum, and converting NaN to uint32_t at :196 is undefined behavior in C. A related unguarded caller temperature sits at src/core/search.c:418.
+- **Proposed correction:** Refuse when temp is not finite and positive or when any selected logit is not finite; or clamp the probability ratio into [0, 1] before conversion.
+- **Acceptance test:** Unit tests with temp = 0, temp = NaN, and a NaN logit under UBSan with -fsanitize=float-cast-overflow added, requiring a defined result and no report.
+
+### A-008: Public functions that dereference string arguments with no NULL guard, where siblings guard
+
+- **Classification:** Low
+- **Status:** Confirmed (missing guards verified by reading; whether NULL is a legal input is a contract question owned by Crew B's workstream)
+- **Locations:** src/core/chain.c:55 (pchie_bytes_put_str, strlen unguarded; also reached via pchie_bytes_put_lp, :76 to 84); src/core/chain.c:220 to 222 (pchie_is_ratchet_generation, strcmp unguarded; its sibling pchie_parse_chain_generation at :751 to 753 handles NULL explicitly); src/core/chain.c:793 (pchie_chain_verify, memcmp runs when expected_len > 0 even if expected_head is NULL); src/runtime/gguf.c:352 to 354 and :669 to 671 (strlen unguarded); src/core/minijson.c:635 to 638 (mj_get, strlen(key) unguarded)
+- **Affected behavior:** A NULL argument crashes (or is UB) instead of producing the error return these APIs otherwise provide. No in-tree caller was found passing NULL in this territory.
+- **Proposed correction:** Add NULL guards returning each function's existing failure value, or document non-null as a header precondition with Crew B owning the contract decision.
+- **Acceptance test:** Unit tests calling each function with NULL under ASan/UBSan, requiring the documented failure value and no sanitizer report.
+
+### A-009: pchie_g4_tok_load failure exits leave tokenizer allocations in place
+
+- **Classification:** Low
+- **Status:** Suspected (the memory stays reachable through the tokenizer struct and is reclaimed if the caller calls pchie_g4_tok_free; it is a leak only for a caller treating a failed load as terminal, which the function does not rule out)
+- **Location:** src/runtime/g4_tokenizer.c:116 to 212; allocations at :121, 130, 133, 134; unguarded failure exits at :171 to 172 and :206 to 207; the oom label at :210 also returns without freeing
+- **Affected behavior:** Incomplete error-path cleanup inside the function, inconsistent with the file's own pattern (the function begins by calling pchie_g4_tok_free(t) at :118, so a second load is safe; a caller that frees the model without the tokenizer free leaks the three allocations).
+- **Proposed correction:** Route post-allocation failure exits through a cleanup calling pchie_g4_tok_free(t), or document in the header that a failed load still requires pchie_g4_tok_free.
+- **Acceptance test:** A test loading a fixture with an out-of-range bos id under LeakSanitizer, dropping the tokenizer without pchie_g4_tok_free, requiring no leaked blocks attributed to the load (or, if the documented contract is chosen, the header text is the deliverable).
+
+### A-010: mj_quote size computation can overflow for very large inputs
+
+- **Classification:** Low
+- **Status:** Suspected (no reachable in-tree input established; the two in-tree callers pass strlen-bounded strings and sit outside this territory)
+- **Location:** src/core/minijson.c:659 to 663 (`malloc(len * 6 + 3)`)
+- **Affected behavior:** For len > (SIZE_MAX - 3) / 6 the multiplication wraps, malloc under-allocates, and the escaping loop writes past the buffer. Not reachable with any string that fits in memory alongside a 6x buffer on this bench; recorded because the function is public and takes len from its caller.
+- **Proposed correction:** Refuse len > (SIZE_MAX - 3) / 6 at entry (return NULL).
+- **Acceptance test:** Unit test calling mj_quote with len == SIZE_MAX/6 + 1 and a short buffer under ASan, requiring NULL and no write.
+
+### A-011: pchie_kv_pool_init free-list fill truncates max_pages through an int32_t cast
+
+- **Classification:** Low
+- **Status:** Suspected (requires max_pages > INT32_MAX, far beyond any sane pool)
+- **Location:** src/runtime/kv_pool.c:28 to 29
+- **Affected behavior:** For max_pages > INT32_MAX the cast wraps, the fill loop runs for the wrong range or not at all, and the pool is left with n_free inconsistent with max_pages while the arrays were allocated at full size.
+- **Proposed correction:** Refuse max_pages > INT32_MAX at entry, before any large allocation is attempted.
+- **Acceptance test:** Unit test calling pchie_kv_pool_init with max_pages == (uint32_t)INT32_MAX + 1, requiring false before allocation.
+
+### A-012: Declare-then-memset rule leads in Crew A territory (JD's rule)
+
+- **Classification:** Informational (rule violation leads; no behavioral defect claimed for any site)
+- **Status:** Confirmed (every site verified by reading its declaration and memset or init line in context)
+- **A-012a, direct declare-then-memset, 32 sites (declaration line, memset line):** src/core/htn.c: 119, 120; 566, 567. src/core/ncm.c: 285, 286 (the seed instance, JD-F8; census row M-012). src/core/pch_stack.c: 382, 383; 899, 900; 1081, 1082; 1110, 1111; 1225, 1226. src/core/receipt.c: 985, 986; 1048, 1049. src/core/rl_flags.c: 11, 12; 62, 63; 190, 191. src/core/search.c: 89, 90; 475, 476. src/ternary/pchie_gguf_reader.c: 322, 324; and 316, 332 (gguf_reader reader, a wider separation). src/ternary/pchie_safetensors_json.c: 630, 631. src/ternary/pchie_ternary_convert.c: 267, 273; 268, 274. src/ternary/pchie_ternary_convert_nocuda.c: 12, 13. src/ternary/pchie_ternary_pack.c: 860, 872. src/neml/neml.c: 65, 66; 81, 82; 114, 115; 207, 208; 291, 292. src/maze/gauntlet.c: 144, 145. src/maze/headless_maze.c: 415, 416; 549, 550; 815, 816; 1257, 1258. Method note: the territory grep for the memset(&name, 0, sizeof name) forms returned 33 lines; one (src/ternary/pchie_safetensors_json.c:562) is a memset of an array element through a pointer and is not a declare-then-memset site, leaving exactly 32. All 32 sit inside Crew F's census (F-002) under its wider pairing method.
+- **A-012b, declare-then-init-call, 40 verified sites (declaration line, init call line, function):** a bare local declaration followed within 4 lines by a call to an init or clear function whose definition memsets its pointer parameter (47 such functions identified in territory; the count is a verified lower bound for the pattern). src/core/chain.c: 303, 304 and 479, 480 (pchie_bytes_init). src/core/htn.c: 731, 732 (pchie_htn_decomposition_init). src/core/mcts.c: 61, 62; 96, 97; 136, 137; 187, 188 (pchie_bytes_init). src/core/minijson.c: 473, 474; 528, 529 (value_init). src/core/pch_stack.c: 305, 306 (pchie_puct_init); 754, 755 (pchie_ncm_list_init); 867, 868 (pchie_puct_pick_init); 1073, 1074 (pchie_chain_init_fnv). src/core/receipt.c: 448, 449; 834, 835; 1489, 1490; 1914, 1915 (pchie_bytes_init); 1214, 1215 (pchie_ratchet_genesis_init); 1592, 1593 (pchie_manifest_init); 1662, 1663 (pchie_receipt_init). src/core/run_close.c: 119, 120 (pchie_bytes_init). src/core/run_manifest.c: 379, 380; 392, 393; 635, 636; 664, 665 (pchie_bytes_init). src/core/spine.c: 423, 424 (pchie_vtree_init). src/neml/neml_io.c: 781, 782; 963, 964 (jv_init); 1216, 1217; 1291, 1292; 1367, 1368; 1422, 1423 (pchie_neml_loaded_init); 1612, 1613 (pchie_neml_ring_clear). src/maze/budget_harness.c: 116, 117; 159, 160; 227, 228 (pchie_maze_result_init). src/maze/gauntlet.c: 246, 247; 315, 316 (pchie_maze_result_init). src/maze/headless_maze.c: 904, 905 (pchie_puct_pick_init); 1273, 1274 (pchie_neml_receipt_info_init).
+- **Category note (coordinator):** A-012b is OUTSIDE Crew F's census scope by F's stated method, which deliberately excluded pointer-target memsets and the *_init idiom. Whether an init call on the line after a bare declaration violates JD's rule (whose letter requires initialization AT declaration) or is an accepted idiom is a disposition question for JD at Phase 6; this entry records the sites so the question reaches him with exact locations. A-012a's 32 sites need no such judgment: they are direct instances inside the F-002 census.
+- **Proposed correction:** Convert each site to JD's exemplar form in a separate formatting commit, per the directive's separation of formatting from functional corrections (disposition of the A-012b category first, per the note above).
+- **Acceptance test:** Tree builds under the project Makefile and the core battery passes unchanged; the census for the two patterns returns zero in territory (A-012b contingent on JD's disposition).

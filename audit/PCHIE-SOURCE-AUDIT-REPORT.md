@@ -13,6 +13,7 @@ Credit: Elfie, Grok Bot, Gizmo. Directive by Gizmo; Christmas-audit seed finding
 
 ## Status summary (unfavorable items first)
 
+- The KV pool and variation-tree code carries a family of unchecked-index defects (Crew A): the KV write path never checks the layer argument and an out-of-range write through the public API was REPRODUCED under AddressSanitizer as a heap-buffer-overflow write 2560 bytes past the arena (A-001, High); the page checksum and page-table read in the same file were likewise reproduced faulting (A-002, A-003, Medium). The read paths in the same files do check; the write and accessor paths do not.
 - The cross-machine training parity gate of 2026-12-24 FAILED and is preserved in the register as a historical determinism finding (C-001). Evaluation parity is bit-exact; training parity is not. Detail in PCHIE-DETERMINISM-AUDIT.md.
 - Windows durability stands UNRESOLVED at this commit, and worse than its prior framing (Crew E, E-001 and E-002, both High): the durable-write primitive ends in a bare rename() that cannot replace an existing file on Windows, so on that platform the signing key, the CURRENT pointer, and the incumbent registry can each be written once and never advanced; directory sync is a no-op off POSIX. No Windows host test exists; the platform case stays BLOCKED.
 - The Stage 5 VSR acceptance battery does NOT transfer to this tree as PASS (Crew E, E-019): the battery ran against the bolt-vsr worktree, every compared territory file differs here, whole battery modules are absent from this tree, and the CONF-1, CONF-2, and CONF-3 fixes are verified absent here (E-005, E-006). Battery results are CITED in this audit, never restated as PASS for main. This tree's own verification suites were inventoried by Crew E but not executed: NOT RUN in that workstream.
@@ -145,6 +146,19 @@ Waves: Wave 1 is crews A, B, E, F (disjoint territories). Wave 2 is crews C, D, 
 
 (Assembled from the workstream crew reports as they land. Each workstream section names the tools that ran, the tools that were BLOCKED and why, and points into the findings register. Tool output is treated as a lead, never as a confirmed defect.)
 
+### Workstream A: Memory safety and computational correctness (landed 2026-12-24)
+
+Deliverable: PCHIE-MEMORY-SAFETY-REPORT.md. Findings A-001 to A-012 in the register: 12 findings, Confirmed 8, Suspected 4. Critical 0, High 1, Medium 6, Low 4, Informational 1. Tool passes on the crew's scratch copy: baseline build PASS (zero warnings under -Werror); extra-diagnostics pass COMPLETED (110 warnings; the 5 -fanalyzer warnings were each examined and dispositioned as false positives with reasons in the crew findings; no confirmed defect came from the conversion warnings); ASan+UBSan build of the library and all 58 core tests, 57 of 58 PASS clean, test_anchor_recovery NOT RUN to completion under ASan (long-running by design; reached CASE 10 with all PASS lines and no sanitizer report inside 600 s). Clang static analyzer NOT RUN; ThreadSanitizer NOT RUN (Crew D's workstream); standalone fuzz campaign NOT RUN; full make test NOT RUN.
+
+Headline results, most serious first:
+
+- A-001 (High, Confirmed, reproduced): the KV write path (pchie_kv_k_write and pchie_kv_v_write, src/runtime/kv_pool.c:296 to 309) never checks the layer argument against the pool's layer count, although the read path in the same file does (:313) and the header promises the contract for reads. Under ASan, a write through the pointer returned for layer 7 of a 2-layer, 1-page pool is a heap-buffer-overflow write 2560 bytes past the 1024-byte arena.
+- A-002 and A-003 (Medium, Confirmed, reproduced): pchie_kv_page_checksum indexes the arena with an unchecked page id (page = -1 segfaults at kv_pool.c:346 under ASan); pchie_kv_page_of reads the page table with no bound check (UBSan reports a null-pointer load at kv_pool.c:295 on an empty table).
+- A-004, A-005, A-006 (Medium, Confirmed): the copy-on-write and variation-tree code in src/core/spine.c indexes caller-supplied block and parent ids without range checks (ref_count increments at :276, release at :333 and :338, node indexing at :221 to 226), and the clone path leaks the references it took if its copy then fails. The sibling implementation in kv_pool.c validates the same class of ids; spine.c does not.
+- A-007 (Medium, Suspected): an unvalidated temperature or NaN logit can put NaN into a float-to-uint32 conversion (undefined behavior) in pchie_puct_priors_from_logits (src/core/search.c:196).
+- Also recorded: a family of public functions dereferencing string arguments with no NULL guard where siblings guard (A-008, Low, Confirmed; the contract decision is Crew B's); tokenizer load failure exits deferring cleanup to the caller (A-009, Low, Suspected); an mj_quote size overflow reachable only near SIZE_MAX (A-010, Low, Suspected); a free-list fill truncating max_pages through an int32 cast (A-011, Low, Suspected); and the territory memset leads (A-012, Informational): 32 direct declare-then-memset sites inside Crew F's census, plus 40 declare-then-init-call sites that sit outside the census's stated scope, whose disposition under JD's rule is flagged for JD at Phase 6.
+- Clean-verified areas, recorded because a clean verdict is also evidence: the two GGUF readers, the MiniJson parser, the source-capture verifier, and the NEML journal parser bound-check counts, lengths, and offsets against file size before allocating, check allocation results, and clean up on error paths, to a high standard.
+
 ### Workstream B: API contracts and error handling (landed 2026-12-24)
 
 Deliverable: PCHIE-API-CONTRACT-REVIEW.md. Findings B-001 to B-013 in the register: 13 findings, all Confirmed. Critical 0, High 2, Medium 4, Low 5, Informational 2. No builds were run by this crew (read-only inspection and censuses); no tool lines are BLOCKED for this workstream.
@@ -188,7 +202,7 @@ Further headline results: the ratchet journal writer never syncs and its stdio r
 | PCHIE-AUDIT-FINDINGS-REGISTER.md | Live; seeded with JD's Christmas-audit findings, crew findings appended |
 | PCHIE-API-CONTRACT-REVIEW.md | First pass landed (Crew B, 2026-12-24) |
 | PCHIE-DETERMINISM-AUDIT.md | First pass from Crew C |
-| PCHIE-MEMORY-SAFETY-REPORT.md | First pass from Crew A |
+| PCHIE-MEMORY-SAFETY-REPORT.md | First pass landed (Crew A, 2026-12-24) |
 | PCHIE-BENCHMARK-READINESS-REPORT.md | PENDING (later phase; not fabricated by Phases 1 and 2) |
 
 ## Unresolved limitations of this audit
