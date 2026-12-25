@@ -799,13 +799,36 @@ const char *pchie_trust_required_role(const pchie_trust_policy *p, const char *p
 		if(strcmp(p->reqs[i].profile, profile) == 0) return p->reqs[i].role;
 	return NULL;
 }
+/* C-004: total orders. The primary key alone leaves comparator-equal
+ * distinct entries at the mercy of qsort, which is not stable, so the digest
+ * could depend on input order when key ids or profiles repeat. The
+ * tie-breaks below walk the remaining fields in the same order the digest
+ * serializes them, so two entries compare equal only when they serialize
+ * identically... and identical serialization means the digest is the same
+ * either way. Policies without duplicates sort exactly as before, so their
+ * digests do not change. */
 static int cmp_trust_key_ptr(const void *a, const void *b)
 {
-	return strcmp((*(const pchie_trust_key *const *)a)->key_id, (*(const pchie_trust_key *const *)b)->key_id);
+	const pchie_trust_key *ka = *(const pchie_trust_key *const *)a;
+	const pchie_trust_key *kb = *(const pchie_trust_key *const *)b;
+	int c = strcmp(ka->key_id, kb->key_id);
+	if(c) return c;
+	c = strcmp(ka->role, kb->role);
+	if(c) return c;
+	c = memcmp(ka->pub, kb->pub, 32);
+	if(c) return c;
+	if(ka->revoked != kb->revoked) return ka->revoked ? 1 : -1;
+	if(ka->valid_from != kb->valid_from) return ka->valid_from < kb->valid_from ? -1 : 1;
+	if(ka->valid_to != kb->valid_to) return ka->valid_to < kb->valid_to ? -1 : 1;
+	return 0;
 }
 static int cmp_trust_req_ptr(const void *a, const void *b)
 {
-	return strcmp((*(const pchie_trust_require *const *)a)->profile, (*(const pchie_trust_require *const *)b)->profile);
+	const pchie_trust_require *ra = *(const pchie_trust_require *const *)a;
+	const pchie_trust_require *rb = *(const pchie_trust_require *const *)b;
+	int c = strcmp(ra->profile, rb->profile);
+	if(c) return c;
+	return strcmp(ra->role, rb->role);
 }
 bool pchie_trust_policy_digest(const pchie_trust_policy *p, uint8_t out[32])
 {
