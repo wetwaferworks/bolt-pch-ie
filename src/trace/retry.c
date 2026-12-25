@@ -208,8 +208,7 @@ void pchie_rh_release(pchie_retry_harness *h, pchie_nemo_model *m)
 {
 	if(h->primed)
 	{
-		pchie_err e;
-		memset(&e, 0, sizeof e);
+		pchie_err e = {0};
 		(void)pchie_nemo_release(m, &h->br, &e);
 	}
 	h->primed = false;
@@ -238,8 +237,7 @@ bool pchie_rh_prime(pchie_retry_harness *h, pchie_nemo_model *m, const pchie_tra
 		return false;
 	}
 	h->br = pchie_g4_new_branch();
-	pchie_err e;
-	memset(&e, 0, sizeof e);
+	pchie_err e = {0};
 	for(size_t i = 0; i < ids.n; ++i)
 		(void)pchie_nemo_forward(m, &h->br, ids.v[i], &e);
 	free(h->base_logits);
@@ -289,8 +287,7 @@ bool pchie_rh_rank(pchie_retry_harness *h,
 	}
 	float *lg = NULL;
 	size_t nl = 0;
-	pchie_err e;
-	memset(&e, 0, sizeof e);
+	pchie_err e = {0};
 	if(n_trace == 0)
 	{
 		lg = h->base_logits;
