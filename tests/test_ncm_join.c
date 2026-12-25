@@ -90,8 +90,7 @@ static void small_domain(pchie_htn_domain *d)
 	(void)pchie_htn_add_task(d, &s);
 	(void)pchie_htn_add_task(d, &w);
 	const uint32_t body[1] = {tSay};
-	pchie_htn_method_desc m;
-	memset(&m, 0, sizeof m);
+	pchie_htn_method_desc m = {0};
 	m.id = 10;
 	m.name = "SayHi";
 	m.head_task_id = tG;
@@ -197,8 +196,7 @@ static void test_binder(void)
 	check(!bindc(&b, &d2, C(7, "other", &t99, 1, 0.0), tG, &err, NULL, 0),
 		  "same concept id with a different span is refused");
 	const uint32_t wave[1] = {tWave};
-	pchie_htn_method_desc hm;
-	memset(&hm, 0, sizeof hm);
+	pchie_htn_method_desc hm = {0};
 	hm.id = pchie_ncm_method_id(9);
 	hm.name = "x";
 	hm.head_task_id = tG;
