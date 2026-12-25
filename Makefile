@@ -262,26 +262,48 @@ else
 endif
 
 # Thread-count hash gate: the same outputs must hash identically at 1, 4 and 8 threads.
+# GZ-004 (Gizmo's Christmas audit, Medium, test infrastructure): the gate used to hash
+# program output through shell pipelines, so a failed producer's empty output hashed
+# cleanly and the pipeline exited 0; identical failures could theoretically produce
+# identical hashes. Gizmo verified this with an isolated negative control (failed
+# producer, SHA-256 of empty output, pipeline exit 0). This identifies a weakness in
+# the acceptance instrument and does NOT by itself invalidate prior results. The gate
+# is now hardened: every gated program's output is captured to a file first, and the
+# gate requires (a) the producer process itself exits 0, (b) the output is nonempty,
+# (c) each per-thread record file holds exactly the expected 14 entries, and (d) the
+# hash comparison across thread counts succeeds. A failure anywhere fails the gate.
 GATE_THREADS ?= 1 4 8
 thread-gate: $(BUILD)/test_harness_eval $(BUILD)/test_research $(BUILD)/test_mcts_search $(BUILD)/test_rollouts_at $(BUILD)/test_maze $(BUILD)/test_gauntlet $(BUILD)/test_injection $(BUILD)/test_budget $(BUILD)/test_retry $(BUILD)/test_maze_rl $(BUILD)/test_trace_curriculum $(BUILD)/g4_dump$(EXE) $(BUILD)/make_g4_fixture$(EXE) $(BUILD)/pchie_generate_c$(EXE) $(BUILD)/pchie_hemispheres_c$(EXE)
 	@mkdir -p $(BUILD)/tgate/tern && $(BUILD)/make_g4_fixture $(BUILD)/tgate/tiny.gguf > /dev/null && $(BUILD)/make_g4_fixture $(BUILD)/tgate/hemi.gguf --hemi $(BUILD)/tgate/tern > /dev/null
-	@rm -f $(BUILD)/tgate/*.h; for t in $(GATE_THREADS); do \
-	  echo "$$($(BUILD)/g4_dump $(BUILD)/tgate/tiny.gguf $$t | sha256sum | cut -c1-64) g4_dump" >> $(BUILD)/tgate/$$t.h; \
-	  echo "$$($(BUILD)/pchie_generate_c $(BUILD)/tgate/tiny.gguf $$t 40 chat 'hello <mask> world' 2>&1 | grep -o 'run hash=0x[0-9A-F]*') generate" >> $(BUILD)/tgate/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_mcts_search 2>&1 | sha256sum | cut -c1-64) mcts_search" >> $(BUILD)/tgate/$$t.h; \
-	  echo "$$($(BUILD)/test_rollouts_at $$t | sha256sum | cut -c1-64) rollouts" >> $(BUILD)/tgate/$$t.h; \
-	  echo "$$($(BUILD)/test_harness_eval --workers $$t | sha256sum | cut -c1-64) harness_eval" >> $(BUILD)/tgate/$$t.h; \
-	  echo "$$($(BUILD)/test_research --workers $$t | sha256sum | cut -c1-64) research" >> $(BUILD)/tgate/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_maze 2>&1 | sha256sum | cut -c1-64) maze" >> $(BUILD)/tgate/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_gauntlet 2>&1 | sha256sum | cut -c1-64) gauntlet" >> $(BUILD)/tgate/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_injection 2>&1 | sha256sum | cut -c1-64) injection" >> $(BUILD)/tgate/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_budget 2>&1 | sha256sum | cut -c1-64) budget" >> $(BUILD)/tgate/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_trace_curriculum 2>&1 | sha256sum | cut -c1-64) trace_l1" >> $(BUILD)/tgate/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_retry --dump 2>&1 | sha256sum | cut -c1-64) retry" >> $(BUILD)/tgate/$$t.h; \
-	  echo "$$(PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_maze_rl --dump-fast 2>&1 | sha256sum | cut -c1-64) maze_rl" >> $(BUILD)/tgate/$$t.h; \
-	  echo "$$($(BUILD)/pchie_hemispheres_c --backend c probe --gguf $(BUILD)/tgate/hemi.gguf --ternary $(BUILD)/tgate/tern --tail-from 3 --threads $$t | grep -v 'tok/s' | sha256sum | cut -c1-64) hemi_probe" >> $(BUILD)/tgate/$$t.h; \
-	done; set -- $(GATE_THREADS); first=$$1; ok=1; for t in $(GATE_THREADS); do cmp -s $(BUILD)/tgate/$$first.h $(BUILD)/tgate/$$t.h || { echo "thread-gate MISMATCH at $$t threads"; diff $(BUILD)/tgate/$$first.h $(BUILD)/tgate/$$t.h; ok=0; }; done; \
-	cat $(BUILD)/tgate/$$first.h; [ $$ok = 1 ] && echo "thread-gate: identical at $(GATE_THREADS) threads"
+	@rm -f $(BUILD)/tgate/*.h $(BUILD)/tgate/*.out; fail=0; \
+	run_gate() { name=$$1; shift; out=$(BUILD)/tgate/$$name.$${t}.out; \
+	  if "$$@" > $$out 2>&1; then :; else echo "thread-gate: $$name FAILED to run at $$t threads (producer exit nonzero)"; fail=1; return; fi; \
+	  if [ ! -s $$out ]; then echo "thread-gate: $$name produced EMPTY output at $$t threads"; fail=1; return; fi; \
+	  printf '%s %s\n' "$$(sha256sum < $$out | cut -c1-64)" "$$name" >> $(BUILD)/tgate/$$t.h; }; \
+	for t in $(GATE_THREADS); do \
+	  run_gate g4_dump $(BUILD)/g4_dump $(BUILD)/tgate/tiny.gguf $$t; \
+	  if $(BUILD)/pchie_generate_c $(BUILD)/tgate/tiny.gguf $$t 40 chat 'hello <mask> world' > $(BUILD)/tgate/generate.$${t}.out 2>&1; then \
+	    gen_hash=$$(grep -o 'run hash=0x[0-9A-F]*' $(BUILD)/tgate/generate.$${t}.out | head -n 1); \
+	    if [ -n "$$gen_hash" ]; then printf '%s generate\n' "$$gen_hash" >> $(BUILD)/tgate/$$t.h; else echo "thread-gate: generate produced no run hash at $$t threads"; fail=1; fi; \
+	  else echo "thread-gate: generate FAILED to run at $$t threads (producer exit nonzero)"; fail=1; fi; \
+	  run_gate mcts_search env PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_mcts_search; \
+	  run_gate rollouts $(BUILD)/test_rollouts_at $$t; \
+	  run_gate harness_eval $(BUILD)/test_harness_eval --workers $$t; \
+	  run_gate research $(BUILD)/test_research --workers $$t; \
+	  run_gate maze env PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_maze; \
+	  run_gate gauntlet env PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_gauntlet; \
+	  run_gate injection env PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_injection; \
+	  run_gate budget env PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_budget; \
+	  run_gate trace_l1 env PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_trace_curriculum; \
+	  run_gate retry env PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_retry --dump; \
+	  run_gate maze_rl env PCHIE_MODEL=$(BUILD)/tgate/tiny.gguf PCHIE_NEML=0 PCHIE_THREADS=$$t $(BUILD)/test_maze_rl --dump-fast; \
+	  if $(BUILD)/pchie_hemispheres_c --backend c probe --gguf $(BUILD)/tgate/hemi.gguf --ternary $(BUILD)/tgate/tern --tail-from 3 --threads $$t > $(BUILD)/tgate/hemi_probe.$${t}.raw 2>&1; then \
+	    grep -v 'tok/s' $(BUILD)/tgate/hemi_probe.$${t}.raw > $(BUILD)/tgate/hemi_probe.$${t}.out; \
+	    if [ -s $(BUILD)/tgate/hemi_probe.$${t}.out ]; then printf '%s hemi_probe\n' "$$(sha256sum < $(BUILD)/tgate/hemi_probe.$${t}.out | cut -c1-64)" >> $(BUILD)/tgate/$$t.h; else echo "thread-gate: hemi_probe produced EMPTY output at $$t threads"; fail=1; fi; \
+	  else echo "thread-gate: hemi_probe FAILED to run at $$t threads (producer exit nonzero)"; fail=1; fi; \
+	done; set -- $(GATE_THREADS); first=$$1; ok=1; [ $$fail = 1 ] && ok=0; \
+	for t in $(GATE_THREADS); do n=$$(wc -l < $(BUILD)/tgate/$$t.h); [ "$$n" = 14 ] || { echo "thread-gate: $$t.h has $$n entries, expected 14"; ok=0; }; cmp -s $(BUILD)/tgate/$$first.h $(BUILD)/tgate/$$t.h || { echo "thread-gate MISMATCH at $$t threads"; diff $(BUILD)/tgate/$$first.h $(BUILD)/tgate/$$t.h; ok=0; }; done; \
+	cat $(BUILD)/tgate/$$first.h; [ $$ok = 1 ] && echo "thread-gate: identical at $(GATE_THREADS) threads" || { echo "thread-gate: FAILED"; exit 1; }
 
 # Model-backed tests against the C++ output on the tiny fixture (golden = the 7227c05 test binary's stdout+stderr).
 model-test: $(addprefix $(BUILD)/,$(MODEL_TESTS)) $(BUILD)/test_trace_grader $(BUILD)/test_stageb_door $(BUILD)/test_rl_contract $(BUILD)/test_rl_run_compare $(BUILD)/test_harness_eval $(BUILD)/test_research $(BUILD)/make_g4_fixture$(EXE)
