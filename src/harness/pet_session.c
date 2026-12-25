@@ -8,6 +8,7 @@
 #include "pchie_c/sha256.h"
 #include <errno.h>
 #include <stdlib.h>
+#include <time.h>
 #include <string.h>
 #if defined(_WIN32)
 #include <direct.h>
@@ -816,14 +817,22 @@ static bool stated_head_at(const char *path, size_t recno, uint8_t out[32], pchi
 	return found;
 }
 
-/* Trim a torn append fragment: the bytes after the file's last newline.
- * False when there is nothing to trim (the file is whole lines throughout,
- * or empty), in which case a verification failure is genuine corruption. */
+/* Repair a torn append fragment, the bytes after the file's last newline,
+ * ONLY by the backup-first protocol (E-006, mirroring the CITED bolt-vsr
+ * CONF-1 shape and this tree's pchie_neml_journal_repair_tail): the complete
+ * original file is preserved in a separate timestamped copy first, the
+ * preservation is recorded in a sibling record file, and truncation happens
+ * only after both writes succeed. If preservation fails, repair refuses and
+ * the journal is left byte-identical: there is no in-place silent repair
+ * path in this module. False when there is nothing to trim (the file is
+ * whole lines throughout, or empty), in which case a verification failure
+ * is genuine corruption. */
 static bool repair_tail(const char *path)
 {
 	FILE *f = fopen(path, "rb");
 	if(!f) return false;
-	uint64_t size = 0;
+	uint8_t *all = NULL;
+	size_t size = 0, capb = 0;
 	long long last_nl = -1;
 	uint8_t buf[8192];
 	size_t n;
@@ -831,10 +840,94 @@ static bool repair_tail(const char *path)
 	{
 		for(size_t i = 0; i < n; ++i)
 			if(buf[i] == '\n') last_nl = (long long)(size + i);
+		if(size + n > capb)
+		{
+			const size_t nc = capb ? capb * 2 : 16384;
+			if(nc < size + n)
+			{
+				free(all);
+				fclose(f);
+				return false;
+			}
+			uint8_t *nb = (uint8_t *)realloc(all, nc);
+			if(!nb)
+			{
+				free(all);
+				fclose(f);
+				return false;
+			}
+			all = nb;
+			capb = nc;
+		}
+		memcpy(all + size, buf, n);
 		size += n;
 	}
+	const bool read_bad = ferror(f) != 0;
 	fclose(f);
-	if(last_nl < 0 || (uint64_t)(last_nl + 1) == size) return false;
+	if(read_bad || last_nl < 0 || (uint64_t)(last_nl + 1) == (uint64_t)size)
+	{
+		free(all);
+		return false;
+	}
+	/* Preserve the original bytes, in full, before cutting anything. */
+	char stamp[32] = {0};
+	const time_t now = time(NULL);
+	struct tm tmv = {0};
+#if defined(_WIN32)
+	gmtime_s(&tmv, &now);
+#else
+	gmtime_r(&now, &tmv);
+#endif
+	strftime(stamp, sizeof stamp, "%Y%m%dT%H%M%SZ", &tmv);
+	char backup[1200] = {0};
+	bool preserved = false;
+	for(int k = 0; k < 100 && !preserved; ++k)
+	{
+		const int w = snprintf(backup, sizeof backup, "%s.torn-%s-%d.preserved", path, stamp, k);
+		if(w < 0 || (size_t)w >= sizeof backup) break;
+		FILE *bf = fopen(backup, "wbx");
+		if(!bf) continue;
+		const bool wrote = fwrite(all, 1, size, bf) == size;
+		bool ok = wrote && flush_durable(bf);
+		if(fclose(bf) != 0) ok = false;
+		if(!ok)
+		{
+			free(all);
+			return false; /* preservation failed: refuse, journal untouched */
+		}
+		preserved = true;
+	}
+	if(!preserved)
+	{
+		free(all);
+		return false;
+	}
+	/* Record the preservation next to the copy, so the repair is auditable. */
+	{
+		char rec[1300] = {0};
+		const int w = snprintf(rec, sizeof rec, "%s.record.txt", backup);
+		if(w < 0 || (size_t)w >= sizeof rec)
+		{
+			free(all);
+			return false;
+		}
+		FILE *rf = fopen(rec, "wx");
+		if(!rf)
+		{
+			free(all);
+			return false;
+		}
+		const bool ok =
+			fprintf(rf, "pet-journal-repair/1\njournal=%s\npreserved=%s\noriginal_bytes=%zu\nkept_bytes=%lld\n", path,
+					backup, size, last_nl + 1) >= 0 &&
+			flush_durable(rf);
+		if(fclose(rf) != 0 || !ok)
+		{
+			free(all);
+			return false;
+		}
+	}
+	free(all);
 #if defined(_WIN32)
 	HANDLE h = CreateFileA(path, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
 	if(h == INVALID_HANDLE_VALUE) return false;
