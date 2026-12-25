@@ -21,6 +21,8 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#else
+#include <io.h>
 #endif
 
 /* ---- small local helpers ---- */
@@ -651,7 +653,11 @@ static bool write_text_excl(const char *path, const char *text, bool secret, con
 		if(err) *err = "key file: cannot create (exists or bad path)";
 		return false;
 	}
-	bool ok = fputs(text, f) >= 0 && fclose(f) == 0;
+	/* E-013: commit the bytes to disk before close, the Windows
+	 * counterpart of the POSIX branch's fsync. */
+	bool ok = fputs(text, f) >= 0;
+	if(ok) ok = fflush(f) == 0 && _commit(_fileno(f)) == 0;
+	if(fclose(f) != 0) ok = false;
 	if(!ok && err) *err = "key file: write failed";
 	return ok;
 #endif
