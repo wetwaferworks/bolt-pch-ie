@@ -284,7 +284,7 @@ static bool inspect_ex(const char *dir, pchie_anchor_report *rep, int unstamped_
 	{
 		if(n_sizes == cap_sizes)
 		{
-			const size_t nc = cap_sizes ? 2 * cap_sizes : 64;
+			const size_t nc = cap_sizes ? 2 * cap_sizes : PCHIE_ANCHOR_MIN_CAP;
 			size_t *ns = (size_t *)realloc(sizes, nc * sizeof *ns);
 			if(!ns) break;
 			sizes = ns;
@@ -309,7 +309,7 @@ static bool inspect_ex(const char *dir, pchie_anchor_report *rep, int unstamped_
 				{
 					if(n_sizes == cap_sizes)
 					{
-						const size_t nc = cap_sizes ? 2 * cap_sizes : 64;
+						const size_t nc = cap_sizes ? 2 * cap_sizes : PCHIE_ANCHOR_MIN_CAP;
 						size_t *ns = (size_t *)realloc(sizes, nc * sizeof *ns);
 						if(!ns) break;
 						sizes = ns;
