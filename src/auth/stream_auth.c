@@ -64,6 +64,8 @@ bool pchie_os_random_bytes(uint8_t *out, size_t n)
 /* ---- key chain ---- */
 bool pchie_tesla_schedule_check(pchie_tesla_schedule s, const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	if(s.I == 0)
 	{
 		*err = "TESLA schedule: I must be at least 1";
@@ -112,6 +114,8 @@ bool pchie_tesla_keychain_init(pchie_tesla_keychain *c,
 							   pchie_tesla_schedule sch,
 							   const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	memset(c, 0, sizeof *c);
 	if(!pchie_tesla_schedule_check(sch, err)) return false;
 	if(seed_len < 32)
@@ -254,6 +258,8 @@ void pchie_tesla_sender_free(pchie_tesla_sender *s)
 }
 static bool queue_disclosure(pchie_tesla_sender *s, uint32_t j, const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	if(j >= s->chain.n)
 	{
 		*err = "TESLA sender: disclosure index out of range";
@@ -305,6 +311,8 @@ bool pchie_tesla_sender_emit(pchie_tesla_sender *s,
 							 pchie_tesla_step *p,
 							 const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	if(s->finished)
 	{
 		*err = "TESLA sender: stream already finished";
@@ -341,6 +349,8 @@ bool pchie_tesla_sender_emit(pchie_tesla_sender *s,
 }
 bool pchie_tesla_sender_finish(pchie_tesla_sender *s, const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	if(s->finished)
 	{
 		*err = "TESLA sender: finish already called";

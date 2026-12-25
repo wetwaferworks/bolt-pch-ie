@@ -460,6 +460,8 @@ pchie_sb_resolve(pchie_sb_grid *g, int door, const pchie_trace_l1_task *task, co
 bool pchie_sb_attempt_model(
 	pchie_nemo_model *model, pchie_sb_grid *g, int door, pchie_sb_attempt *out, const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	memset(out, 0, sizeof *out);
 	out->door = -1;
 	out->task_id = out->proposed = out->reason = "";

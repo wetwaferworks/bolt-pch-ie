@@ -132,6 +132,8 @@ pchie_fork_score_config pchie_fork_score_from_flags(const pchie_rl_flags *f)
 }
 bool pchie_may_step_back(pchie_chain_kind k, const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	if(k == PCHIE_CHAIN_OFFICIAL)
 	{
 		*err = "step_back with the official chain is refused by construction";
@@ -556,6 +558,8 @@ bool pchie_plan_memory_append(pchie_plan_memory *m, const pchie_memory_row *in)
 /* ---- UntrustedTokens ---- */
 bool pchie_rl_tokenize_untrusted(const pchie_untrusted_request *rq, int32_t **out, size_t *n, const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	*out = NULL;
 	*n = 0;
 	*err = "";

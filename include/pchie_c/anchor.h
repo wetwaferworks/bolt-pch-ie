@@ -245,7 +245,8 @@ typedef struct
 } pchie_anchor_report;
 const char *pchie_anchor_state_name(pchie_anchor_state s);
 /* Classify a log directory without changing anything. False only when the directory cannot
- * be read at all; the classification is in *rep either way. */
+ * be read at all; the classification is in *rep either way. err is accepted for signature
+ * uniformity and never written; outcomes are reported through the result struct. */
 bool pchie_anchor_inspect(const char *dir, pchie_anchor_report *rep, const char **err);
 typedef struct
 {

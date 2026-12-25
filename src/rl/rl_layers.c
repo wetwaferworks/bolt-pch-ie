@@ -1051,6 +1051,8 @@ static char *slice_object(const char *t, const char *key)
 }
 bool pchie_parse_label_json(const char *text, size_t n, pchie_label *out, const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	*err = "";
 	pchie_label_free(out);
 	out->schema_version = span_dup(PCHIE_LABEL_SCHEMA_VERSION, strlen(PCHIE_LABEL_SCHEMA_VERSION));
