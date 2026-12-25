@@ -10,6 +10,8 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <unistd.h>
+#else
+#include <windows.h>
 #endif
 
 static bool dir_exists(const char *path)
@@ -58,10 +60,12 @@ static void joinp(char *out, size_t cap, const char *dir, const char *name)
 	size_t dl = strlen(dir);
 	snprintf(out, cap, "%s%s%s", dir, (dl && dir[dl - 1] != '/') ? "/" : "", name);
 }
-/* E-003: directory sync failure is reported, not swallowed. On Windows
- * there is no directory sync step in this function yet (see the E-002
- * disposition in the fixes-round report), so it reports success there;
- * the POSIX failure is real and propagates. */
+/* E-003: directory sync failure is reported, not swallowed, and
+ * propagates at the call sites. E-002: the Windows branch performs the
+ * real directory flush (a directory handle opened with
+ * FILE_FLAG_BACKUP_SEMANTICS, then FlushFileBuffers) instead of the
+ * former no-op. Windows verification is BLOCKED on this bench (no
+ * Windows host); the POSIX path is byte-identical in behavior. */
 static bool fsync_dir(const char *path)
 {
 #ifndef _WIN32
@@ -71,8 +75,12 @@ static bool fsync_dir(const char *path)
 	close(fd);
 	return ok;
 #else
-	(void)path;
-	return true;
+	HANDLE h = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+						   OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+	if(h == INVALID_HANDLE_VALUE) return false;
+	bool ok = FlushFileBuffers(h) != 0;
+	CloseHandle(h);
+	return ok;
 #endif
 }
 

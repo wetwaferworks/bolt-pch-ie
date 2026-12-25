@@ -38,6 +38,10 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#else
+#include <io.h>
+#include <process.h>
+#include <windows.h>
 #endif
 
 static const char *argval(int argc, char **argv, const char *name)
@@ -145,10 +149,31 @@ static bool durable_write(const char *path, const uint8_t *data, size_t n)
 	}
 	return true;
 #else
-	FILE *f = fopen(path, "wb");
+	/* E-002: the Windows branch takes the POSIX shape (temp file in the
+	 * same directory, write, _commit, close, replace) instead of the
+	 * former plain overwrite, which could leave a torn file after a
+	 * crash. The replace step uses MoveFileExA with REPLACE_EXISTING and
+	 * WRITE_THROUGH, the tree's own Windows replace pattern
+	 * (pet_session.c replace_file). Verification BLOCKED (no Windows
+	 * host on this bench). */
+	char tmp[1200];
+	snprintf(tmp, sizeof tmp, "%s.tmp-%ld", path, (long)_getpid());
+	FILE *f = fopen(tmp, "wbx");
 	if(!f) return false;
-	bool ok = fwrite(data, 1, n, f) == n && fclose(f) == 0;
-	return ok;
+	bool ok = fwrite(data, 1, n, f) == n;
+	if(ok) ok = fflush(f) == 0 && _commit(_fileno(f)) == 0;
+	if(fclose(f) != 0) ok = false;
+	if(!ok)
+	{
+		remove(tmp);
+		return false;
+	}
+	if(!MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+	{
+		remove(tmp);
+		return false;
+	}
+	return true;
 #endif
 }
 static bool mkdir_p_local(const char *path)
