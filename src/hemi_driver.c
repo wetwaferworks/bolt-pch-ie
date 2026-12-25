@@ -100,8 +100,7 @@ static bool load_ternary(const pchie_ternary_folder *folder, const char *name, t
 	pchie_buf_init(&raw);
 	if(!pchie_ternary_folder_read_verified(folder, name, 1ull << 31, &raw, err)) return false;
 	const char *file = pchie_ternary_folder_find(folder, name)->file;
-	ternary_ptn1_view v;
-	memset(&v, 0, sizeof v);
+	ternary_ptn1_view v = {0};
 	bool ok = false;
 	int8_t *codes = NULL;
 	if(ternary_parse_ptn1(raw.data, raw.len, raw.len, &v) != TERNARY_CONVERT_OK)
@@ -229,8 +228,7 @@ static bool load_tail(runner *R, pchie_err *err)
 		return false;
 	}
 	memcpy(R->manifest_sha, folder.manifest_sha256, 65);
-	ternary_source_file src;
-	memset(&src, 0, sizeof src);
+	ternary_source_file src = {0};
 	char e[256] = {0};
 	if(!ternary_open_gguf(R->o.gguf, &src, e, sizeof e))
 	{
@@ -252,8 +250,7 @@ static bool load_tail(runner *R, pchie_err *err)
 	{
 		for(size_t s = 0; ok && s < KSLOTS; ++s)
 		{
-			tail_tensor t;
-			memset(&t, 0, sizeof t);
+			tail_tensor t = {0};
 			snprintf(t.hf, sizeof t.hf, "model.language_model.layers.%d.%s.weight", l, kSlotsHf[s]);
 			snprintf(t.gguf, sizeof t.gguf, "blk.%d.%s.weight", l, kSlotsGguf[s]);
 			if(!R->ov.ops->shape(R->ov.self, t.hf, &t.rows, &t.cols))
@@ -949,9 +946,7 @@ static int cmd_run(runner *R)
 	err.msg[0] = 0;
 	int rc = 0;
 	state_list train = {NULL, 0}, hold = {NULL, 0};
-	tables TT, TH;
-	memset(&TT, 0, sizeof TT);
-	memset(&TH, 0, sizeof TH);
+	tables TT = {0}, TH = {0};
 	uint8_t sha[KGRID + 1][32];
 	bool have_sha = false;
 	/* every path buffer used for Mjolnir's arguments */
@@ -1278,8 +1273,7 @@ int pchie_hemispheres_main(int argc, char **argv, pchie_hemi_backend *b)
 			return 2;
 		}
 	}
-	runner R;
-	memset(&R, 0, sizeof R);
+	runner R = {0};
 	R.o = o;
 	R.b = b;
 	R.tool = tool;
