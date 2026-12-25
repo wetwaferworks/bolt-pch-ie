@@ -27,6 +27,12 @@
 #define PCHIE_RECEIPT_MAX_FIELDS 64
 #define PCHIE_RECEIPT_MAX_STR 1024
 #define PCHIE_RECEIPT_MAX_BYTES 4096
+/* E-005 (audit fixes round): caps for pchie_receipt_analyze_journal, sized in
+ * the family of the tree's existing caps and modeled on the bolt-vsr CONF-3
+ * caps (CITED). Past any cap the analysis fails closed with the cap named. */
+#define PCHIE_RECEIPT_JOURNAL_MAX_LINES 20000
+#define PCHIE_RECEIPT_JOURNAL_MAX_LINE_BYTES 8192
+#define PCHIE_RECEIPT_JOURNAL_MAX_BYTES 16777216
 #define PCHIE_RECEIPT_PROFILE_BUNDLE "PCRC-BUNDLE/1"
 /* The certified research profile (packet Amendment 1): a manifest profile from
  * docs/Run-Manifest-Schema-v1.md that the producer carries into the receipt's PROFILE

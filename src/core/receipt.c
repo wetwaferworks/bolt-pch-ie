@@ -1162,8 +1162,44 @@ bool pchie_receipt_analyze_journal(const char *chainfile,
 	char *line = NULL;
 	size_t cap = 0;
 	ssize_t gn;
+	uint64_t total_bytes = 0;
 	while((gn = getline(&line, &cap, f)) >= 0)
 	{
+		/* E-005 caps: fail closed, distinctly, past any cap. No partial
+		 * analysis is presented as complete. */
+		if(gn > 0) total_bytes += (uint64_t)gn;
+		const char *cap_err = NULL;
+		if((uint64_t)gn > (uint64_t)PCHIE_RECEIPT_JOURNAL_MAX_LINE_BYTES)
+		{
+			snprintf(out->error, sizeof out->error,
+					 "journal exceeds PCHIE_RECEIPT_JOURNAL_MAX_LINE_BYTES (%d): one line is too long",
+					 PCHIE_RECEIPT_JOURNAL_MAX_LINE_BYTES);
+			cap_err = "journal: line exceeds PCHIE_RECEIPT_JOURNAL_MAX_LINE_BYTES";
+		}
+		else if(total_bytes > (uint64_t)PCHIE_RECEIPT_JOURNAL_MAX_BYTES)
+		{
+			snprintf(out->error, sizeof out->error,
+					 "journal exceeds PCHIE_RECEIPT_JOURNAL_MAX_BYTES (%d): file is too large",
+					 PCHIE_RECEIPT_JOURNAL_MAX_BYTES);
+			cap_err = "journal: total size exceeds PCHIE_RECEIPT_JOURNAL_MAX_BYTES";
+		}
+		else if(nl + 1 > (size_t)PCHIE_RECEIPT_JOURNAL_MAX_LINES)
+		{
+			snprintf(out->error, sizeof out->error,
+					 "journal exceeds PCHIE_RECEIPT_JOURNAL_MAX_LINES (%d): too many lines",
+					 PCHIE_RECEIPT_JOURNAL_MAX_LINES);
+			cap_err = "journal: line count exceeds PCHIE_RECEIPT_JOURNAL_MAX_LINES";
+		}
+		if(cap_err)
+		{
+			fclose(f);
+			free(line);
+			for(size_t i = 0; i < nl; ++i)
+				free(lines[i]);
+			free(lines);
+			if(err) *err = cap_err;
+			return false;
+		}
 		if(gn && line[gn - 1] == '\n') line[gn - 1] = 0;
 		size_t L = strlen(line);
 		if(L && line[L - 1] == '\r') line[L - 1] = 0;
