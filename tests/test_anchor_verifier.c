@@ -191,8 +191,7 @@ static char *file_sha(const char *path)
 }
 static pchie_chain_record step_record(const char *s, char *store, size_t cap)
 {
-	pchie_chain_record r;
-	memset(&r, 0, sizeof r);
+	pchie_chain_record r = {0};
 	r.kind = PCHIE_REC_COMMIT;
 	snprintf(store, cap, "%s", s);
 	r.payload = (const uint8_t *)store;
@@ -802,8 +801,7 @@ int main(int argc, char **argv)
 			split_fields(L[i], tag, sizeof tag, &m, &nm);
 			if(!strcmp(tag, "step"))
 			{
-				pchie_chain_record r;
-				memset(&r, 0, sizeof r);
+				pchie_chain_record r = {0};
 				r.kind = (pchie_record_kind)strtoul(kvget(m, nm, "kind"), NULL, 10);
 				uint8_t pay[4096];
 				size_t pn = 0;
