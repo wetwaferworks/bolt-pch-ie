@@ -221,14 +221,66 @@ bool pchie_anchor_lock_acquire(pchie_anchor_lock *lk, const char *path, char *er
 	return true;
 }
 
+#if defined(_WIN32)
+/* D-006, Windows form: extract the nonce field from a lock stamp buffer. */
+static bool stamp_nonce(const char *buf, char *out, size_t cap)
+{
+	const char *p = strstr(buf, "nonce=");
+	if(!p) return false;
+	p += 6;
+	size_t i = 0;
+	while(p[i] && p[i] != '\n' && p[i] != ' ' && i + 1 < cap)
+	{
+		out[i] = p[i];
+		++i;
+	}
+	out[i] = 0;
+	return i > 0;
+}
+#endif
+
 void pchie_anchor_lock_release(pchie_anchor_lock *lk)
 {
 	if(!lk) return;
+	/* D-006: unlink only the file this handle actually acquired. If the
+	 * claim at the path is a different file now (the held claim was
+	 * quarantined and a new holder acquired the same path), releasing the
+	 * old handle must not remove the new holder's live claim. */
+	bool may_unlink = false;
+	if(lk->fd >= 0 && lk->path[0])
+	{
+#if defined(_WIN32)
+		/* No inode identity on this platform: compare the stamped nonce
+		 * read back through the held handle against the nonce of the file
+		 * currently at the path. */
+		char held[256] = {0}, current[256] = {0};
+		if(lseek(lk->fd, 0, SEEK_SET) == 0)
+		{
+			const ssize_t hn = read(lk->fd, held, sizeof held - 1);
+			if(hn > 0) held[hn] = 0;
+		}
+		const int cfd = open(lk->path, O_RDONLY | O_CLOEXEC);
+		if(cfd >= 0)
+		{
+			const ssize_t cn = read(cfd, current, sizeof current - 1);
+			if(cn > 0) current[cn] = 0;
+			close(cfd);
+		}
+		char nonce_held[32] = {0}, nonce_current[32] = {0};
+		may_unlink = stamp_nonce(held, nonce_held, sizeof nonce_held) &&
+					 stamp_nonce(current, nonce_current, sizeof nonce_current) &&
+					 strcmp(nonce_held, nonce_current) == 0;
+#else
+		struct stat held_st, path_st;
+		may_unlink = fstat(lk->fd, &held_st) == 0 && stat(lk->path, &path_st) == 0 &&
+					 held_st.st_dev == path_st.st_dev && held_st.st_ino == path_st.st_ino;
+#endif
+	}
 	if(lk->fd >= 0)
 	{
 		close(lk->fd);
 		lk->fd = -1;
 	}
-	if(lk->path[0]) unlink(lk->path);
+	if(lk->path[0] && may_unlink) unlink(lk->path);
 	lk->path[0] = 0;
 }
