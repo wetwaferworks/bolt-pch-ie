@@ -771,7 +771,7 @@ bool pchie_frozen_dyn_from_canonical(
 	pchie_sha256_hex(text, n, sha);
 	if(strcmp(sha, pin) != 0)
 	{
-		*err = "frozen dynamics do not match their pin";
+		*err = PCHIE_RESEARCH_ERR_FROZEN_DYNAMICS_DO_NOT_MATCH_THEIR_PIN;
 		return false;
 	}
 	/* split on '|' */
@@ -783,7 +783,7 @@ bool pchie_frozen_dyn_from_canonical(
 	{
 		free(fs);
 		free(fl);
-		*err = "out of memory";
+		*err = PCHIE_RESEARCH_ERR_OUT_OF_MEMORY;
 		return false;
 	}
 	size_t s = 0, k = 0;
@@ -806,7 +806,7 @@ bool pchie_frozen_dyn_from_canonical(
 	size_t i = 0;
 	if(nf < 2 || !FIELD_IS(0, "frozen_dynamics.v1") || !num_field(text + fs[1], fl[1], &cnt))
 	{
-		*err = "bad frozen dynamics header";
+		*err = PCHIE_RESEARCH_ERR_BAD_FROZEN_DYNAMICS_HEADER;
 		goto done;
 	}
 	i = 2;
@@ -814,7 +814,7 @@ bool pchie_frozen_dyn_from_canonical(
 	{
 		if(i >= nf)
 		{
-			*err = "truncated frozen dynamics";
+			*err = PCHIE_RESEARCH_ERR_TRUNCATED_FROZEN_DYNAMICS;
 			goto done;
 		}
 		unsigned long long st = 0, a = 0, nx = 0, c = 0;
@@ -823,18 +823,18 @@ bool pchie_frozen_dyn_from_canonical(
 		const char *f = FIELD_CSTR(i);
 		if(!f)
 		{
-			*err = "out of memory";
+			*err = PCHIE_RESEARCH_ERR_OUT_OF_MEMORY;
 			goto done;
 		}
 		if(sscanf(f, "%llu,%llu,%llu,%llu,%lld%c", &st, &a, &nx, &c, &r, &tail) != 5)
 		{
-			*err = "bad frozen dynamics entry";
+			*err = PCHIE_RESEARCH_ERR_BAD_FROZEN_DYNAMICS_ENTRY;
 			goto done;
 		}
 		const ptrdiff_t at = pchie_kmap_upsert(&d.table, st, (uint8_t)a, NULL);
 		if(at < 0)
 		{
-			*err = "out of memory";
+			*err = PCHIE_RESEARCH_ERR_OUT_OF_MEMORY;
 			goto done;
 		}
 		pchie_dyn_entry *e = pchie_kmap_val(&d.table, (size_t)at);
@@ -844,7 +844,7 @@ bool pchie_frozen_dyn_from_canonical(
 	}
 	if(i + 1 >= nf || !FIELD_IS(i, "values") || !num_field(text + fs[i + 1], fl[i + 1], &cnt))
 	{
-		*err = "bad frozen dynamics values";
+		*err = PCHIE_RESEARCH_ERR_BAD_FROZEN_DYNAMICS_VALUES;
 		goto done;
 	}
 	i += 2;
@@ -856,13 +856,13 @@ bool pchie_frozen_dyn_from_canonical(
 		const char *f = i < nf ? FIELD_CSTR(i) : NULL;
 		if(i >= nf || !f || sscanf(f, "%llu,%lld%c", &st, &v, &tail) != 2)
 		{
-			*err = "bad frozen dynamics value";
+			*err = PCHIE_RESEARCH_ERR_BAD_FROZEN_DYNAMICS_VALUE;
 			goto done;
 		}
 		const ptrdiff_t at = pchie_kmap_upsert(&d.values, st, 0, NULL);
 		if(at < 0)
 		{
-			*err = "out of memory";
+			*err = PCHIE_RESEARCH_ERR_OUT_OF_MEMORY;
 			goto done;
 		}
 		*(int64_t *)pchie_kmap_val(&d.values, (size_t)at) = v;
@@ -870,7 +870,7 @@ bool pchie_frozen_dyn_from_canonical(
 	seal(&d);
 	if(strcmp(d.sha, pin) != 0)
 	{
-		*err = "frozen dynamics did not round-trip";
+		*err = PCHIE_RESEARCH_ERR_FROZEN_DYNAMICS_DID_NOT_ROUND_TRIP;
 		goto done;
 	}
 	ok = true;
