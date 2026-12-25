@@ -1189,8 +1189,7 @@ int pchie_anchor_main(int argc, char **argv)
 				pchie_anchor_log_free(&lg);
 				return die3(err);
 			}
-			packet p;
-			memset(&p, 0, sizeof p);
+			packet p = {0};
 			if(!pchie_anchor_log_pub(&lg, p.log_pub, &err))
 			{
 				pchie_sth_free(&s);
@@ -1300,8 +1299,7 @@ int pchie_anchor_main(int argc, char **argv)
 		if(!pchie_require_witness_id(argv[3], &err)) return die3(err);
 		pchie_anchor_log lg;
 		if(!pchie_anchor_log_load(&lg, argv[2], &err)) return die3(err);
-		packet p;
-		memset(&p, 0, sizeof p);
+		packet p = {0};
 		if(!pchie_anchor_log_pub(&lg, p.log_pub, &err))
 		{
 			pchie_anchor_log_free(&lg);
@@ -1387,8 +1385,7 @@ int pchie_anchor_main(int argc, char **argv)
 		if(!pchie_require_witness_id(argv[4], &err)) return die3(err);
 		pchie_anchor_log lg;
 		if(!pchie_anchor_log_load(&lg, argv[2], &err)) return die3(err);
-		packet p;
-		memset(&p, 0, sizeof p);
+		packet p = {0};
 		if(!pchie_anchor_log_pub(&lg, p.log_pub, &err))
 		{
 			pchie_anchor_log_free(&lg);
