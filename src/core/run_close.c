@@ -448,18 +448,41 @@ static bool valid_generation_id(const char *id)
 static const char *const BUNDLE_MEMBERS[5] = {"manifest.pcmf", "journal.chainfile", "result.bin", "receipt.pcrc",
 											  "receipt.sig"};
 
-bool pchie_bundle_publish_generation(const char *root,
-									 const char *src_dir,
-									 const char *generation_id,
-									 const pchie_trust_policy *pol,
-									 const char *profile,
-									 const uint8_t *salt,
-									 size_t salt_len,
-									 bool have_salt,
-									 pchie_publish_report *rep,
-									 const char **err)
+/* E-009: verify through pchie_verify_bundle2 when a current policy is
+ * supplied, so a present-day authorization failure fails the overall
+ * verdict (see receipt.c); otherwise the historical-only v1 check. */
+static bool verify_maybe_current(const char *bundle_dir,
+								 const pchie_trust_policy *pol,
+								 const pchie_trust_policy *current_pol,
+								 const char *profile,
+								 const uint8_t *salt,
+								 size_t salt_len,
+								 bool have_salt,
+								 pchie_verify_result *out,
+								 const char **err)
 {
-	if(rep) memset(rep, 0, sizeof *rep);
+	if(current_pol)
+		return pchie_verify_bundle2(bundle_dir, pol, current_pol, profile, salt, salt_len, have_salt, false, out, err);
+	return pchie_verify_bundle(bundle_dir, pol, profile, salt, salt_len, have_salt, false, out, err);
+}
+
+static bool publish_generation_impl(const char *root,
+									const char *src_dir,
+									const char *generation_id,
+									const pchie_trust_policy *pol,
+									const pchie_trust_policy *current_pol,
+									const char *profile,
+									const uint8_t *salt,
+									size_t salt_len,
+									bool have_salt,
+									pchie_publish_report *rep,
+									const char **err)
+{
+	if(rep)
+	{
+		memset(rep, 0, sizeof *rep);
+		rep->current_authorization = PCHIE_VC_NA;
+	}
 	if(!root || !src_dir || !valid_generation_id(generation_id))
 	{
 		rc_err(err, "publish: bad root, source directory, or generation id");
@@ -564,13 +587,21 @@ bool pchie_bundle_publish_generation(const char *root,
 	/* Verify the STAGED copy, not the source: what is published is what was
 	 * checked. */
 	pchie_verify_result vr;
-	if(!pchie_verify_bundle(staging, pol, profile, salt, salt_len, have_salt, false, &vr, err))
+	if(!verify_maybe_current(staging, pol, current_pol, profile, salt, salt_len, have_salt, &vr, err))
 	{
-		if(rep) rep->verify = vr;
+		if(rep)
+		{
+			rep->verify = vr;
+			rep->current_authorization = vr.current_authorization;
+		}
 		rc_err(err, "publish: staged bundle failed verification; nothing was published");
 		return false;
 	}
-	if(rep) rep->verify = vr;
+	if(rep)
+	{
+		rep->verify = vr;
+		rep->current_authorization = vr.current_authorization;
+	}
 	if(strcmp(vr.verdict, "PASS") != 0)
 	{
 		rc_err(err, "publish: staged bundle did not verify PASS; nothing was published");
@@ -624,6 +655,35 @@ bool pchie_bundle_publish_generation(const char *root,
 	}
 	if(rep) snprintf(rep->generation_dir, sizeof rep->generation_dir, "%s", gen_dir);
 	return true;
+}
+bool pchie_bundle_publish_generation(const char *root,
+									 const char *src_dir,
+									 const char *generation_id,
+									 const pchie_trust_policy *pol,
+									 const char *profile,
+									 const uint8_t *salt,
+									 size_t salt_len,
+									 bool have_salt,
+									 pchie_publish_report *rep,
+									 const char **err)
+{
+	return publish_generation_impl(root, src_dir, generation_id, pol, NULL, profile, salt, salt_len, have_salt, rep,
+								   err);
+}
+bool pchie_bundle_publish_generation2(const char *root,
+									  const char *src_dir,
+									  const char *generation_id,
+									  const pchie_trust_policy *pol,
+									  const pchie_trust_policy *current_pol,
+									  const char *profile,
+									  const uint8_t *salt,
+									  size_t salt_len,
+									  bool have_salt,
+									  pchie_publish_report *rep,
+									  const char **err)
+{
+	return publish_generation_impl(root, src_dir, generation_id, pol, current_pol, profile, salt, salt_len, have_salt,
+								   rep, err);
 }
 bool pchie_bundle_read_current(const char *root, char *out, size_t cap, const char **err)
 {
@@ -686,17 +746,22 @@ bool pchie_bundle_resolve_current(const char *root, char *out_dir, size_t cap, c
 	snprintf(out_dir, cap, "%s", gen_dir);
 	return true;
 }
-bool pchie_bundle_adopt_generation(const char *root,
-								   const char *generation_id,
-								   const pchie_trust_policy *pol,
-								   const char *profile,
-								   const uint8_t *salt,
-								   size_t salt_len,
-								   bool have_salt,
-								   pchie_publish_report *rep,
-								   const char **err)
+static bool adopt_generation_impl(const char *root,
+								  const char *generation_id,
+								  const pchie_trust_policy *pol,
+								  const pchie_trust_policy *current_pol,
+								  const char *profile,
+								  const uint8_t *salt,
+								  size_t salt_len,
+								  bool have_salt,
+								  pchie_publish_report *rep,
+								  const char **err)
 {
-	if(rep) memset(rep, 0, sizeof *rep);
+	if(rep)
+	{
+		memset(rep, 0, sizeof *rep);
+		rep->current_authorization = PCHIE_VC_NA;
+	}
 	if(!root || !valid_generation_id(generation_id))
 	{
 		rc_err(err, "adopt: bad root or generation id (C1-R06)");
@@ -729,7 +794,7 @@ bool pchie_bundle_adopt_generation(const char *root,
 		if(dir_exists(other))
 		{
 			pchie_verify_result vr;
-			if(pchie_verify_bundle(other, pol, profile, salt, salt_len, have_salt, false, &vr, NULL) &&
+			if(verify_maybe_current(other, pol, current_pol, profile, salt, salt_len, have_salt, &vr, NULL) &&
 			   strcmp(vr.verdict, "PASS") == 0)
 			{
 				rc_err(err, "adopt: CURRENT already names a different generation that verifies PASS; "
@@ -739,14 +804,22 @@ bool pchie_bundle_adopt_generation(const char *root,
 		}
 	}
 	pchie_verify_result vr;
-	if(!pchie_verify_bundle(gen_dir, pol, profile, salt, salt_len, have_salt, false, &vr, err))
+	if(!verify_maybe_current(gen_dir, pol, current_pol, profile, salt, salt_len, have_salt, &vr, err))
 	{
-		if(rep) rep->verify = vr;
+		if(rep)
+		{
+			rep->verify = vr;
+			rep->current_authorization = vr.current_authorization;
+		}
 		rc_err(err, "adopt: the named generation failed verification; it cannot become the "
 					"incumbent (C1-R06)");
 		return false;
 	}
-	if(rep) rep->verify = vr;
+	if(rep)
+	{
+		rep->verify = vr;
+		rep->current_authorization = vr.current_authorization;
+	}
 	if(strcmp(vr.verdict, "PASS") != 0)
 	{
 		rc_err(err, "adopt: the named generation did not verify PASS; it cannot become the "
@@ -768,6 +841,31 @@ bool pchie_bundle_adopt_generation(const char *root,
 	}
 	if(rep) snprintf(rep->generation_dir, sizeof rep->generation_dir, "%s", gen_dir);
 	return true;
+}
+bool pchie_bundle_adopt_generation(const char *root,
+								   const char *generation_id,
+								   const pchie_trust_policy *pol,
+								   const char *profile,
+								   const uint8_t *salt,
+								   size_t salt_len,
+								   bool have_salt,
+								   pchie_publish_report *rep,
+								   const char **err)
+{
+	return adopt_generation_impl(root, generation_id, pol, NULL, profile, salt, salt_len, have_salt, rep, err);
+}
+bool pchie_bundle_adopt_generation2(const char *root,
+									const char *generation_id,
+									const pchie_trust_policy *pol,
+									const pchie_trust_policy *current_pol,
+									const char *profile,
+									const uint8_t *salt,
+									size_t salt_len,
+									bool have_salt,
+									pchie_publish_report *rep,
+									const char **err)
+{
+	return adopt_generation_impl(root, generation_id, pol, current_pol, profile, salt, salt_len, have_salt, rep, err);
 }
 int pchie_bundle_orphaned_staging(const char *root)
 {
