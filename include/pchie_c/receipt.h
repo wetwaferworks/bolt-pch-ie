@@ -330,7 +330,9 @@ typedef struct
 
 /* Verify the bundle at bundle_dir under trust policy pol for the required
  * profile. salt/have_salt carry the journal salt when the caller holds it.
- * legacy_ok implements the packet's opt-in legacy handling. */
+ * legacy_ok implements the packet's opt-in legacy handling. err is accepted
+ * for signature uniformity and never written; outcomes are reported through
+ * the result struct. */
 bool pchie_verify_bundle(const char *bundle_dir,
 						 const pchie_trust_policy *pol,
 						 const char *profile,
@@ -347,7 +349,8 @@ bool pchie_verify_bundle(const char *bundle_dir,
  * verdicts are reported separately in the result, and a failure of the current check
  * fails the overall verdict. The receipt's bound trust-policy digest is checked against
  * pol only: it identifies the archived policy by design, and is never required to match
- * the current policy. */
+ * the current policy. err is accepted for signature uniformity and never written;
+ * outcomes are reported through the result struct. */
 bool pchie_verify_bundle2(const char *bundle_dir,
 						  const pchie_trust_policy *pol,
 						  const pchie_trust_policy *current_pol,
