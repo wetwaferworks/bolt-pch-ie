@@ -80,7 +80,8 @@ bool pchie_kv_release(pchie_kv_pool *p, pchie_kv_table *t);
 /* Pointers for writing token pos of layer (CoW on first write to a shared page). NULL on failure. */
 float *pchie_kv_k_write(pchie_kv_pool *p, pchie_kv_table *t, uint32_t layer, uint32_t pos);
 float *pchie_kv_v_write(pchie_kv_pool *p, pchie_kv_table *t, uint32_t layer, uint32_t pos);
-/* NULL (and *err set to a static message) when outside the layer or page table. Thread-safe reads. */
+/* NULL (and *err set to a static message) when outside the layer or page table. Reads carry the
+ * same single-coordinator contract as every other call on the pool (see the thread contract above). */
 const float *
 pchie_kv_k_read(const pchie_kv_pool *p, const pchie_kv_table *t, uint32_t layer, uint32_t pos, const char **err);
 const float *
