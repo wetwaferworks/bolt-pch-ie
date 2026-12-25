@@ -517,6 +517,8 @@ void pchie_side_log_init(pchie_side_log *l, const char *path)
 }
 bool pchie_side_log_append(pchie_side_log *l, const char *body, size_t n, const char **err)
 {
+	static const char *sink;
+	if(!err) err = &sink;
 	pchie_buf full;
 	pchie_buf_init(&full);
 	if(!pchie_buf_append(&full, body, n) || !pchie_buf_printf(&full, ",\"prev\":\"%s\"", l->head))
