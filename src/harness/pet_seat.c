@@ -20,7 +20,7 @@ void pchie_pet_rec_log_observe(void *ctx, const pchie_hash_chain *c, const pchie
 	if(!r) return;
 	if(log->n == log->cap)
 	{
-		const size_t nc = log->cap ? log->cap * 2 : 64;
+		const size_t nc = log->cap ? log->cap * 2 : PCHIE_PET_SEAT_MIN_CAP;
 		pchie_pet_rec *p = realloc(log->v, nc * sizeof *p);
 		if(!p)
 		{
