@@ -121,8 +121,7 @@ static episode run_go_explore(uint64_t seed, uint32_t budget, bool keep)
 	sv_init(&w, seed);
 	pchie_goexplore p;
 	pchie_goexplore_init(&p, pchie_goexplore_cfg_default());
-	episode e;
-	memset(&e, 0, sizeof e);
+	episode e = {0};
 	e.trace.step_budget = budget;
 	if(keep) e.tr = malloc(budget * sizeof *e.tr);
 	bool opened = false;
@@ -324,8 +323,7 @@ static void test_step_scorer(void)
 	check(frozen.loaded, "frozen table loads with the right pin");
 	pchie_frozen_step_scorer_load(&bad_pin, cs(&text), text.len,
 								  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-	pchie_step_features zero;
-	memset(&zero, 0, sizeof zero);
+	pchie_step_features zero = {0};
 	check(!bad_pin.loaded && pchie_frozen_step_score(&bad_pin, &zero) == 0, "frozen table fails closed on a wrong pin");
 	text.data[text.len - 2] = '9';
 	pchie_frozen_step_scorer_load(&tamper, cs(&text), text.len, rsha);
@@ -382,8 +380,7 @@ static bool tot_propose(void *ctx, const pchie_thought *parent, uint32_t breadth
 	for(int m = 0; m < PCHIE_MOVES && out->n < breadth; ++m)
 	{
 		if(pchie_expmap_edge(c->map, x, y, m) == PCHIE_EDGE_BLOCKED) continue;
-		pchie_thought t;
-		memset(&t, 0, sizeof t);
+		pchie_thought t = {0};
 		t.id = parent->id;
 		t.parent = parent->parent;
 		t.depth = parent->depth;
@@ -459,8 +456,7 @@ static void tot_setup_free(tot_setup *s)
 static bool tot_run_at(tot_setup *s, int workers, pchie_tot_result *r)
 {
 	const pchie_tot_cfg cfg = {3, 3, 3};
-	pchie_thought root;
-	memset(&root, 0, sizeof root);
+	pchie_thought root = {0};
 	if(workers <= 0) return pchie_tot_run(&cfg, &root, tot_propose, &s->c, tot_evaluate, &s->c, NULL, r);
 	pchie_join_dispatcher jd;
 	pchie_join_dispatcher_init(&jd, workers);
@@ -494,8 +490,7 @@ static void test_tree_of_thoughts(void)
 
 static void test_reflexion(void)
 {
-	pchie_run_trace t;
-	memset(&t, 0, sizeof t);
+	pchie_run_trace t = {0};
 	t.run_id = "unit";
 	t.step_budget = 12;
 #define PUSH(x, y, a, ok, fell) pchie_run_trace_push(&t, (pchie_step_record){x, y, a, ok, fell})
@@ -807,8 +802,7 @@ static void test_constraint_solver(const char *z3, const char *z3_sha, const pch
 						++agree;
 				}
 	check(agree == total, "gate door solver matches the grader on every probe");
-	pchie_trace_l1_task d0;
-	memset(&d0, 0, sizeof d0);
+	pchie_trace_l1_task d0 = {0};
 	check(pchie_sb_task_for_door(0, &d0), "stage B door 0 has a task");
 	const pchie_gate_answer g0 = pchie_gate_door_solve(&d0);
 	check(g0.solvable, "stage B door 0 is solvable");
@@ -931,8 +925,7 @@ static bool same_walk(const maze_tok *a, const maze_tok *b)
 }
 static maze_tok run_b1(uint64_t seed, pchie_maze_rl *r, bool stage_a, int step_budget)
 {
-	maze_tok t;
-	memset(&t, 0, sizeof t);
+	maze_tok t = {0};
 	pchie_headless_maze m;
 	if(stage_a)
 	{
@@ -1008,8 +1001,7 @@ static maze_tok run_with(uint64_t seed,
 	pchie_maze_advisor_init(&adv, f);
 	if(jobs) pchie_maze_advisor_set_jobs(&adv, jobs);
 	if(z3_scratch && z3_scratch[0]) snprintf(adv.z3_scratch, sizeof adv.z3_scratch, "%s", z3_scratch);
-	maze_tok t;
-	memset(&t, 0, sizeof t);
+	maze_tok t = {0};
 	char err[512];
 	err[0] = 0;
 	if(!pchie_maze_advisor_prepare(&adv, err, sizeof err))
@@ -1355,8 +1347,7 @@ static void test_own_graph(void)
 		pchie_join_dispatcher_init(&jobs, kWorkerCounts[k]);
 		pchie_dispatcher d = pchie_join_dispatcher_as(&jobs);
 		pchie_tot_cfg cfg = {3, 3, 3}; /* C++ TotConfig: beam defaults to 3 */
-		pchie_tot_result r;
-		memset(&r, 0, sizeof r);
+		pchie_tot_result r = {0};
 		(void)pchie_own_map_tree(&map, &sight, &here, false, &cfg, &d, &r);
 		if(!ref[0]) memcpy(ref, r.digest, 65);
 		same = same && !strcmp(r.digest, ref) && r.best.n_moves && r.best.moves[0] == PCHIE_EAST;
@@ -1389,8 +1380,7 @@ test_plan_wiring(const char *dir, const char *z3, const char *z3_sha, const pchi
 		f.tree_of_thoughts = true;
 		f.log = log;
 		remove(log);
-		pchie_maze_advisor_stats st;
-		memset(&st, 0, sizeof st);
+		pchie_maze_advisor_stats st = {0};
 		const maze_tok a = run_with(1, f, false, NULL, NULL, &st, NULL);
 		char head[65];
 		size_t lines = 0;
@@ -1413,8 +1403,7 @@ test_plan_wiring(const char *dir, const char *z3, const char *z3_sha, const pchi
 		f.smt = true;
 		f.log = log;
 		remove(log);
-		pchie_maze_advisor_stats st;
-		memset(&st, 0, sizeof st);
+		pchie_maze_advisor_stats st = {0};
 		const maze_tok a = run_with(1, f, false, NULL, NULL, &st, NULL);
 		char head[65];
 		size_t lines = 0;
@@ -1435,8 +1424,7 @@ test_plan_wiring(const char *dir, const char *z3, const char *z3_sha, const pchi
 		pchie_research_flags f = pchie_research_defaults();
 		f.tree_of_thoughts = true;
 		f.smt = true;
-		pchie_maze_advisor_stats st;
-		memset(&st, 0, sizeof st);
+		pchie_maze_advisor_stats st = {0};
 		const maze_tok a = run_with(0, f, true, NULL, NULL, &st, NULL),
 					   b = run_with(0, f, true, NULL, NULL, NULL, NULL);
 		check(same_walk(&a, &b) && !strcmp(a.research, b.research),
@@ -1493,8 +1481,7 @@ test_plan_wiring(const char *dir, const char *z3, const char *z3_sha, const pchi
 			f.smt_lib = libs[0].path;
 			f.smt_lib_sha = libs[0].sha256_hex;
 		}
-		pchie_maze_advisor_stats st;
-		memset(&st, 0, sizeof st);
+		pchie_maze_advisor_stats st = {0};
 		char scratch[512];
 		snprintf(scratch, sizeof scratch, "%s/research_maze_z3.smt2", dir);
 		const maze_tok a = run_with(1, f, false, NULL, NULL, &st, scratch);
