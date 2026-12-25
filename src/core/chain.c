@@ -1,7 +1,7 @@
 /* Bolt PCHIE (C port) - hash chains and crypto helpers (port of the header-only ChainRecord / IHashChain /
  * Fnv1a64HashChain / Sha256HashChain / HmacSha256 / RatchetHashChain / ChainEpoch / ChainGeneration /
- * ChainVerifier). Same bytes in the same order as the C++.
- * Original implementation: Cortana; architecture: Jaydee Wetwork. */
+ * ChainVerifier), the C++ originals by Cortana; architecture: Jaydee Wetwork. Byte-level parity with
+ * the originals is established by the chain tests, not claimed here. */
 #include "pchie_c/chain.h"
 #include <stdlib.h>
 #include <string.h>
