@@ -9,6 +9,8 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_MINIJSON_H
 #define PCHIE_C_MINIJSON_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_MINIJSON_ERR_JSON_INPUT_TOO_LARGE "json: input too large"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

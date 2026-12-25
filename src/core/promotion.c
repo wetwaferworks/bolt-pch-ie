@@ -184,7 +184,7 @@ static int promotion_verify_and_bind(const pchie_promotion_request *req,
 		if(rep)
 			snprintf(rep->detail, sizeof rep->detail, "blocked: candidate bundle verification is %s (%.400s)",
 					 vr.verdict, vr.detail);
-		if(err) *err = "promotion: candidate bundle does not verify";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_CANDIDATE_BUNDLE_DOES_NOT_VERIFY;
 		return -1;
 	}
 	char mpath[1200];
@@ -195,7 +195,7 @@ static int promotion_verify_and_bind(const pchie_promotion_request *req,
 	if(!pchie_manifest_read_file(mpath, &m, &merr))
 	{
 		if(rep) snprintf(rep->detail, sizeof rep->detail, "blocked: candidate manifest unreadable");
-		if(err) *err = "promotion: candidate manifest unreadable";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_CANDIDATE_MANIFEST_UNREADABLE;
 		return -1;
 	}
 	const pchie_manifest_field *pf = pchie_manifest_get(&m, PCHIE_MF_LEARN_PARENT_SHA256);
@@ -213,7 +213,7 @@ static int promotion_verify_and_bind(const pchie_promotion_request *req,
 		if(rep)
 			snprintf(rep->detail, sizeof rep->detail,
 					 "blocked: the authorization is not bound to this bundle's parent, candidate, and trust policy");
-		if(err) *err = "promotion: authorization binding mismatch";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_AUTHORIZATION_BINDING_MISMATCH;
 		return 0;
 	}
 	return 1;
@@ -235,12 +235,12 @@ pchie_promotion_verdict pchie_promotion_commit(const pchie_promotion_request *re
 	if(rep) memset(rep, 0, sizeof *rep);
 	if(!req || (req->verdict != PCHIE_PROMO_ELIGIBLE && req->verdict != PCHIE_PROMO_NO_CHANGE))
 	{
-		if(err) *err = "promotion: commit requires an ELIGIBLE or NO_CHANGE verdict";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_COMMIT_REQUIRES_AN_ELIGIBLE_OR_NO_CHANGE_VERDICT;
 		return req ? req->verdict : PCHIE_PROMO_EVAL_FAULT;
 	}
 	if(!publish)
 	{
-		if(err) *err = "promotion: no publication step supplied";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_NO_PUBLICATION_STEP_SUPPLIED;
 		return req->verdict;
 	}
 	/* The incumbent must still be the parent this promotion was authorized
@@ -250,7 +250,7 @@ pchie_promotion_verdict pchie_promotion_commit(const pchie_promotion_request *re
 		if(rep)
 			snprintf(rep->detail, sizeof rep->detail,
 					 "blocked: the live incumbent is not the expected parent (stale promotion request)");
-		if(err) *err = "promotion: incumbent is not the expected parent";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_INCUMBENT_IS_NOT_THE_EXPECTED_PARENT;
 		return req->verdict;
 	}
 	const int vb = promotion_verify_and_bind(req, bundle_dir, pol, profile, salt, salt_len, have_salt, rep, err);
@@ -264,7 +264,7 @@ pchie_promotion_verdict pchie_promotion_commit(const pchie_promotion_request *re
 		if(rep)
 			snprintf(rep->detail, sizeof rep->detail,
 					 "blocked: durable publication failed (%s); the verdict stands unpublished", perr);
-		if(err) *err = "promotion: durable publication failed";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_DURABLE_PUBLICATION_FAILED;
 		return req->verdict;
 	}
 	if(rep)
@@ -319,7 +319,7 @@ static bool incumbent_write(const char *dir, const uint8_t sha[32], const char *
 						   generation_id ? generation_id : "");
 	if(n < 0 || (size_t)n >= sizeof content)
 	{
-		if(err) *err = "promotion: incumbent record does not fit its buffer";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_INCUMBENT_RECORD_DOES_NOT_FIT_ITS_BUFFER;
 		return false;
 	}
 	return pchie_anchor_durable_write(path, content, (size_t)n, err);
@@ -331,12 +331,12 @@ bool pchie_incumbent_init(const char *dir,
 {
 	if(!dir || !weights_sha256)
 	{
-		if(err) *err = "promotion: bad incumbent registry arguments";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_BAD_INCUMBENT_REGISTRY_ARGUMENTS;
 		return false;
 	}
 	if(!pchie_anchor_mkdir_p(dir))
 	{
-		if(err) *err = "promotion: cannot create the incumbent registry directory";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_CANNOT_CREATE_THE_INCUMBENT_REGISTRY_DIRECTORY;
 		return false;
 	}
 	return incumbent_write(dir, weights_sha256, generation_id, err);
@@ -349,7 +349,7 @@ bool pchie_incumbent_load(
 	FILE *f = fopen(path, "rb");
 	if(!f)
 	{
-		if(err) *err = "promotion: the incumbent registry is not initialized";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_THE_INCUMBENT_REGISTRY_IS_NOT_INITIALIZED;
 		return false;
 	}
 	char buf[1024];
@@ -358,20 +358,20 @@ bool pchie_incumbent_load(
 	fclose(f);
 	if(bad)
 	{
-		if(err) *err = "promotion: the incumbent registry cannot be read";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_THE_INCUMBENT_REGISTRY_CANNOT_BE_READ;
 		return false;
 	}
 	buf[n] = 0;
 	if(strncmp(buf, "pchie-incumbent/1\n", 18) != 0)
 	{
-		if(err) *err = "promotion: the incumbent registry is malformed";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_THE_INCUMBENT_REGISTRY_IS_MALFORMED;
 		return false;
 	}
 	const char *wp = strstr(buf, "\nweights_sha256=");
 	const char *gp = strstr(buf, "\ngeneration=");
 	if(!wp || !promo_parse_hex32(wp + 16, (size_t)(buf + n - (wp + 16)), weights_sha256_out))
 	{
-		if(err) *err = "promotion: the incumbent registry carries no valid weight digest";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_THE_INCUMBENT_REGISTRY_CARRIES_NO_VALID_WEIGHT_DIGEST;
 		return false;
 	}
 	if(generation_out && generation_cap)
@@ -405,17 +405,17 @@ pchie_promotion_verdict pchie_promotion_commit_tx(const pchie_promotion_request 
 	if(rep) memset(rep, 0, sizeof *rep);
 	if(!req || (req->verdict != PCHIE_PROMO_ELIGIBLE && req->verdict != PCHIE_PROMO_NO_CHANGE))
 	{
-		if(err) *err = "promotion: commit requires an ELIGIBLE or NO_CHANGE verdict";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_COMMIT_REQUIRES_AN_ELIGIBLE_OR_NO_CHANGE_VERDICT;
 		return req ? req->verdict : PCHIE_PROMO_EVAL_FAULT;
 	}
 	if(!publish)
 	{
-		if(err) *err = "promotion: no publication step supplied";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_NO_PUBLICATION_STEP_SUPPLIED;
 		return req->verdict;
 	}
 	if(!incumbent_dir || !incumbent_dir[0])
 	{
-		if(err) *err = "promotion: no incumbent registry directory supplied (C1-R02)";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_NO_INCUMBENT_REGISTRY_DIRECTORY_SUPPLIED_C1_R02;
 		return req->verdict;
 	}
 	/* The claim is the transaction boundary: parent check, verification, publication,
@@ -434,7 +434,7 @@ pchie_promotion_verdict pchie_promotion_commit_tx(const pchie_promotion_request 
 					 "blocked: the incumbent registry is held by another promotion transaction (%.300s); "
 					 "nothing was published",
 					 lerr);
-		if(err) *err = "promotion: incumbent registry is busy (C1-R02)";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_INCUMBENT_REGISTRY_IS_BUSY_C1_R02;
 		return req->verdict;
 	}
 	pchie_promotion_verdict out = req->verdict;
@@ -454,7 +454,7 @@ pchie_promotion_verdict pchie_promotion_commit_tx(const pchie_promotion_request 
 			snprintf(rep->detail, sizeof rep->detail,
 					 "blocked: the live incumbent is not the expected parent (stale promotion request); "
 					 "the candidate must be re-evaluated against the live incumbent");
-		if(err) *err = "promotion: incumbent is not the expected parent";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_INCUMBENT_IS_NOT_THE_EXPECTED_PARENT;
 		pchie_anchor_lock_release(&lk);
 		return out;
 	}
@@ -471,7 +471,7 @@ pchie_promotion_verdict pchie_promotion_commit_tx(const pchie_promotion_request 
 		if(rep)
 			snprintf(rep->detail, sizeof rep->detail,
 					 "blocked: durable publication failed (%s); the verdict stands unpublished", perr);
-		if(err) *err = "promotion: durable publication failed";
+		if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_DURABLE_PUBLICATION_FAILED;
 		pchie_anchor_lock_release(&lk);
 		return out;
 	}
@@ -486,7 +486,7 @@ pchie_promotion_verdict pchie_promotion_commit_tx(const pchie_promotion_request 
 						 "blocked: generation %s was published but the incumbent registry advance failed "
 						 "(%.200s); the promotion is not final and the candidate must be re-evaluated",
 						 req->generation_id ? req->generation_id : "?", werr);
-			if(err) *err = "promotion: incumbent registry advance failed (C1-R02)";
+			if(err) *err = PCHIE_PROMOTION_ERR_PROMOTION_INCUMBENT_REGISTRY_ADVANCE_FAILED_C1_R02;
 			pchie_anchor_lock_release(&lk);
 			return out;
 		}

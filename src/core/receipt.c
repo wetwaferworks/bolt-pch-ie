@@ -65,14 +65,14 @@ static bool read_whole_file(const char *path, uint8_t **out, size_t *n_out, size
 	FILE *f = fopen(path, "rb");
 	if(!f)
 	{
-		if(err) *err = "cannot open file";
+		if(err) *err = PCHIE_RECEIPT_ERR_CANNOT_OPEN_FILE;
 		return false;
 	}
 	uint8_t *buf = (uint8_t *)malloc(cap + 1);
 	if(!buf)
 	{
 		fclose(f);
-		if(err) *err = "out of memory";
+		if(err) *err = PCHIE_RECEIPT_ERR_OUT_OF_MEMORY;
 		return false;
 	}
 	size_t n = fread(buf, 1, cap + 1, f);
@@ -81,7 +81,7 @@ static bool read_whole_file(const char *path, uint8_t **out, size_t *n_out, size
 	if(bad)
 	{
 		free(buf);
-		if(err) *err = "file too large or unreadable";
+		if(err) *err = PCHIE_RECEIPT_ERR_FILE_TOO_LARGE_OR_UNREADABLE;
 		return false;
 	}
 	*out = buf;
@@ -201,28 +201,28 @@ static bool rc_set_bytes(pchie_receipt *r, uint16_t tag, const void *data, size_
 	const rc_info *info = rc_find(tag);
 	if(!info)
 	{
-		if(err) *err = "receipt: unknown field tag";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_UNKNOWN_FIELD_TAG;
 		return false;
 	}
 	size_t fixed = rc_fixed_len(info->type);
 	if(fixed && len != fixed)
 	{
-		if(err) *err = "receipt: fixed-size field with wrong length";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_FIXED_SIZE_FIELD_WITH_WRONG_LENGTH;
 		return false;
 	}
 	if(len > rc_max_len(info->type))
 	{
-		if(err) *err = "receipt: field payload too large";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_FIELD_PAYLOAD_TOO_LARGE;
 		return false;
 	}
 	if(info->type == PCHIE_RT_STR && len && memchr(data, '\0', len))
 	{
-		if(err) *err = "receipt: string field with embedded NUL";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_STRING_FIELD_WITH_EMBEDDED_NUL;
 		return false;
 	}
 	if(r->n >= PCHIE_RECEIPT_MAX_FIELDS)
 	{
-		if(err) *err = "receipt: too many fields";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_TOO_MANY_FIELDS;
 		return false;
 	}
 	size_t pos = 0;
@@ -230,7 +230,7 @@ static bool rc_set_bytes(pchie_receipt *r, uint16_t tag, const void *data, size_
 		++pos;
 	if(pos < r->n && r->fields[pos].tag == tag)
 	{
-		if(err) *err = "receipt: duplicate field tag";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_DUPLICATE_FIELD_TAG;
 		return false;
 	}
 	uint8_t *copy = NULL;
@@ -240,7 +240,7 @@ static bool rc_set_bytes(pchie_receipt *r, uint16_t tag, const void *data, size_
 		if(!copy)
 		{
 			r->oom = true;
-			if(err) *err = "receipt: out of memory";
+			if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_OUT_OF_MEMORY;
 			return false;
 		}
 		memcpy(copy, data, len);
@@ -253,7 +253,7 @@ static bool rc_set_bytes(pchie_receipt *r, uint16_t tag, const void *data, size_
 		{
 			free(copy);
 			r->oom = true;
-			if(err) *err = "receipt: out of memory";
+			if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_OUT_OF_MEMORY;
 			return false;
 		}
 		r->fields = nf;
@@ -271,7 +271,7 @@ bool pchie_receipt_set_str(pchie_receipt *r, uint16_t tag, const char *s, const 
 {
 	if(!s)
 	{
-		if(err) *err = "receipt: NULL string";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_NULL_STRING;
 		return false;
 	}
 	return rc_set_bytes(r, tag, s, strlen(s), err);
@@ -280,7 +280,7 @@ bool pchie_receipt_set_bytes(pchie_receipt *r, uint16_t tag, const void *data, s
 {
 	if(!data && len)
 	{
-		if(err) *err = "receipt: NULL bytes";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_NULL_BYTES;
 		return false;
 	}
 	return rc_set_bytes(r, tag, data, len, err);
@@ -338,7 +338,7 @@ bool pchie_receipt_serialize(const pchie_receipt *r, pchie_bytebuf *out, const c
 {
 	if(r->n == 0 || r->n > PCHIE_RECEIPT_MAX_FIELDS)
 	{
-		if(err) *err = "receipt: no fields to serialize";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_NO_FIELDS_TO_SERIALIZE;
 		return false;
 	}
 	pchie_bytes_put(out, "PCRC", 4);
@@ -361,7 +361,7 @@ bool pchie_receipt_serialize(const pchie_receipt *r, pchie_bytebuf *out, const c
 	}
 	if(out->oom)
 	{
-		if(err) *err = "receipt: out of memory";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_OUT_OF_MEMORY;
 		return false;
 	}
 	return true;
@@ -372,23 +372,23 @@ bool pchie_receipt_parse(const uint8_t *bytes, size_t n, pchie_receipt *out, con
 	pchie_receipt_init(out);
 	if(n < 8)
 	{
-		if(err) *err = "receipt: shorter than the header";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_SHORTER_THAN_THE_HEADER;
 		return false;
 	}
 	if(memcmp(bytes, "PCRC", 4) != 0)
 	{
-		if(err) *err = "receipt: bad magic";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_BAD_MAGIC;
 		return false;
 	}
 	if(rd_u16be(bytes + 4) != PCHIE_RECEIPT_VERSION)
 	{
-		if(err) *err = "receipt: unsupported format version";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_UNSUPPORTED_FORMAT_VERSION;
 		return false;
 	}
 	uint16_t count = rd_u16be(bytes + 6);
 	if(count == 0 || count > PCHIE_RECEIPT_MAX_FIELDS)
 	{
-		if(err) *err = "receipt: field count out of bounds";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_FIELD_COUNT_OUT_OF_BOUNDS;
 		return false;
 	}
 	size_t pos = 8;
@@ -397,7 +397,7 @@ bool pchie_receipt_parse(const uint8_t *bytes, size_t n, pchie_receipt *out, con
 	{
 		if(n - pos < 6)
 		{
-			if(err) *err = "receipt: truncated field header";
+			if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_TRUNCATED_FIELD_HEADER;
 			goto fail;
 		}
 		uint16_t tag = rd_u16be(bytes + pos);
@@ -405,30 +405,30 @@ bool pchie_receipt_parse(const uint8_t *bytes, size_t n, pchie_receipt *out, con
 		pos += 6;
 		if(tag <= prev && i > 0)
 		{
-			if(err) *err = "receipt: tags not strictly ascending";
+			if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_TAGS_NOT_STRICTLY_ASCENDING;
 			goto fail;
 		}
 		prev = tag;
 		const rc_info *info = rc_find(tag);
 		if(!info)
 		{
-			if(err) *err = "receipt: unknown field tag";
+			if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_UNKNOWN_FIELD_TAG;
 			goto fail;
 		}
 		if(len > rc_max_len(info->type))
 		{
-			if(err) *err = "receipt: field payload too large";
+			if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_FIELD_PAYLOAD_TOO_LARGE;
 			goto fail;
 		}
 		size_t fixed = rc_fixed_len(info->type);
 		if(fixed && len != fixed)
 		{
-			if(err) *err = "receipt: fixed-size field with wrong length";
+			if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_FIXED_SIZE_FIELD_WITH_WRONG_LENGTH;
 			goto fail;
 		}
 		if(n - pos < len)
 		{
-			if(err) *err = "receipt: truncated field payload";
+			if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_TRUNCATED_FIELD_PAYLOAD;
 			goto fail;
 		}
 		if(!rc_set_bytes(out, tag, bytes + pos, len, err)) goto fail;
@@ -436,7 +436,7 @@ bool pchie_receipt_parse(const uint8_t *bytes, size_t n, pchie_receipt *out, con
 	}
 	if(pos != n)
 	{
-		if(err) *err = "receipt: trailing bytes after the last field";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_TRAILING_BYTES_AFTER_THE_LAST_FIELD;
 		goto fail;
 	}
 	return true;
@@ -474,21 +474,21 @@ bool pchie_receipt_check_complete(const pchie_receipt *r, const char **err)
 	bool jgh = pchie_receipt_get(r, PCHIE_RC_JOURNAL_GENESIS_HEAD) != NULL;
 	if(jid != jgh)
 	{
-		if(err) *err = "journal binding pair incomplete (JOURNAL_ID and JOURNAL_GENESIS_HEAD travel together)";
+		if(err) *err = PCHIE_RECEIPT_ERR_JOURNAL_BINDING_PAIR_INCOMPLETE_JOURNAL_ID_AND_JOURNAL_GENESIS;
 		return false;
 	}
 	uint32_t status = 0;
 	if(!pchie_receipt_get_u32(r, PCHIE_RC_COMPLETION_STATUS, &status) || status < PCHIE_RC_STATUS_CLEAN ||
 	   status > PCHIE_RC_STATUS_INCOMPLETE)
 	{
-		if(err) *err = "COMPLETION_STATUS out of range";
+		if(err) *err = PCHIE_RECEIPT_ERR_COMPLETION_STATUS_OUT_OF_RANGE;
 		return false;
 	}
 	const char *kid = NULL;
 	size_t kid_len = 0;
 	if(!pchie_receipt_get_str(r, PCHIE_RC_KEY_ID, &kid, &kid_len) || kid_len != 16)
 	{
-		if(err) *err = "KEY_ID is not 16 hex characters";
+		if(err) *err = PCHIE_RECEIPT_ERR_KEY_ID_IS_NOT_16_HEX_CHARACTERS;
 		return false;
 	}
 	for(size_t i = 0; i < 16; ++i)
@@ -496,7 +496,7 @@ bool pchie_receipt_check_complete(const pchie_receipt *r, const char **err)
 		char c = kid[i];
 		if(!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
 		{
-			if(err) *err = "KEY_ID is not lowercase hex";
+			if(err) *err = PCHIE_RECEIPT_ERR_KEY_ID_IS_NOT_LOWERCASE_HEX;
 			return false;
 		}
 	}
@@ -558,7 +558,7 @@ bool pchie_receipt_signing_payload(const pchie_receipt *r, pchie_bytebuf *out, c
 	if(pchie_receipt_get(r, PCHIE_RC_TRUST_POLICY_DIGEST)) payload_raw32(out, r, PCHIE_RC_TRUST_POLICY_DIGEST);
 	if(out->oom)
 	{
-		if(err) *err = "receipt: out of memory";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_OUT_OF_MEMORY;
 		return false;
 	}
 	return true;
@@ -586,7 +586,7 @@ bool pchie_ed_key_generate(pchie_ed_key *k, const char **err)
 	uint8_t seed[32];
 	if(!pchie_os_random_bytes(seed, 32))
 	{
-		if(err) *err = "keygen: OS randomness unavailable";
+		if(err) *err = PCHIE_RECEIPT_ERR_KEYGEN_OS_RANDOMNESS_UNAVAILABLE;
 		return false;
 	}
 	bool ok = pchie_ed_key_from_seed(k, seed);
@@ -617,7 +617,7 @@ static bool write_text_excl(const char *path, const char *text, bool secret, con
 	int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, secret ? 0600 : 0644);
 	if(fd < 0)
 	{
-		if(err) *err = "key file: cannot create (exists or bad path)";
+		if(err) *err = PCHIE_RECEIPT_ERR_KEY_FILE_CANNOT_CREATE_EXISTS_OR_BAD_PATH;
 		return false;
 	}
 	size_t n = strlen(text), off = 0;
@@ -627,7 +627,7 @@ static bool write_text_excl(const char *path, const char *text, bool secret, con
 		if(w <= 0)
 		{
 			close(fd);
-			if(err) *err = "key file: write failed";
+			if(err) *err = PCHIE_RECEIPT_ERR_KEY_FILE_WRITE_FAILED;
 			return false;
 		}
 		off += (size_t)w;
@@ -637,12 +637,12 @@ static bool write_text_excl(const char *path, const char *text, bool secret, con
 		/* E-003: a key file whose sync failed is not a durable key file;
 		 * report the failure instead of swallowing it. */
 		close(fd);
-		if(err) *err = "key file: sync failed";
+		if(err) *err = PCHIE_RECEIPT_ERR_KEY_FILE_SYNC_FAILED;
 		return false;
 	}
 	if(close(fd) != 0)
 	{
-		if(err) *err = "key file: close failed";
+		if(err) *err = PCHIE_RECEIPT_ERR_KEY_FILE_CLOSE_FAILED;
 		return false;
 	}
 	return true;
@@ -650,7 +650,7 @@ static bool write_text_excl(const char *path, const char *text, bool secret, con
 	FILE *f = fopen(path, "wx");
 	if(!f)
 	{
-		if(err) *err = "key file: cannot create (exists or bad path)";
+		if(err) *err = PCHIE_RECEIPT_ERR_KEY_FILE_CANNOT_CREATE_EXISTS_OR_BAD_PATH;
 		return false;
 	}
 	/* E-013: commit the bytes to disk before close, the Windows
@@ -658,7 +658,7 @@ static bool write_text_excl(const char *path, const char *text, bool secret, con
 	bool ok = fputs(text, f) >= 0;
 	if(ok) ok = fflush(f) == 0 && _commit(_fileno(f)) == 0;
 	if(fclose(f) != 0) ok = false;
-	if(!ok && err) *err = "key file: write failed";
+	if(!ok && err) *err = PCHIE_RECEIPT_ERR_KEY_FILE_WRITE_FAILED;
 	return ok;
 #endif
 }
@@ -719,7 +719,7 @@ static bool read_key_file(const char *path,
 	if(n == 4096)
 	{
 		free(raw);
-		if(err) *err = "key file: too large";
+		if(err) *err = PCHIE_RECEIPT_ERR_KEY_FILE_TOO_LARGE;
 		return false;
 	}
 	text[n] = 0; /* buffer was allocated cap+1 */
@@ -729,13 +729,13 @@ static bool read_key_file(const char *path,
 	uint8_t pub[32];
 	if(strncmp(text, magic, strlen(magic)) != 0)
 	{
-		if(err) *err = "key file: bad header";
+		if(err) *err = PCHIE_RECEIPT_ERR_KEY_FILE_BAD_HEADER;
 		goto done;
 	}
 	if(!kv_line(text, "role", role, sizeof role) || !kv_line(text, "key_id", kid, sizeof kid) ||
 	   !kv_line(text, "public", pub_hex, sizeof pub_hex) || strlen(pub_hex) != 64 || !unhex_n(pub_hex, 64, pub))
 	{
-		if(err) *err = "key file: malformed fields";
+		if(err) *err = PCHIE_RECEIPT_ERR_KEY_FILE_MALFORMED_FIELDS;
 		goto done;
 	}
 	{
@@ -743,7 +743,7 @@ static bool read_key_file(const char *path,
 		pchie_ed_key_id(pub, want_kid);
 		if(strcmp(kid, want_kid) != 0)
 		{
-			if(err) *err = "key file: key_id does not match the public key";
+			if(err) *err = PCHIE_RECEIPT_ERR_KEY_FILE_KEY_ID_DOES_NOT_MATCH_THE_PUBLIC_KEY;
 			goto done;
 		}
 	}
@@ -752,7 +752,7 @@ static bool read_key_file(const char *path,
 		uint8_t seed[32];
 		if(!kv_line(text, "seed", seed_hex, sizeof seed_hex) || strlen(seed_hex) != 64 || !unhex_n(seed_hex, 64, seed))
 		{
-			if(err) *err = "key file: malformed seed";
+			if(err) *err = PCHIE_RECEIPT_ERR_KEY_FILE_MALFORMED_SEED;
 			pchie_wipe(seed, sizeof seed);
 			goto done;
 		}
@@ -760,7 +760,7 @@ static bool read_key_file(const char *path,
 		pchie_wipe(seed, sizeof seed);
 		if(memcmp(k->pub, pub, 32) != 0)
 		{
-			if(err) *err = "key file: seed does not derive the stated public key";
+			if(err) *err = PCHIE_RECEIPT_ERR_KEY_FILE_SEED_DOES_NOT_DERIVE_THE_STATED_PUBLIC_KEY;
 			goto done;
 		}
 	}
@@ -980,7 +980,7 @@ bool pchie_trust_policy_parse(const char *text, pchie_trust_policy *out, const c
 		size_t n = e ? (size_t)(e - p) : strlen(p);
 		if(n >= sizeof line)
 		{
-			if(err) *err = "trust policy: line too long";
+			if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_LINE_TOO_LONG;
 			goto fail;
 		}
 		memcpy(line, p, n);
@@ -992,7 +992,7 @@ bool pchie_trust_policy_parse(const char *text, pchie_trust_policy *out, const c
 		{
 			if(strcmp(line, "pchie-trust/1") != 0)
 			{
-				if(err) *err = "trust policy: bad header";
+				if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_BAD_HEADER;
 				goto fail;
 			}
 			saw_header = true;
@@ -1002,12 +1002,12 @@ bool pchie_trust_policy_parse(const char *text, pchie_trust_policy *out, const c
 		{
 			if(saw_id)
 			{
-				if(err) *err = "trust policy: duplicate policy-id";
+				if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_DUPLICATE_POLICY_ID;
 				goto fail;
 			}
 			if(strlen(line + 11) >= sizeof out->policy_id)
 			{
-				if(err) *err = "trust policy: policy-id too long";
+				if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_POLICY_ID_TOO_LONG;
 				goto fail;
 			}
 			memcpy(out->policy_id, line + 11, strlen(line + 11) + 1);
@@ -1023,7 +1023,7 @@ bool pchie_trust_policy_parse(const char *text, pchie_trust_policy *out, const c
 			   !tok_val(line + 5, "role", role, sizeof role) || !tok_val(line + 5, "pub", pub, sizeof pub) ||
 			   strlen(pub) != 64 || !unhex_n(pub, 64, k.pub) || !tok_val(line + 5, "status", status, sizeof status))
 			{
-				if(err) *err = "trust policy: malformed key line";
+				if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_MALFORMED_KEY_LINE;
 				goto fail;
 			}
 			for(size_t i = 0; i < 16; ++i)
@@ -1031,7 +1031,7 @@ bool pchie_trust_policy_parse(const char *text, pchie_trust_policy *out, const c
 				char c = id[i];
 				if(!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
 				{
-					if(err) *err = "trust policy: key id is not lowercase hex";
+					if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_KEY_ID_IS_NOT_LOWERCASE_HEX;
 					goto fail;
 				}
 			}
@@ -1040,7 +1040,7 @@ bool pchie_trust_policy_parse(const char *text, pchie_trust_policy *out, const c
 				pchie_ed_key_id(k.pub, want);
 				if(strcmp(id, want) != 0)
 				{
-					if(err) *err = "trust policy: key id does not match its public key";
+					if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_KEY_ID_DOES_NOT_MATCH_ITS_PUBLIC_KEY;
 					goto fail;
 				}
 			}
@@ -1050,29 +1050,29 @@ bool pchie_trust_policy_parse(const char *text, pchie_trust_policy *out, const c
 				k.revoked = true;
 			else
 			{
-				if(err) *err = "trust policy: key status must be active or revoked";
+				if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_KEY_STATUS_MUST_BE_ACTIVE_OR_REVOKED;
 				goto fail;
 			}
 			if(tok_val(line + 5, "valid-from", vf, sizeof vf) && !parse_u64_strict(vf, &k.valid_from))
 			{
-				if(err) *err = "trust policy: bad valid-from";
+				if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_BAD_VALID_FROM;
 				goto fail;
 			}
 			if(tok_val(line + 5, "valid-to", vt, sizeof vt) && !parse_u64_strict(vt, &k.valid_to))
 			{
-				if(err) *err = "trust policy: bad valid-to";
+				if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_BAD_VALID_TO;
 				goto fail;
 			}
 			snprintf(k.key_id, sizeof k.key_id, "%s", id);
 			snprintf(k.role, sizeof k.role, "%s", role);
 			if(pchie_trust_find(out, k.key_id))
 			{
-				if(err) *err = "trust policy: duplicate key id";
+				if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_DUPLICATE_KEY_ID;
 				goto fail;
 			}
 			if(!tp_push_key(out, &k))
 			{
-				if(err) *err = "trust policy: out of memory";
+				if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_OUT_OF_MEMORY;
 				goto fail;
 			}
 			continue;
@@ -1084,34 +1084,34 @@ bool pchie_trust_policy_parse(const char *text, pchie_trust_policy *out, const c
 			char profile[64] = "", role[32] = "";
 			if(!tok_val(line + 9, "profile", profile, sizeof profile) || !tok_val(line + 9, "role", role, sizeof role))
 			{
-				if(err) *err = "trust policy: malformed require line";
+				if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_MALFORMED_REQUIRE_LINE;
 				goto fail;
 			}
 			snprintf(rq.profile, sizeof rq.profile, "%s", profile);
 			snprintf(rq.role, sizeof rq.role, "%s", role);
 			if(pchie_trust_required_role(out, rq.profile))
 			{
-				if(err) *err = "trust policy: duplicate require for a profile";
+				if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_DUPLICATE_REQUIRE_FOR_A_PROFILE;
 				goto fail;
 			}
 			if(!tp_push_req(out, &rq))
 			{
-				if(err) *err = "trust policy: out of memory";
+				if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_OUT_OF_MEMORY;
 				goto fail;
 			}
 			continue;
 		}
-		if(err) *err = "trust policy: unknown line";
+		if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_UNKNOWN_LINE;
 		goto fail;
 	}
 	if(!saw_header)
 	{
-		if(err) *err = "trust policy: empty";
+		if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_EMPTY;
 		goto fail;
 	}
 	if(!saw_id)
 	{
-		if(err) *err = "trust policy: missing policy-id";
+		if(err) *err = PCHIE_RECEIPT_ERR_TRUST_POLICY_MISSING_POLICY_ID;
 		goto fail;
 	}
 	return true;
@@ -1188,7 +1188,7 @@ bool pchie_receipt_analyze_journal(const char *chainfile,
 	FILE *f = fopen(chainfile, "rb");
 	if(!f)
 	{
-		if(err) *err = "journal: cannot open chain file";
+		if(err) *err = PCHIE_RECEIPT_ERR_JOURNAL_CANNOT_OPEN_CHAIN_FILE;
 		return false;
 	}
 	char **lines = NULL;
@@ -1249,7 +1249,7 @@ bool pchie_receipt_analyze_journal(const char *chainfile,
 				for(size_t i = 0; i < nl; ++i)
 					free(lines[i]);
 				free(lines);
-				if(err) *err = "journal: out of memory";
+				if(err) *err = PCHIE_RECEIPT_ERR_JOURNAL_OUT_OF_MEMORY;
 				return false;
 			}
 			lines = np;
@@ -1261,13 +1261,13 @@ bool pchie_receipt_analyze_journal(const char *chainfile,
 	bool ok = false;
 	if(nl < 2 || strcmp(lines[0], PCHIE_RATCHET_FILE_TAG) != 0)
 	{
-		if(err) *err = "journal: not a ratchet chain file";
+		if(err) *err = PCHIE_RECEIPT_ERR_JOURNAL_NOT_A_RATCHET_CHAIN_FILE;
 		goto done;
 	}
 	ja_line gen_line;
 	if(!ja_parse_line(lines[1], &gen_line) || strcmp(gen_line.tag, "genesis") != 0)
 	{
-		if(err) *err = "journal: malformed genesis line";
+		if(err) *err = PCHIE_RECEIPT_ERR_JOURNAL_MALFORMED_GENESIS_LINE;
 		goto done;
 	}
 	const char *generation = ja_get(&gen_line, "generation");
@@ -1276,7 +1276,7 @@ bool pchie_receipt_analyze_journal(const char *chainfile,
 	const char *wh = ja_get(&gen_line, "weights_sha256");
 	if(!generation || !run_id || !harness || !wh || strlen(wh) != 64)
 	{
-		if(err) *err = "journal: genesis field missing";
+		if(err) *err = PCHIE_RECEIPT_ERR_JOURNAL_GENESIS_FIELD_MISSING;
 		goto done;
 	}
 	snprintf(out->generation, sizeof out->generation, "%s", generation);
@@ -1288,7 +1288,7 @@ bool pchie_receipt_analyze_journal(const char *chainfile,
 	gen.harness_version = harness;
 	if(!unhex_n(wh, 64, gen.weights_sha256))
 	{
-		if(err) *err = "journal: bad genesis weights hash";
+		if(err) *err = PCHIE_RECEIPT_ERR_JOURNAL_BAD_GENESIS_WEIGHTS_HASH;
 		goto done;
 	}
 	gen.weights_len = 32;
@@ -1304,14 +1304,14 @@ bool pchie_receipt_analyze_journal(const char *chainfile,
 		}
 		if(!pchie_ratchet_genesis_with_secret_salt(&gen, salt, salt_len))
 		{
-			if(err) *err = "journal: bad salt";
+			if(err) *err = PCHIE_RECEIPT_ERR_JOURNAL_BAD_SALT;
 			goto done;
 		}
 		uint8_t sc[32];
 		char sch[65];
 		if(!pchie_ratchet_salt_commitment(&gen, sc))
 		{
-			if(err) *err = "journal: salt commitment failed";
+			if(err) *err = PCHIE_RECEIPT_ERR_JOURNAL_SALT_COMMITMENT_FAILED;
 			goto done;
 		}
 		pchie_hex(sc, 32, sch);
@@ -1331,7 +1331,7 @@ bool pchie_receipt_analyze_journal(const char *chainfile,
 		if(!pchie_ratchet_genesis_state(&gen, ck, &gerr))
 		{
 			pchie_wipe(gen.secret_salt, sizeof gen.secret_salt);
-			if(err) *err = "journal: genesis state failed";
+			if(err) *err = PCHIE_RECEIPT_ERR_JOURNAL_GENESIS_STATE_FAILED;
 			goto done;
 		}
 		pchie_ratchet_genesis_head(ck, out->genesis_head);
@@ -1433,7 +1433,7 @@ static bool close_and_sign_impl(pchie_receipt *r,
 	pchie_receipt_init(r);
 	if(completion_status < PCHIE_RC_STATUS_CLEAN || completion_status > PCHIE_RC_STATUS_INCOMPLETE)
 	{
-		if(err) *err = "receipt: completion status out of range";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_COMPLETION_STATUS_OUT_OF_RANGE;
 		return false;
 	}
 	if(!pchie_manifest_check_complete(m, err))
@@ -1446,7 +1446,7 @@ static bool close_and_sign_impl(pchie_receipt *r,
 	char chain_mode[64] = "", profile[128] = "", run_id[256] = "", branch[256] = "", journal_id[256] = "";
 	if(!mf_get_str_copy(m, PCHIE_MF_CHAIN_MODE, chain_mode, sizeof chain_mode) || !strstr(chain_mode, "ratchet"))
 	{
-		if(err) *err = "receipt: refusing to sign a completion over a non-ratchet (non-evidence) journal";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_REFUSING_TO_SIGN_A_COMPLETION_OVER_A_NON_RATCHET_NON;
 		return false;
 	}
 	if(!mf_get_str_copy(m, PCHIE_MF_PROFILE, profile, sizeof profile) ||
@@ -1454,7 +1454,7 @@ static bool close_and_sign_impl(pchie_receipt *r,
 	   !mf_get_str_copy(m, PCHIE_MF_BRANCH_ID, branch, sizeof branch) ||
 	   !mf_get_str_copy(m, PCHIE_MF_JOURNAL_ID, journal_id, sizeof journal_id))
 	{
-		if(err) *err = "receipt: manifest lacks profile, run, branch, or journal identity";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_MANIFEST_LACKS_PROFILE_RUN_BRANCH_OR_JOURNAL_IDENTITY;
 		return false;
 	}
 	uint8_t genesis_head[32];
@@ -1462,7 +1462,7 @@ static bool close_and_sign_impl(pchie_receipt *r,
 		const pchie_manifest_field *f = pchie_manifest_get(m, PCHIE_MF_JOURNAL_GENESIS_HEAD);
 		if(!f || f->len != 32)
 		{
-			if(err) *err = "receipt: manifest is not journal-bound (no JOURNAL_GENESIS_HEAD)";
+			if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_MANIFEST_IS_NOT_JOURNAL_BOUND_NO_JOURNAL_GENESIS_HEAD;
 			return false;
 		}
 		memcpy(genesis_head, f->data, 32);
@@ -1479,7 +1479,7 @@ static bool close_and_sign_impl(pchie_receipt *r,
 		{
 			if(policy_id[0] && strcmp(policy_id, mpol) != 0)
 			{
-				if(err) *err = "receipt: trust policy id disagrees with the manifest";
+				if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_TRUST_POLICY_ID_DISAGREES_WITH_THE_MANIFEST;
 				return false;
 			}
 			if(!policy_id[0]) snprintf(policy_id, sizeof policy_id, "%s", mpol);
@@ -1487,7 +1487,7 @@ static bool close_and_sign_impl(pchie_receipt *r,
 	}
 	if(!policy_id[0])
 	{
-		if(err) *err = "receipt: no trust policy id";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_NO_TRUST_POLICY_ID;
 		return false;
 	}
 	/* C1 (C1-A04): when a parsed policy is supplied, bind its canonical digest. The digest
@@ -1499,12 +1499,12 @@ static bool close_and_sign_impl(pchie_receipt *r,
 	{
 		if(strcmp(pol->policy_id, policy_id) != 0)
 		{
-			if(err) *err = "receipt: trust policy digest source carries a different policy id than the receipt";
+			if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_TRUST_POLICY_DIGEST_SOURCE_CARRIES_A_DIFFERENT_POLICY;
 			return false;
 		}
 		if(!pchie_trust_policy_digest(pol, policy_digest))
 		{
-			if(err) *err = "receipt: out of memory computing the trust policy digest";
+			if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_OUT_OF_MEMORY_COMPUTING_THE_TRUST_POLICY_DIGEST;
 			return false;
 		}
 		have_policy_digest = true;
@@ -1515,7 +1515,7 @@ static bool close_and_sign_impl(pchie_receipt *r,
 	if(!pchie_receipt_analyze_journal(chainfile, salt, salt_len, have_salt, full, &ja, err)) return false;
 	if(ja.salt_missing)
 	{
-		if(err) *err = "receipt: salted journal, salt required to close";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_SALTED_JOURNAL_SALT_REQUIRED_TO_CLOSE;
 		return false;
 	}
 	if(!ja.ok)
@@ -1525,12 +1525,12 @@ static bool close_and_sign_impl(pchie_receipt *r,
 	}
 	if(!ja.have_genesis_head || memcmp(ja.genesis_head, genesis_head, 32) != 0)
 	{
-		if(err) *err = "receipt: journal genesis head disagrees with the manifest";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_JOURNAL_GENESIS_HEAD_DISAGREES_WITH_THE_MANIFEST;
 		return false;
 	}
 	if(!ja.manifest_bound)
 	{
-		if(err) *err = "receipt: journal carries no kind-255 manifest binding record";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_JOURNAL_CARRIES_NO_KIND_255_MANIFEST_BINDING_RECORD;
 		return false;
 	}
 	bool ok = pchie_receipt_set_str(r, PCHIE_RC_PROFILE, profile, err) &&
@@ -1605,7 +1605,7 @@ bool pchie_receipt_close_and_sign2(pchie_receipt *r,
 {
 	if(!pol)
 	{
-		if(err) *err = "receipt: close_and_sign2 requires a parsed trust policy";
+		if(err) *err = PCHIE_RECEIPT_ERR_RECEIPT_CLOSE_AND_SIGN2_REQUIRES_A_PARSED_TRUST_POLICY;
 		return false;
 	}
 	return close_and_sign_impl(r, sig, m, chainfile, salt, salt_len, have_salt, result_digest, result_id,

@@ -175,7 +175,7 @@ bool pchie_hkdf_expand_sha256(const uint8_t *prk,
 {
 	if(len > PCHIE_HKDF_SHA256_MAX_LEN)
 	{
-		if(err) *err = "hkdf_expand_sha256: more than 255 * 32 bytes requested";
+		if(err) *err = PCHIE_CHAIN_ERR_HKDF_EXPAND_SHA256_MORE_THAN_255_32_BYTES_REQUESTED;
 		return false;
 	}
 	uint8_t t[32];
@@ -258,33 +258,33 @@ bool pchie_ratchet_genesis_bytes(const pchie_ratchet_genesis *g, pchie_bytebuf *
 {
 	if(!g->generation || !g->run_id)
 	{
-		if(err) *err = "ratchet genesis: missing generation or run_id";
+		if(err) *err = PCHIE_CHAIN_ERR_RATCHET_GENESIS_MISSING_GENERATION_OR_RUN_ID;
 		return false;
 	}
 	const bool salted = g->salt_len != 0;
 	if(g->weights_len != 32)
 	{
-		if(err) *err = "ratchet genesis: weights_sha256 must be 32 bytes";
+		if(err) *err = PCHIE_CHAIN_ERR_RATCHET_GENESIS_WEIGHTS_SHA256_MUST_BE_32_BYTES;
 		return false;
 	}
 	if(!g->run_id || !*g->run_id)
 	{
-		if(err) *err = "ratchet genesis: run_id is empty";
+		if(err) *err = PCHIE_CHAIN_ERR_RATCHET_GENESIS_RUN_ID_IS_EMPTY;
 		return false;
 	}
 	if(salted != (strcmp(g->generation, PCHIE_RATCHET_SALTED_GENERATION_ID) == 0))
 	{
-		if(err) *err = "ratchet genesis: the salted generation and a secret salt go together";
+		if(err) *err = PCHIE_CHAIN_ERR_RATCHET_GENESIS_THE_SALTED_GENERATION_AND_A_SECRET_SALT_GO;
 		return false;
 	}
 	if(g->salt_len > sizeof g->secret_salt)
 	{
-		if(err) *err = "ratchet genesis: C API salt limit is 64 bytes";
+		if(err) *err = PCHIE_CHAIN_ERR_RATCHET_GENESIS_C_API_SALT_LIMIT_IS_64_BYTES;
 		return false;
 	}
 	if(salted && g->salt_len < 16)
 	{
-		if(err) *err = "ratchet genesis: secret salt must be at least 16 bytes";
+		if(err) *err = PCHIE_CHAIN_ERR_RATCHET_GENESIS_SECRET_SALT_MUST_BE_AT_LEAST_16_BYTES;
 		return false;
 	}
 	pchie_bytes_put_str(out, "pchie.ratchet.v2.genesis");
@@ -310,7 +310,7 @@ bool pchie_ratchet_genesis_state(const pchie_ratchet_genesis *g, uint8_t ck0[32]
 	pchie_bytes_init(&gb);
 	if(!pchie_ratchet_genesis_bytes(g, &gb, err))
 	{
-		if(err && gb.oom) *err = "ratchet genesis: out of memory";
+		if(err && gb.oom) *err = PCHIE_CHAIN_ERR_RATCHET_GENESIS_OUT_OF_MEMORY;
 		pchie_bytes_free(&gb);
 		return false;
 	}
@@ -377,12 +377,12 @@ bool pchie_ratchet_epoch_commitment(uint32_t epoch,
 {
 	if(detail_len != 32)
 	{
-		if(err) *err = "ratchet re-root: detail_sha256 must be 32 bytes";
+		if(err) *err = PCHIE_CHAIN_ERR_RATCHET_RE_ROOT_DETAIL_SHA256_MUST_BE_32_BYTES;
 		return false;
 	}
 	if(!event || !epoch_run_id)
 	{
-		if(err) *err = "ratchet re-root: missing event or run id";
+		if(err) *err = PCHIE_CHAIN_ERR_RATCHET_RE_ROOT_MISSING_EVENT_OR_RUN_ID;
 		return false;
 	}
 	static const char L[] = "pchie.ratchet.v2.epoch";
@@ -439,7 +439,7 @@ bool pchie_chain_init_ratchet(pchie_hash_chain *c, const pchie_ratchet_genesis *
 	   strlen(g->generation) >= sizeof c->generation ||
 	   (g->harness_version && strlen(g->harness_version) >= sizeof c->harness_version))
 	{
-		if(err) *err = "ratchet genesis: missing input or C API string limit exceeded";
+		if(err) *err = PCHIE_CHAIN_ERR_RATCHET_GENESIS_MISSING_INPUT_OR_C_API_STRING_LIMIT_EXCEEDED;
 		return false;
 	}
 	memset(c, 0, sizeof *c);
@@ -490,7 +490,7 @@ bool pchie_chain_reset(pchie_hash_chain *c, const char **err)
 		pchie_wipe(c->ck, 32);
 		memset(c->head, 0, 32);
 		c->detached = true; /* refuse appends until a successful reset */
-		if(err) *err = "ratchet genesis: out of memory";
+		if(err) *err = PCHIE_CHAIN_ERR_RATCHET_GENESIS_OUT_OF_MEMORY;
 		return false;
 	}
 	pchie_sha256(gb.p, gb.n, c->epoch_commitment);
@@ -513,7 +513,7 @@ static bool chain_append_inner(pchie_hash_chain *c, const pchie_chain_record *r,
 	 * hashed with a wrapped length, so it is refused rather than sealed ambiguously. */
 	if(r->payload_len > UINT32_MAX)
 	{
-		if(err) *err = "chain: record payload is 4 GiB or more; the record header holds a 32-bit length";
+		if(err) *err = PCHIE_CHAIN_ERR_CHAIN_RECORD_PAYLOAD_IS_4_GIB_OR_MORE_THE_RECORD_HEADER_HOLDS_A;
 		return false;
 	}
 	if(c->type == PCHIE_CHAIN_FNV)
@@ -550,7 +550,7 @@ static bool chain_append_inner(pchie_hash_chain *c, const pchie_chain_record *r,
 	}
 	if(c->detached)
 	{
-		if(err) *err = "ratchet chain: restored head must be re-rooted (reroot) before the next append";
+		if(err) *err = PCHIE_CHAIN_ERR_RATCHET_CHAIN_RESTORED_HEAD_MUST_BE_RE_ROOTED_REROOT_BEFORE_THE;
 		return false;
 	}
 	uint8_t mk[32], s[32], next[32];
@@ -615,12 +615,12 @@ bool pchie_chain_reroot(pchie_hash_chain *c,
 {
 	if(c->type != PCHIE_CHAIN_RATCHET)
 	{
-		if(err) *err = "not a ratcheted chain";
+		if(err) *err = PCHIE_CHAIN_ERR_NOT_A_RATCHETED_CHAIN;
 		return false;
 	}
 	if(!event || !*event || !epoch_run_id || !*epoch_run_id || strlen(epoch_run_id) >= sizeof c->epoch_run_id)
 	{
-		if(err) *err = "ratchet re-root: event and epoch_run_id required; run id limit 255 bytes";
+		if(err) *err = PCHIE_CHAIN_ERR_RATCHET_RE_ROOT_EVENT_AND_EPOCH_RUN_ID_REQUIRED_RUN_ID_LIMIT;
 		return false;
 	}
 	const uint32_t e = c->epoch + 1;
@@ -679,12 +679,12 @@ bool pchie_chain_prepare_restore(pchie_chain_restore_prep *prep,
 	memset(prep, 0, sizeof *prep);
 	if(!chain || !head || head_len == 0 || head_len > 32)
 	{
-		if(err) *err = "chain restore: a snapshot head of 1 to 32 bytes is required";
+		if(err) *err = PCHIE_CHAIN_ERR_CHAIN_RESTORE_A_SNAPSHOT_HEAD_OF_1_TO_32_BYTES_IS_REQUIRED;
 		return false;
 	}
 	if(chain->official && chain->official != chain)
 	{
-		if(err) *err = "chain restore: prepare the official chain itself, not a wrapper around it";
+		if(err) *err = PCHIE_CHAIN_ERR_CHAIN_RESTORE_PREPARE_THE_OFFICIAL_CHAIN_ITSELF_NOT_A_WRAPPER;
 		return false;
 	}
 	prep->staged = *chain;
@@ -703,7 +703,7 @@ bool pchie_chain_prepare_restore(pchie_chain_restore_prep *prep,
 	{
 		pchie_chain_destroy(&prep->staged);
 		memset(prep, 0, sizeof *prep);
-		if(err) *err = "chain restore: the restored head cannot be re-rooted; the live chain is untouched";
+		if(err) *err = PCHIE_CHAIN_ERR_CHAIN_RESTORE_THE_RESTORED_HEAD_CANNOT_BE_RE_ROOTED_THE_LIVE;
 		return false;
 	}
 	/* Verify the staged state before it may be published. */
@@ -715,7 +715,7 @@ bool pchie_chain_prepare_restore(pchie_chain_restore_prep *prep,
 	{
 		pchie_chain_destroy(&prep->staged);
 		memset(prep, 0, sizeof *prep);
-		if(err) *err = "chain restore: the staged state failed verification; the live chain is untouched";
+		if(err) *err = PCHIE_CHAIN_ERR_CHAIN_RESTORE_THE_STAGED_STATE_FAILED_VERIFICATION_THE_LIVE;
 		return false;
 	}
 	prep->valid = true;
@@ -763,7 +763,7 @@ bool pchie_parse_chain_generation(const char *s, pchie_chain_generation *out, co
 		*out = PCHIE_GEN_RATCHET_V2;
 		return true;
 	}
-	if(err) *err = "unknown chain generation";
+	if(err) *err = PCHIE_CHAIN_ERR_UNKNOWN_CHAIN_GENERATION;
 	return false;
 }
 bool pchie_make_hash_chain(pchie_hash_chain *c,
@@ -775,7 +775,7 @@ bool pchie_make_hash_chain(pchie_hash_chain *c,
 	{
 		if(!genesis)
 		{
-			if(err) *err = "ratcheted chain needs a genesis";
+			if(err) *err = PCHIE_CHAIN_ERR_RATCHETED_CHAIN_NEEDS_A_GENESIS;
 			return false;
 		}
 		return pchie_chain_init_ratchet(c, genesis, err);

@@ -17,6 +17,40 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_RUN_MANIFEST_H
 #define PCHIE_C_RUN_MANIFEST_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_ARTIFACT_HASH_DOES_NOT_MATCH_THE_MANIFEST                                      \
+	"manifest: artifact hash does not match the manifest"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_BAD_MAGIC "manifest: bad magic"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_BUILD_TREE_HASH_MALFORMED "manifest: build tree hash malformed"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_CANNOT_OPEN_ARTIFACT_FILE "manifest: cannot open artifact file"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_CANNOT_OPEN_MANIFEST_FILE "manifest: cannot open manifest file"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_CANNOT_OPEN_OUTPUT_FILE "manifest: cannot open output file"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_DUPLICATE_FIELD_TAG "manifest: duplicate field tag"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_FIELD_COUNT_OUT_OF_BOUNDS "manifest: field count out of bounds"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_FIELD_PAYLOAD_TOO_LARGE "manifest: field payload too large"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_FIELD_TAGS_NOT_STRICTLY_ASCENDING "manifest: field tags not strictly ascending"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_FIXED_SIZE_FIELD_WITH_WRONG_LENGTH                                             \
+	"manifest: fixed-size field with wrong length"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_IDENTITY_FIELD_IS_NOT_A_SHA_256 "manifest: identity field is not a SHA-256"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_IDENTITY_FIELD_MISSING_FOR_VERIFICATION                                        \
+	"manifest: identity field missing for verification"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_INSTANCE_NONCE_IS_NOT_16_BYTES "manifest: instance nonce is not 16 bytes"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_NOISE_PROBABILITY_OUT_OF_RANGE "manifest: noise probability out of range"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_NO_FIELDS_TO_SERIALIZE "manifest: no fields to serialize"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_NULL_STRING "manifest: NULL string"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_OUT_OF_MEMORY "manifest: out of memory"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_READ_ERROR_ON_ARTIFACT_FILE "manifest: read error on artifact file"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_READ_FAILED_OR_FILE_TOO_LARGE "manifest: read failed or file too large"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_SHORTER_THAN_THE_HEADER "manifest: shorter than the header"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_STRING_FIELD_WITH_EMBEDDED_NUL "manifest: string field with embedded NUL"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_TOO_MANY_FIELDS "manifest: too many fields"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_TRAILING_BYTES_AFTER_THE_LAST_FIELD                                            \
+	"manifest: trailing bytes after the last field"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_TRUNCATED_FIELD_HEADER "manifest: truncated field header"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_TRUNCATED_FIELD_PAYLOAD "manifest: truncated field payload"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_UNKNOWN_FIELD_TAG "manifest: unknown field tag"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_UNSUPPORTED_FORMAT_VERSION "manifest: unsupported format version"
+#define PCHIE_RUN_MANIFEST_ERR_MANIFEST_WRITE_FAILED "manifest: write failed"
 #include "pchie_c/chain.h" /* pchie_bytebuf, pchie_hash_chain */
 #include "pchie_c/sha256.h"
 #include <stdbool.h>

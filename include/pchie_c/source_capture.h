@@ -32,6 +32,34 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_SOURCE_CAPTURE_H
 #define PCHIE_C_SOURCE_CAPTURE_H
+/* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_AN_ENTRY_S_CONTENT_HASH_DOES_NOT_RECOMPUTE                             \
+	"source capture: an entry's content hash does not recompute"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_ARCHIVE_DIGEST_DOES_NOT_MATCH_THE_COMMITTED                            \
+	"source capture: archive digest does not match the committed digest"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_ARCHIVE_EXCEEDS_THE_SIZE_BOUND                                         \
+	"source capture: archive exceeds the size bound"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_BAD_UNTRACKED_RELATIVE_PATH                                            \
+	"source capture: bad untracked relative path"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_CANNOT_OPEN_AN_INPUT_FILE "source capture: cannot open an input file"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_DUPLICATE_UNTRACKED_RELATIVE_PATH                                      \
+	"source capture: duplicate untracked relative path"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_ENTRY_CONTENT_OUT_OF_BOUNDS                                            \
+	"source capture: entry content out of bounds"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_ENTRY_COUNT_OUT_OF_RANGE "source capture: entry count out of range"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_ENTRY_PATH_OUT_OF_BOUNDS "source capture: entry path out of bounds"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_INPUT_EXCEEDS_THE_ARCHIVE_SIZE_BOUND                                   \
+	"source capture: input exceeds the archive size bound"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_NOT_A_PCSC_1_ARCHIVE "source capture: not a PCSC/1 archive"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_OUT_OF_MEMORY "source capture: out of memory"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_THE_FIRST_ENTRY_IS_NOT_THE_TRACKED_DIFF                                \
+	"source capture: the first entry is not the tracked diff"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_TOO_MANY_UNTRACKED_FILES "source capture: too many untracked files"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_TRAILING_BYTES_AFTER_THE_FINAL_ENTRY                                   \
+	"source capture: trailing bytes after the final entry"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_TRUNCATED_ENTRY_HEADER "source capture: truncated entry header"
+#define PCHIE_SOURCE_CAPTURE_ERR_SOURCE_CAPTURE_UNTRACKED_ENTRIES_ARE_NOT_IN_CANONICAL_ORDER                           \
+	"source capture: untracked entries are not in canonical order"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

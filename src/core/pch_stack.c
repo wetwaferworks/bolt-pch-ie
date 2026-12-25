@@ -354,17 +354,17 @@ bool pchie_joined_checkpoint(pchie_joined_stepback *j,
 {
 	static const char *sink;
 	if(!err) err = &sink;
-	*err = "";
+	*err = PCHIE_PCH_STACK_ERR_NONE;
 	const pchie_puct_search *P = &s->puct;
 	if(P->n_nodes == 0)
 	{
-		*err = "empty tree";
+		*err = PCHIE_PCH_STACK_ERR_EMPTY_TREE;
 		return false;
 	}
 	for(size_t i = 0; i < P->n_nodes; ++i)
 		if(P->nodes[i].vl != 0)
 		{
-			*err = "virtual loss in flight (not a phase boundary)";
+			*err = PCHIE_PCH_STACK_ERR_VIRTUAL_LOSS_IN_FLIGHT_NOT_A_PHASE_BOUNDARY;
 			return false;
 		}
 	if(label >= j->n_ckpts)
@@ -372,7 +372,7 @@ bool pchie_joined_checkpoint(pchie_joined_stepback *j,
 		pchie_puct_checkpoint *p = realloc(j->ckpts, ((size_t)label + 1) * sizeof *p);
 		if(!p)
 		{
-			*err = "out of memory";
+			*err = PCHIE_PCH_STACK_ERR_OUT_OF_MEMORY;
 			return false;
 		}
 		memset(p + j->n_ckpts, 0, ((size_t)label + 1 - j->n_ckpts) * sizeof *p);
@@ -386,7 +386,7 @@ bool pchie_joined_checkpoint(pchie_joined_stepback *j,
 	staged.task_id = s->task_id;
 	if(!pchie_puct_nodes_copy(P->nodes, P->n_nodes, &staged.nodes))
 	{
-		*err = "out of memory";
+		*err = PCHIE_PCH_STACK_ERR_OUT_OF_MEMORY;
 		return false;
 	}
 	staged.n_nodes = P->n_nodes;
@@ -394,7 +394,7 @@ bool pchie_joined_checkpoint(pchie_joined_stepback *j,
 	if(!pchie_dualpool_stepback_snapshot(&j->ckpt_kv, label, b, kv_chain))
 	{
 		ckpt_clear(&staged);
-		*err = "out of memory";
+		*err = PCHIE_PCH_STACK_ERR_OUT_OF_MEMORY;
 		return false;
 	}
 	pchie_puct_checkpoint *c = &j->ckpts[label];
@@ -412,32 +412,32 @@ bool pchie_joined_step_back(pchie_joined_stepback *j,
 {
 	static const char *sink;
 	if(!err) err = &sink;
-	*err = "";
+	*err = PCHIE_PCH_STACK_ERR_NONE;
 	if(label >= j->n_ckpts || !j->ckpts[label].valid)
 	{
-		*err = "unknown checkpoint";
+		*err = PCHIE_PCH_STACK_ERR_UNKNOWN_CHECKPOINT;
 		return false;
 	}
 	const pchie_puct_checkpoint *c = &j->ckpts[label];
 	if(s->task_id != c->task_id)
 	{
-		*err = "task id mismatch";
+		*err = PCHIE_PCH_STACK_ERR_TASK_ID_MISMATCH;
 		return false;
 	}
 	if(!pchie_dualpool_find(&j->ckpt_kv, label))
 	{
-		*err = "checkpoint KV missing";
+		*err = PCHIE_PCH_STACK_ERR_CHECKPOINT_KV_MISSING;
 		return false;
 	}
 	if(nodes_digest(c->nodes, c->n_nodes) != c->digest)
 	{
-		*err = "checkpoint tree digest mismatch (refused before restore)";
+		*err = PCHIE_PCH_STACK_ERR_CHECKPOINT_TREE_DIGEST_MISMATCH_REFUSED_BEFORE_RESTORE;
 		return false;
 	}
 	pchie_puct_node *copy = NULL;
 	if(!pchie_puct_nodes_copy(c->nodes, c->n_nodes, &copy))
 	{
-		*err = "out of memory";
+		*err = PCHIE_PCH_STACK_ERR_OUT_OF_MEMORY;
 		return false;
 	}
 	/* Verify the staged copy before anything is published: the digest is a pure function of the
@@ -446,13 +446,13 @@ bool pchie_joined_step_back(pchie_joined_stepback *j,
 	if(nodes_digest(copy, c->n_nodes) != c->digest)
 	{
 		pchie_puct_nodes_free(copy, c->n_nodes);
-		*err = "checkpoint tree digest mismatch (refused before restore)";
+		*err = PCHIE_PCH_STACK_ERR_CHECKPOINT_TREE_DIGEST_MISMATCH_REFUSED_BEFORE_RESTORE;
 		return false;
 	}
 	if(!pchie_dualpool_stepback_rollback(&j->ckpt_kv, label, out, kv_chain))
 	{
 		pchie_puct_nodes_free(copy, c->n_nodes);
-		*err = "kv rollback";
+		*err = PCHIE_PCH_STACK_ERR_KV_ROLLBACK;
 		return false;
 	}
 	/* Commit once: swap the tree, drop the node snapshots the restore leaves stale, count it. */
@@ -1183,22 +1183,22 @@ bool pchie_ncm_span_propose(pchie_nemo_model *m,
 	static const char *sink;
 	if(!err) err = &sink;
 	pchie_ncm_list_clear(out);
-	*err = "";
+	*err = PCHIE_PCH_STACK_ERR_NONE;
 	if(branches <= 0 || span_len <= 0 || span_len > (int)PCHIE_NCM_MAX_SPAN)
 	{
-		*err = "config";
+		*err = PCHIE_PCH_STACK_ERR_CONFIG;
 		return false;
 	}
 	if(n == 0)
 	{
-		*err = "no root logits";
+		*err = PCHIE_PCH_STACK_ERR_NO_ROOT_LOGITS;
 		return false;
 	}
 	static const int32_t stop_ids[2] = {1, 106};
 	pchie_terminal_policy stop;
 	if(!pchie_terminal_policy_init(&stop, stop_ids, 2))
 	{
-		*err = "out of memory";
+		*err = PCHIE_PCH_STACK_ERR_OUT_OF_MEMORY;
 		return false;
 	}
 	const int B = branches < (int)n ? branches : (int)n;
@@ -1209,7 +1209,7 @@ bool pchie_ncm_span_propose(pchie_nemo_model *m,
 		free(idx);
 		free(lg);
 		pchie_terminal_policy_free(&stop);
-		*err = "out of memory";
+		*err = PCHIE_PCH_STACK_ERR_OUT_OF_MEMORY;
 		return false;
 	}
 	for(size_t i = 0; i < n; ++i)
@@ -1233,7 +1233,7 @@ bool pchie_ncm_span_propose(pchie_nemo_model *m,
 			pchie_g4_branch w;
 			if(!pchie_nemo_fork(m, root, &w, &e))
 			{
-				*err = "fork failed";
+				*err = PCHIE_PCH_STACK_ERR_FORK_FAILED;
 				ok = false;
 				break;
 			}
@@ -1242,7 +1242,7 @@ bool pchie_ncm_span_propose(pchie_nemo_model *m,
 			{
 				if(!pchie_nemo_forward(m, &w, cur, &e))
 				{
-					*err = "forward failed";
+					*err = PCHIE_PCH_STACK_ERR_FORWARD_FAILED;
 					ok = false;
 					break;
 				}
@@ -1267,13 +1267,13 @@ bool pchie_ncm_span_propose(pchie_nemo_model *m,
 		pchie_ncm_concept c;
 		if(!pchie_ncm_concept_make(&c, id_base + (uint32_t)bi, name, toks, nt, score))
 		{
-			*err = "out of memory";
+			*err = PCHIE_PCH_STACK_ERR_OUT_OF_MEMORY;
 			ok = false;
 			break;
 		}
 		ok = pchie_ncm_list_push(out, &c);
 		pchie_ncm_concept_free(&c);
-		if(!ok) *err = "out of memory";
+		if(!ok) *err = PCHIE_PCH_STACK_ERR_OUT_OF_MEMORY;
 	}
 	free(idx);
 	free(lg);
