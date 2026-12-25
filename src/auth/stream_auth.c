@@ -528,8 +528,7 @@ pchie_stream_auth_flags pchie_stream_auth_off(void)
 }
 pchie_stream_auth_parse pchie_parse_stream_auth_flags(int argc, char **argv)
 {
-	pchie_stream_auth_parse p;
-	memset(&p, 0, sizeof p);
+	pchie_stream_auth_parse p = {0};
 	p.flags = pchie_stream_auth_default();
 	p.ok = true;
 	for(int i = 1; i < argc; ++i)
@@ -786,11 +785,9 @@ void pchie_stream_auth_record_unattested_absent(pchie_stream_auth *s)
 {
 	if(!s->flags.attest) return;
 	s->attest_computed = true;
-	pchie_simulated_quote q;
-	memset(&q, 0, sizeof q);
+	pchie_simulated_quote q = {0};
 	q.present = false;
-	pchie_measurement_set m;
-	memset(&m, 0, sizeof m);
+	pchie_measurement_set m = {0};
 	m.harness_version = "";
 	if(s->sender) memcpy(m.tesla_commitment, s->sender->chain.commitment, 32);
 	const pchie_known_good_registry empty = {NULL, 0};
