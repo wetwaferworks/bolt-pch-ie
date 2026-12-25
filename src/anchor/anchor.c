@@ -1255,8 +1255,7 @@ static void kv_free(char **keys, char **vals, size_t n)
 
 pchie_ratchet_file_result pchie_rederive_ratchet_chain(const char *path, const uint8_t *secret_salt, size_t salt_len)
 {
-	pchie_ratchet_file_result R;
-	memset(&R, 0, sizeof R);
+	pchie_ratchet_file_result R = {0};
 	FILE *f = fopen(path, "rb");
 	if(!f)
 	{
@@ -1921,8 +1920,7 @@ bool pchie_anchor_sign_persist(const char *key_path, const char *text, uint8_t *
 		seterr(err, (lerr[0] && strstr(lerr, "anchor busy")) ? PCHIE_ANCHOR_BUSY : "cannot open signing-key lock");
 		return false;
 	}
-	pchie_hbs_key k;
-	memset(&k, 0, sizeof k);
+	pchie_hbs_key k = {0};
 	if(!pchie_anchor_load_key(key_path, &k, err))
 	{
 		pchie_anchor_lock_release(&lk);
