@@ -27,8 +27,7 @@ int main(void)
 	FILE *probe = fopen(file, "rb");
 	check(probe == NULL, "the self folder is fresh (no cache file yet)");
 	if(probe) fclose(probe);
-	pchie_pack_verify_memo m;
-	memset(&m, 0, sizeof m);
+	pchie_pack_verify_memo m = {0};
 	snprintf(m.path, sizeof m.path, "%s", "C:/models-fast/glimmer30b-u8.nq2");
 	m.file_bytes = 28290000000ull;
 	m.mtime_ns = 1765000000123456700ull;
