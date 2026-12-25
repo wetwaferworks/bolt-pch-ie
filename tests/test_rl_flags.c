@@ -55,8 +55,7 @@ int main(void)
 	check(strcmp(all.flags.options_set, "corridor,turn,backout,probe") == 0, "L5 options-set");
 	check(all.flags.symbolic_weight_q20 == 262144 && all.flags.verifier_mode == PCHIE_VERIFIER_ENFORCE,
 		  "L6 weight and enforce mode");
-	pchie_rl_hooks hooks;
-	memset(&hooks, 0, sizeof hooks);
+	pchie_rl_hooks hooks = {0};
 	check(pchie_rl_flags_off_hooks_are_idle(&d, &hooks), "flags off and hooks idle");
 	int hook_sentinel = 0;
 	hooks.leaf_value_source = &hook_sentinel;
