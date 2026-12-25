@@ -253,8 +253,7 @@ static bool inspect_ex(const char *dir, pchie_anchor_report *rep, int unstamped_
 	const bool have_log = pchie_anchor_log_load(&lg, dir, &ierr);
 	char kp[1024];
 	snprintf(kp, sizeof kp, "%s/keys/signing.key", dir);
-	pchie_hbs_key k;
-	memset(&k, 0, sizeof k);
+	pchie_hbs_key k = {0};
 	if(pchie_anchor_load_key(kp, &k, &ierr))
 	{
 		rep->key_read = 1;
