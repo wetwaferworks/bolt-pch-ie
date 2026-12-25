@@ -295,6 +295,11 @@ size_t pchie_kv_elem_offset(const pchie_kv_pool *p, uint32_t layer, uint32_t pos
 int32_t pchie_kv_page_of(const pchie_kv_table *t, uint32_t pos) { return t->pages[pos / PCHIE_KV_PAGE_TOKENS]; }
 static float *kv_write(pchie_kv_pool *p, pchie_kv_table *t, uint32_t layer, uint32_t pos, bool v)
 {
+	if(layer >= p->layers)
+	{
+		p->err = "KV write outside the layer range";
+		return NULL;
+	}
 	if(!ensure_private(p, t, pos)) return NULL;
 	return &p->arena[(size_t)t->pages[pos / PCHIE_KV_PAGE_TOKENS] * p->page_floats +
 					 pchie_kv_elem_offset(p, layer, pos, v)];
