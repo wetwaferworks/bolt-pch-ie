@@ -24,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #if !defined(_WIN32)
 #include <dirent.h>
 #include <signal.h>
@@ -508,6 +509,73 @@ static int reclaim_lock(const char *path, int allow_unstamped, const char **err)
 #endif
 }
 
+/* E-006 (mirrors the Stage 5 VSR CONF-2 shape): preserve the full
+ * anchors.log, torn segment included, in a separate copy BEFORE any
+ * truncation, following the backup-first pattern of
+ * pchie_neml_journal_repair_tail. The copy is created exclusively (never
+ * overwrites an earlier preservation) and fsynced. Returns false when
+ * preservation cannot be completed; recovery then refuses and the live log
+ * is left byte-identical. On Windows this fails closed: the torn-tail
+ * truncation path is unimplemented there, so preservation is not pretended
+ * either, and recovery of a torn log refuses as it did before. */
+static bool preserve_torn_log(const char *dir, const char **err)
+{
+#if defined(_WIN32)
+	(void)dir;
+	if(err) *err = "anchor recovery refused: torn-tail preservation is not implemented on this platform";
+	return false;
+#else
+	char lp[1024];
+	snprintf(lp, sizeof lp, "%s/anchors.log", dir);
+	char *raw = NULL;
+	size_t n = 0;
+	if(!pchie_anchor_slurp(lp, &raw, &n, err))
+	{
+		if(err) *err = "anchor recovery refused: cannot read anchors.log to preserve the torn segment";
+		return false;
+	}
+	char stamp[32];
+	const time_t t = time(NULL);
+	struct tm tmv;
+	gmtime_r(&t, &tmv);
+	strftime(stamp, sizeof stamp, "%Y%m%dT%H%M%SZ", &tmv);
+	/* Preserved copies live in their own subdirectory of the log directory,
+	 * created here when absent. If it cannot be created or written,
+	 * preservation fails and recovery refuses. */
+	char pdir[1024];
+	snprintf(pdir, sizeof pdir, "%s/preserved", dir);
+	if(!pchie_anchor_mkdir_p(pdir))
+	{
+		if(err) *err = "anchor recovery refused: cannot create the preserved-copies directory";
+		free(raw);
+		return false;
+	}
+	bool done = false;
+	for(int k = 0; k < 100 && !done; ++k)
+	{
+		char name[1024];
+		const int w = snprintf(name, sizeof name, "%s/anchors.log.torn-%s-%d.preserved", pdir, stamp, k);
+		if(w < 0 || (size_t)w >= sizeof name) break;
+		FILE *f = fopen(name, "wbx");
+		if(!f) continue;
+		const bool wrote = fwrite(raw, 1, n, f) == n;
+		bool ok = wrote && fflush(f) == 0;
+		if(ok) ok = fsync(fileno(f)) == 0;
+		if(fclose(f) != 0) ok = false;
+		if(!ok)
+		{
+			if(err) *err = "anchor recovery refused: cannot write the preserved copy of the torn log";
+			free(raw);
+			return false;
+		}
+		done = true;
+	}
+	free(raw);
+	if(!done && err) *err = "anchor recovery refused: cannot create a preserved copy of the torn log";
+	return done;
+#endif
+}
+
 bool pchie_anchor_recover(const char *dir,
 						  const pchie_anchor_recover_opts *opts,
 						  pchie_anchor_report *rep,
@@ -527,6 +595,14 @@ bool pchie_anchor_recover(const char *dir,
 					   : "anchor recovery refused: not an anchor log directory";
 		}
 		return false;
+	}
+	/* E-006: preserve first, before any lock reclaim or truncation. If the
+	 * torn segment cannot be preserved, recovery refuses here and nothing in
+	 * the log directory has been changed by this call yet. */
+	{
+		record_scan early;
+		scan_records(dir, &early);
+		if(early.torn && !preserve_torn_log(dir, err)) return false;
 	}
 	/* Reclaim the stale locks through the C1-R04 quarantine path (re-classify, rename,
 	 * verify the inode, remove only the classified file). Then take the writer claim

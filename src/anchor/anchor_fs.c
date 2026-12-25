@@ -51,6 +51,16 @@ static bool unique_suffix(char *out, size_t cap, const char **err)
 	return true;
 }
 
+static bool replace_file(const char *tmp, const char *path)
+{
+#if defined(_WIN32)
+	/* Windows rename() will not replace an existing file (E-001). */
+	return MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+	return rename(tmp, path) == 0;
+#endif
+}
+
 static bool write_all_fd(int fd, const char *data, size_t n)
 {
 	size_t off = 0;
@@ -88,7 +98,7 @@ bool pchie_anchor_durable_write(const char *path, const char *data, size_t n, co
 	}
 	bool ok = write_all_fd(fd, data, n) && fsync(fd) == 0;
 	ok = (close(fd) == 0) && ok;
-	if(!ok || rename(tmp, path) != 0)
+	if(!ok || !replace_file(tmp, path))
 	{
 		unlink(tmp);
 		seterr(err, "write fail");
@@ -110,10 +120,15 @@ bool pchie_anchor_durable_write(const char *path, const char *data, size_t n, co
 	const int dfd = open(parent, O_RDONLY | O_CLOEXEC);
 	if(dfd >= 0)
 	{
-		if(fsync(dfd) != 0)
-		{ /* best-effort dir sync */
-		}
+		/* E-003: a directory sync failure is a durability failure of this
+		 * write, not a silent best-effort skip: report it as one. */
+		const bool dsync_ok = fsync(dfd) == 0;
 		close(dfd);
+		if(!dsync_ok)
+		{
+			seterr(err, "write fail: directory sync failed");
+			return false;
+		}
 	}
 	return true;
 }
@@ -188,22 +203,84 @@ bool pchie_anchor_lock_acquire(pchie_anchor_lock *lk, const char *path, char *er
 		const int sn = snprintf(stamp, sizeof stamp, "pid=%ld host=%s nonce=%016llx\n", (long)getpid(), host, nonce);
 		if(sn > 0)
 		{
+			/* E-003: the stamp write and its sync are part of acquiring the
+			 * claim; if either fails the claim is not held, so fail the
+			 * acquire and leave no claim file behind. */
 			const ssize_t w = write(fd, stamp, (size_t)sn);
-			(void)w;
-			(void)fsync(fd);
+			if(w != (ssize_t)sn || fsync(fd) != 0)
+			{
+				close(fd);
+				lk->fd = -1;
+				unlink(path);
+				lk->path[0] = 0;
+				if(err && err_cap) snprintf(err, err_cap, "cannot stamp lock %s", path);
+				return false;
+			}
 		}
 	}
 	return true;
 }
 
+#if defined(_WIN32)
+/* D-006, Windows form: extract the nonce field from a lock stamp buffer. */
+static bool stamp_nonce(const char *buf, char *out, size_t cap)
+{
+	const char *p = strstr(buf, "nonce=");
+	if(!p) return false;
+	p += 6;
+	size_t i = 0;
+	while(p[i] && p[i] != '\n' && p[i] != ' ' && i + 1 < cap)
+	{
+		out[i] = p[i];
+		++i;
+	}
+	out[i] = 0;
+	return i > 0;
+}
+#endif
+
 void pchie_anchor_lock_release(pchie_anchor_lock *lk)
 {
 	if(!lk) return;
+	/* D-006: unlink only the file this handle actually acquired. If the
+	 * claim at the path is a different file now (the held claim was
+	 * quarantined and a new holder acquired the same path), releasing the
+	 * old handle must not remove the new holder's live claim. */
+	bool may_unlink = false;
+	if(lk->fd >= 0 && lk->path[0])
+	{
+#if defined(_WIN32)
+		/* No inode identity on this platform: compare the stamped nonce
+		 * read back through the held handle against the nonce of the file
+		 * currently at the path. */
+		char held[256] = {0}, current[256] = {0};
+		if(lseek(lk->fd, 0, SEEK_SET) == 0)
+		{
+			const ssize_t hn = read(lk->fd, held, sizeof held - 1);
+			if(hn > 0) held[hn] = 0;
+		}
+		const int cfd = open(lk->path, O_RDONLY | O_CLOEXEC);
+		if(cfd >= 0)
+		{
+			const ssize_t cn = read(cfd, current, sizeof current - 1);
+			if(cn > 0) current[cn] = 0;
+			close(cfd);
+		}
+		char nonce_held[32] = {0}, nonce_current[32] = {0};
+		may_unlink = stamp_nonce(held, nonce_held, sizeof nonce_held) &&
+					 stamp_nonce(current, nonce_current, sizeof nonce_current) &&
+					 strcmp(nonce_held, nonce_current) == 0;
+#else
+		struct stat held_st, path_st;
+		may_unlink = fstat(lk->fd, &held_st) == 0 && stat(lk->path, &path_st) == 0 &&
+					 held_st.st_dev == path_st.st_dev && held_st.st_ino == path_st.st_ino;
+#endif
+	}
 	if(lk->fd >= 0)
 	{
 		close(lk->fd);
 		lk->fd = -1;
 	}
-	if(lk->path[0]) unlink(lk->path);
+	if(lk->path[0] && may_unlink) unlink(lk->path);
 	lk->path[0] = 0;
 }
