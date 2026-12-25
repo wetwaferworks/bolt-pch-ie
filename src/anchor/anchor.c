@@ -1043,14 +1043,14 @@ static bool fingerprint_impl(const char *chain_head_hex,
 }
 bool pchie_fingerprint(const char *chain_head_hex, const char *run_id, int iterations, char out[72])
 {
-	const char *err = "";
+	const char *err = PCHIE_ANCHOR_ERR_NONE;
 	if(iterations <= 0) iterations = PCHIE_FP_ITERS;
 	return fingerprint_impl(chain_head_hex, NULL, 0, run_id, 0x01, iterations, out, &err);
 }
 bool pchie_fingerprint_for(
 	const char *chain_head_hex, const char *run_id, const char *chain_generation, int iterations, char out[72])
 {
-	const char *err = "";
+	const char *err = PCHIE_ANCHOR_ERR_NONE;
 	if(iterations <= 0) iterations = PCHIE_FP_ITERS;
 	if(!chain_generation || !chain_generation[0]) return pchie_fingerprint(chain_head_hex, run_id, iterations, out);
 	const uint32_t ln = (uint32_t)strlen(chain_generation);
@@ -1301,7 +1301,7 @@ pchie_ratchet_file_result pchie_rederive_ratchet_chain(const char *path, const u
 	}
 	char tag[32], **keys = NULL, **vals = NULL;
 	size_t nk = 0;
-	const char *err = "";
+	const char *err = PCHIE_ANCHOR_ERR_NONE;
 	if(!split_kv(L[1], tag, sizeof tag, &keys, &vals, &nk, &err))
 	{
 		snprintf(R.error, sizeof R.error, "malformed chain file: %s", err);

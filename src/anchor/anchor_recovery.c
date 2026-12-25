@@ -461,7 +461,7 @@ static int reclaim_lock(const char *path, int allow_unstamped, const char **err)
 	(void)allow_unstamped;
 	if(unlink(path) != 0 && errno != ENOENT)
 	{
-		if(err) *err = "anchor recovery failed: cannot remove a stale lock";
+		if(err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_FAILED_CANNOT_REMOVE_A_STALE_LOCK;
 		return 0;
 	}
 	return 1;
@@ -470,14 +470,14 @@ static int reclaim_lock(const char *path, int allow_unstamped, const char **err)
 	if(stat(path, &st1) != 0)
 	{
 		if(errno == ENOENT) return 1; /* vanished on its own; re-inspection judges */
-		if(err) *err = "anchor recovery failed: cannot stat a stale lock";
+		if(err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_FAILED_CANNOT_STAT_A_STALE_LOCK;
 		return 0;
 	}
 	long pid = -1;
 	const enum lock_class cls = lock_classify(path, &pid);
 	if(!(cls == LOCK_DEAD || (allow_unstamped && cls == LOCK_UNSTAMPED)))
 	{
-		if(err) *err = "anchor recovery refused: a lock changed state during recovery";
+		if(err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_A_LOCK_CHANGED_STATE_DURING_RECOVERY;
 		return 0;
 	}
 	static unsigned reclaim_counter = 0;
@@ -486,7 +486,7 @@ static int reclaim_lock(const char *path, int allow_unstamped, const char **err)
 	if(rename(path, quarantine) != 0)
 	{
 		if(errno == ENOENT) return 1; /* another recovery took it; re-inspection judges */
-		if(err) *err = "anchor recovery failed: cannot quarantine a stale lock";
+		if(err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_FAILED_CANNOT_QUARANTINE_A_STALE_LOCK;
 		return 0;
 	}
 	struct stat st2;
@@ -495,13 +495,13 @@ static int reclaim_lock(const char *path, int allow_unstamped, const char **err)
 		struct stat cur;
 		if(stat(path, &cur) != 0 && errno == ENOENT) (void)rename(quarantine, path);
 		if(err)
-			*err = "anchor recovery refused: a lock file was swapped during recovery; the foreign "
-				   "file was preserved, not deleted (C1-R04)";
+			*err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_A_LOCK_FILE_WAS_SWAPPED_DURING_RECOVERY
+				"file was preserved, not deleted (C1-R04)";
 		return 0;
 	}
 	if(unlink(quarantine) != 0 && errno != ENOENT)
 	{
-		if(err) *err = "anchor recovery failed: cannot remove the quarantined stale lock";
+		if(err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_FAILED_CANNOT_REMOVE_THE_QUARANTINED_STALE_LOCK;
 		return 0;
 	}
 	fsync_parent_dir(path);
@@ -522,7 +522,7 @@ static bool preserve_torn_log(const char *dir, const char **err)
 {
 #if defined(_WIN32)
 	(void)dir;
-	if(err) *err = "anchor recovery refused: torn-tail preservation is not implemented on this platform";
+	if(err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_TORN_TAIL_PRESERVATION_IS_NOT;
 	return false;
 #else
 	char lp[1024];
@@ -531,7 +531,7 @@ static bool preserve_torn_log(const char *dir, const char **err)
 	size_t n = 0;
 	if(!pchie_anchor_slurp(lp, &raw, &n, err))
 	{
-		if(err) *err = "anchor recovery refused: cannot read anchors.log to preserve the torn segment";
+		if(err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_CANNOT_READ_ANCHORS_LOG_TO_PRESERVE_THE;
 		return false;
 	}
 	char stamp[32];
@@ -546,7 +546,7 @@ static bool preserve_torn_log(const char *dir, const char **err)
 	snprintf(pdir, sizeof pdir, "%s/preserved", dir);
 	if(!pchie_anchor_mkdir_p(pdir))
 	{
-		if(err) *err = "anchor recovery refused: cannot create the preserved-copies directory";
+		if(err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_CANNOT_CREATE_THE_PRESERVED_COPIES;
 		free(raw);
 		return false;
 	}
@@ -564,14 +564,14 @@ static bool preserve_torn_log(const char *dir, const char **err)
 		if(fclose(f) != 0) ok = false;
 		if(!ok)
 		{
-			if(err) *err = "anchor recovery refused: cannot write the preserved copy of the torn log";
+			if(err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_CANNOT_WRITE_THE_PRESERVED_COPY_OF_THE;
 			free(raw);
 			return false;
 		}
 		done = true;
 	}
 	free(raw);
-	if(!done && err) *err = "anchor recovery refused: cannot create a preserved copy of the torn log";
+	if(!done && err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_CANNOT_CREATE_A_PRESERVED_COPY_OF_THE;
 	return done;
 #endif
 }
@@ -629,7 +629,7 @@ bool pchie_anchor_recover(const char *dir,
 	char lerr[160];
 	if(!pchie_anchor_lock_acquire(&lk, lockp, lerr, sizeof lerr))
 	{
-		if(err) *err = "anchor recovery refused: the log became busy during recovery";
+		if(err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_THE_LOG_BECAME_BUSY_DURING_RECOVERY;
 		return false;
 	}
 	int ok = 1;
@@ -686,14 +686,14 @@ bool pchie_anchor_recover(const char *dir,
 	pchie_anchor_lock_release(&lk);
 	if(!ok)
 	{
-		if(err) *err = "anchor recovery failed part way; re-inspect before retrying";
+		if(err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_FAILED_PART_WAY_RE_INSPECT_BEFORE_RETRYING;
 		(void)inspect_ex(dir, rep, allow_unstamped, err);
 		return false;
 	}
 	if(!inspect_ex(dir, rep, 0, err)) return false;
 	if(rep->state != PCHIE_ANCHOR_STATE_COMPLETED)
 	{
-		if(err) *err = "anchor recovery did not reach a completed state";
+		if(err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_DID_NOT_REACH_A_COMPLETED_STATE;
 		return false;
 	}
 	return true;
