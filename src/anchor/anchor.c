@@ -1658,21 +1658,18 @@ bool pchie_ratchet_file_writer_reroot(pchie_ratchet_file_writer *w,
 	}
 	return true;
 }
-void pchie_ratchet_file_writer_close(pchie_ratchet_file_writer *w)
+bool pchie_ratchet_file_writer_close(pchie_ratchet_file_writer *w)
 {
-	if(w && w->f)
-	{
-		/* E-004: flush, fsync the chain file, and check the fclose result, so
-		 * the file is complete on disk before a caller re-reads it for the
-		 * receipt. The close signature is void (anchor.h), so a failure here
-		 * cannot be returned through an err channel; the sync itself is no
-		 * longer skipped or unchecked inside the writer. */
-		bool ok = fflush(w->f) == 0;
-		if(ok) ok = fsync(fileno(w->f)) == 0;
-		if(fclose(w->f) != 0) ok = false;
-		(void)ok;
-		w->f = NULL;
-	}
+	if(!w || !w->f) return true;
+	/* E-004: flush, fsync the chain file, and check the fclose result, so the
+	 * file is complete on disk before a caller re-reads it for the receipt.
+	 * The result is returned (the signature was void until the fixes round
+	 * completion commit) so a sync failure at close reaches the caller. */
+	bool ok = fflush(w->f) == 0;
+	if(ok) ok = fsync(fileno(w->f)) == 0;
+	if(fclose(w->f) != 0) ok = false;
+	w->f = NULL;
+	return ok;
 }
 
 /* ---- path / file helpers ---- */

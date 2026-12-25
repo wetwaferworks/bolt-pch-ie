@@ -388,8 +388,15 @@ bool pchie_run_session_close(pchie_run_session *s,
 	rec.payload_len = sizeof payload;
 	if(!pchie_ratchet_file_writer_append(&s->writer, &rec, err)) return false;
 	/* Freeze: no further appends, and the file is complete on disk before the
-	 * receipt producer re-reads it. */
-	pchie_ratchet_file_writer_close(&s->writer);
+	 * receipt producer re-reads it. A close failure (flush, sync, or fclose)
+	 * fails the session close: no receipt is signed over a chain file whose
+	 * final state is not durable (E-004). */
+	if(!pchie_ratchet_file_writer_close(&s->writer))
+	{
+		s->writer_open = 0;
+		rc_err(err, "run session: chain file close failed");
+		return false;
+	}
 	s->writer_open = 0;
 	s->closed = 1;
 	if(pol)

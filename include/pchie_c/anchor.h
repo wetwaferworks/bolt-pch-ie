@@ -184,7 +184,10 @@ bool pchie_ratchet_file_writer_reroot(pchie_ratchet_file_writer *w,
 									  const uint8_t *detail,
 									  size_t detail_len,
 									  const char **err);
-void pchie_ratchet_file_writer_close(pchie_ratchet_file_writer *w);
+/* Closes the writer: flush, fsync of the chain file, checked fclose.
+ * Returns false when any of those fail, so a caller that re-reads the file
+ * (for example to sign a receipt over it) can refuse to proceed (E-004). */
+bool pchie_ratchet_file_writer_close(pchie_ratchet_file_writer *w);
 
 /* ---- Log, keys, STH (used by the tool and the verifier test) ---- */
 typedef struct

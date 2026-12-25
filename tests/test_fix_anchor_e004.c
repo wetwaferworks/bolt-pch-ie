@@ -5,9 +5,10 @@
  * one line per call to FIX_E004_COUNT. A child process writes a chain file
  * through the writer under the shim; the parent requires at least one sync
  * of the chain file and a chain file that re-derives cleanly.
- * A sync-failure variant of the acceptance test is NOT RUN: writer_close
- * returns void in anchor.h, so a close-time sync failure has no err channel
- * to report through without an API change outside this fix's file scope.
+ * The sync-failure variant runs too (fixes round completion commit):
+ * writer_close returns bool, and a second shim fails fsync for the chain
+ * file with EIO; a child run under it must surface the failure through the
+ * close result (write_chain returns 5).
  * POSIX only; other platforms print NOT RUN. */
 #if !defined(_WIN32) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE
@@ -88,10 +89,44 @@ static int write_chain(const char *path)
 		r.payload_len = strlen(store);
 		if(!pchie_ratchet_file_writer_append(&w, &r, &err)) return 4;
 	}
-	pchie_ratchet_file_writer_close(&w);
+	if(!pchie_ratchet_file_writer_close(&w))
+	{
+		pchie_chain_destroy(&c);
+		return 5;
+	}
 	pchie_chain_destroy(&c);
 	return 0;
 }
+
+static const char *kFailShimSrc = "#define _GNU_SOURCE\n"
+								  "#include <dlfcn.h>\n"
+								  "#include <errno.h>\n"
+								  "#include <stdio.h>\n"
+								  "#include <stdlib.h>\n"
+								  "#include <string.h>\n"
+								  "#include <unistd.h>\n"
+								  "int fsync(int fd)\n"
+								  "{\n"
+								  "\tstatic int (*real_fsync)(int);\n"
+								  "\tif(!real_fsync) real_fsync = dlsym(RTLD_NEXT, \"fsync\");\n"
+								  "\tconst char *target = getenv(\"FIX_E004_TARGET\");\n"
+								  "\tif(target)\n"
+								  "\t{\n"
+								  "\t\tchar linkpath[64], buf[1024];\n"
+								  "\t\tsnprintf(linkpath, sizeof linkpath, \"/proc/self/fd/%d\", fd);\n"
+								  "\t\tconst ssize_t tn = readlink(linkpath, buf, sizeof buf - 1);\n"
+								  "\t\tif(tn > 0)\n"
+								  "\t\t{\n"
+								  "\t\t\tbuf[tn] = 0;\n"
+								  "\t\t\tif(!strcmp(buf, target))\n"
+								  "\t\t\t{\n"
+								  "\t\t\t\terrno = EIO;\n"
+								  "\t\t\t\treturn -1;\n"
+								  "\t\t\t}\n"
+								  "\t\t}\n"
+								  "\t}\n"
+								  "\treturn real_fsync(fd);\n"
+								  "}\n";
 
 int main(int argc, char **argv)
 {
@@ -143,9 +178,27 @@ int main(int argc, char **argv)
 			if(s[i] == '\n') ++lines;
 	free(s);
 	check(lines >= 1, "at least one fsync of the chain file happened before the child exited (writer close)");
-	printf("test_fix_anchor_e004: %s (sync-failure-at-close variant NOT RUN: writer_close returns void in "
-		   "anchor.h, no err channel)\n",
-		   fails ? "FAIL" : "PASS");
+	/* Fail-shim run: fsync of the chain file fails with EIO, so the child
+	 * must surface the failure through the writer close result (exit 5). */
+	char fshim_c[1024] = {0}, fshim_so[1024] = {0};
+	snprintf(fshim_c, sizeof fshim_c, "%s/fshim.c", dir);
+	snprintf(fshim_so, sizeof fshim_so, "%s/fshim.so", dir);
+	FILE *ff = fopen(fshim_c, "w");
+	if(!ff)
+	{
+		printf("test_fix_anchor_e004: fail shim NOT RUN (cannot stage shim source)\n");
+		return fails ? 1 : 0;
+	}
+	fputs(kFailShimSrc, ff);
+	fclose(ff);
+	snprintf(cmd, sizeof cmd, "cc -shared -fPIC -o '%s' '%s' -ldl", fshim_so, fshim_c);
+	check(system(cmd) == 0, "fsync failing shim builds");
+	unlink(chain);
+	snprintf(cmd, sizeof cmd, "LD_PRELOAD='%s' FIX_E004_TARGET='%s' '%s' child '%s'", fshim_so, chain, argv[0], chain);
+	const int frc = system(cmd);
+	check(frc != -1 && WIFEXITED(frc) && WEXITSTATUS(frc) == 5,
+		  "child surfaces the close-time sync failure through the writer close result");
+	printf("test_fix_anchor_e004: %s\n", fails ? "FAIL" : "PASS");
 	return fails ? 1 : 0;
 #endif
 }
