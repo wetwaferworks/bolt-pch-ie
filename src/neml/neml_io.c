@@ -345,6 +345,26 @@ bool pchie_neml_writer_acquire(pchie_neml_writer *w, const char *dir, const char
 void pchie_neml_writer_release(pchie_neml_writer *w)
 {
 	if(!w) return;
+	/* D-006: remove the claim file only when it is still the file this
+	 * writer acquired. If the claim was removed by an operator and the
+	 * path reacquired by a second writer, an unconditional remove would
+	 * delete the second writer's live claim. POSIX identity is device
+	 * and inode, compared against the held descriptor before closing
+	 * (mirroring the anchor recovery reclaim's identity check). On
+	 * Windows the neml claim carries no stamped nonce to compare (the
+	 * anchor claim does; this one never did), so the Windows branch
+	 * keeps the plain remove and the residual is recorded in the audit
+	 * fixes report. */
+	bool remove_claim = w->held && w->path[0];
+#ifndef _WIN32
+	if(remove_claim && w->fd >= 0)
+	{
+		struct stat held_st;
+		struct stat path_st;
+		remove_claim = fstat(w->fd, &held_st) == 0 && stat(w->path, &path_st) == 0 &&
+					   held_st.st_dev == path_st.st_dev && held_st.st_ino == path_st.st_ino;
+	}
+#endif
 	if(w->fd >= 0)
 	{
 #ifdef _WIN32
@@ -354,7 +374,7 @@ void pchie_neml_writer_release(pchie_neml_writer *w)
 #endif
 		w->fd = -1;
 	}
-	if(w->held && w->path[0]) remove(w->path);
+	if(remove_claim) remove(w->path);
 	w->held = false;
 	w->path[0] = 0;
 }
