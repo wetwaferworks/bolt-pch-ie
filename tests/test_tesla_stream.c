@@ -87,7 +87,7 @@ static bool push_step(built_stream *s, const pchie_tesla_step *p)
 {
 	if(s->n_steps == s->cap_steps)
 	{
-		const size_t c = s->cap_steps ? s->cap_steps * 2 : 64;
+		const size_t c = s->cap_steps ? s->cap_steps * 2 : STREAM_GROW_MIN_CAP;
 		pchie_tesla_step *n = realloc(s->steps, c * sizeof *n);
 		if(!n) return false;
 		s->steps = n;
@@ -863,6 +863,8 @@ int main(int argc, char **argv)
 	/* remainder of watcher bound / gap / seed tests continues in the same main below via a second half
 	 * kept in this file for a single translation unit. */
 #include "test_tesla_stream_tail.c"
+
+#define STREAM_GROW_MIN_CAP 64
 	pchie_tesla_watch_result_free(&h40);
 	pchie_tesla_watch_result_free(&h36);
 	built_free(&honest40);
