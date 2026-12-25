@@ -113,8 +113,7 @@ static void all_kernels_match(pt_tensor *t, pt_act_row *x, const char *what)
 		ptr_packed tl;
 		ptr_packed_init(&tl);
 		CHECK(ptr_pack_tl3(t, &tl) == PT_OK && ptr_validate(&tl) == PT_OK, "%s: tl3 pack", what);
-		ptr_tl3_act xt;
-		memset(&xt, 0, sizeof xt);
+		ptr_tl3_act xt = {0};
 		CHECK(ptr_prepare_tl3(x, &xt) == PT_OK, "%s: tl3 act", what);
 		const ptr_kernel kt[2] = {PTR_K_TL3SCALAR, PTR_K_TL3AVX2};
 		for(int i = 0; i < 2; ++i)
@@ -546,8 +545,7 @@ static void test_kernels_adversarial(void)
 		ptr_packed tl;
 		ptr_packed_init(&tl);
 		ptr_pack_tl3(&t, &tl);
-		ptr_tl3_act xt;
-		memset(&xt, 0, sizeof xt);
+		ptr_tl3_act xt = {0};
 		ptr_prepare_tl3(&x, &xt);
 		for(int i = 0; i < 32; ++i)
 			y[i] = 1.0f;
