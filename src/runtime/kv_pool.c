@@ -1,12 +1,18 @@
 /* Bolt PCHIE (C port) - copy-on-write paged KV pools. Port of src/pchie_kv_pools.cpp.
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. Original implementation: Cortana. */
 #include "pchie_c/kv_pool.h"
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
 bool pchie_kv_pool_init(pchie_kv_pool *p, uint32_t layers, uint32_t kv_heads, uint32_t head_dim, uint32_t max_pages)
 {
 	memset(p, 0, sizeof *p);
+	if(max_pages > (uint32_t)INT32_MAX)
+	{ /* the free-list fill below walks page ids as int32_t; refuse before any allocation */
+		p->err = "KV pool page count exceeds the int32 range";
+		return false;
+	}
 	p->layers = layers;
 	p->heads = kv_heads;
 	p->dim = head_dim;
