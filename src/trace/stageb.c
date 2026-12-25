@@ -399,8 +399,7 @@ pchie_trace_grade pchie_sb_grade(const pchie_trace_circuit *c, const pchie_trace
 pchie_sb_attempt
 pchie_sb_resolve(pchie_sb_grid *g, int door, const pchie_trace_l1_task *task, const char *component, bool gate_pass)
 {
-	pchie_sb_attempt a;
-	memset(&a, 0, sizeof a);
+	pchie_sb_attempt a = {0};
 	a.grade = pchie_trace_grade_init();
 	a.reason = "";
 	a.door = door;
