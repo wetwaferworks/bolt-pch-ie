@@ -30,7 +30,7 @@ static bool u16_push(u16buf *b, uint16_t c)
 {
 	if(b->n + 1 >= b->cap)
 	{
-		size_t nc = b->cap ? b->cap * 2 : 64;
+		size_t nc = b->cap ? b->cap * 2 : PCHIE_HEMI_SPAWN_MIN_CAP;
 		uint16_t *p = (uint16_t *)realloc(b->v, nc * sizeof *p);
 		if(!p) return false;
 		b->v = p;
