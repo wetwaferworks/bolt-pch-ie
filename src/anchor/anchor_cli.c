@@ -430,7 +430,17 @@ static char *witness_cosign(const char *wdir, const char *wid, const packet *p, 
 		char lpx[97], line[128];
 		pchie_hex(p->log_pub, 48, lpx);
 		snprintf(line, sizeof line, "%s\n", lpx);
-		(void)pchie_anchor_spit(pin, line, &err);
+		/* E-011: a failed pin write must refuse the cosignature, as
+		 * witness-trust already does; a silent failure would quietly
+		 * return this witness to trust-on-first-use next time. */
+		if(!pchie_anchor_spit(pin, line, &err))
+		{
+			char *m = dupstr(err && err[0] ? err : "cannot write witness pin");
+			free(st);
+			free(pin);
+			pchie_anchor_lock_release(&lk);
+			return m;
+		}
 	}
 	pchie_buf ct;
 	pchie_buf_init(&ct);
@@ -453,7 +463,18 @@ static char *witness_cosign(const char *wdir, const char *wid, const packet *p, 
 	pchie_buf_init(&nl);
 	(void)pchie_sth_line(&p->new_sth, &nl);
 	pchie_buf_printf(&nl, "\n");
-	(void)pchie_anchor_spit(st, pchie_buf_cstr(&nl), &err);
+	/* E-011: a failed held-head write must refuse the cosignature; the
+	 * witness must not issue a cosignature its own records do not reflect. */
+	if(!pchie_anchor_spit(st, pchie_buf_cstr(&nl), &err))
+	{
+		char *m = dupstr(err && err[0] ? err : "cannot write witness held head");
+		pchie_buf_free(&nl);
+		pchie_buf_free(&ct);
+		free(st);
+		free(pin);
+		pchie_anchor_lock_release(&lk);
+		return m;
+	}
 	pchie_buf_free(&nl);
 	char hx[2 * PCHIE_HBS_SIG_LEN + 1];
 	pchie_hex(sig, sl, hx);
