@@ -738,30 +738,26 @@ int main(int argc, char **argv)
 		sha_s("test-attestation-key", ak);
 		sha_s("nonce-1", nonce1);
 		sha_s("nonce-2", nonce2);
-		pchie_measurement_set m;
-		memset(&m, 0, sizeof m);
+		pchie_measurement_set m = {0};
 		sha_s("runner-binary", m.binary_sha256);
 		m.harness_version = "bolt-pchie test harness";
 		sha_s("weights", m.weights_sha256);
 		sha_s("config", m.config_sha256);
 		memcpy(m.tesla_commitment, honest40.commitment, 32);
-		pchie_known_good_entry ent;
-		memset(&ent, 0, sizeof ent);
+		pchie_known_good_entry ent = {0};
 		memcpy(ent.binary_sha256, m.binary_sha256, 32);
 		memcpy(ent.weights_sha256, m.weights_sha256, 32);
 		memcpy(ent.config_sha256, m.config_sha256, 32);
 		ent.harness_version = m.harness_version;
 		memcpy(ent.tesla_commitment, m.tesla_commitment, 32);
 		pchie_known_good_registry reg = {&ent, 1};
-		pchie_simulated_quote q;
-		memset(&q, 0, sizeof q);
+		pchie_simulated_quote q = {0};
 		pchie_make_simulated_quote(&q, &m, nonce1, 32, "tpm2.0-sim", ak, 32);
 		const pchie_attest_appraisal ok = pchie_appraise_attestation(&q, nonce1, 32, &m, &reg, ak, 32);
 		check(ok.status == PCHIE_ATTESTED, "attestation: honest simulated quote is Attested");
 		pchie_measurement_set wrong = m;
 		sha_s("modified-runner-binary", wrong.binary_sha256);
-		pchie_simulated_quote q_wrong;
-		memset(&q_wrong, 0, sizeof q_wrong);
+		pchie_simulated_quote q_wrong = {0};
 		pchie_make_simulated_quote(&q_wrong, &wrong, nonce1, 32, "tpm2.0-sim", ak, 32);
 		const pchie_attest_appraisal rej_bin = pchie_appraise_attestation(&q_wrong, nonce1, 32, &wrong, &reg, ak, 32);
 		check(rej_bin.status == PCHIE_REJECTED && rej_bin.reason && strstr(rej_bin.reason, "registry"),
@@ -773,8 +769,7 @@ int main(int argc, char **argv)
 		built_stream another;
 		(void)build_honest(40, "another-run", &another);
 		memcpy(other_stream.tesla_commitment, another.commitment, 32);
-		pchie_simulated_quote q_other;
-		memset(&q_other, 0, sizeof q_other);
+		pchie_simulated_quote q_other = {0};
 		pchie_make_simulated_quote(&q_other, &other_stream, nonce1, 32, "tpm2.0-sim", ak, 32);
 		const pchie_attest_appraisal rej_commit =
 			pchie_appraise_attestation(&q_other, nonce1, 32, &other_stream, &reg, ak, 32);
@@ -787,8 +782,7 @@ int main(int argc, char **argv)
 		pchie_known_good_registry no_commit = {&no_c, 1};
 		check(!pchie_known_good_contains(&no_commit, &m),
 			  "attestation: a registry entry without a commitment matches nothing");
-		pchie_simulated_quote absent;
-		memset(&absent, 0, sizeof absent);
+		pchie_simulated_quote absent = {0};
 		absent.present = false;
 		const pchie_attest_appraisal un = pchie_appraise_attestation(&absent, nonce1, 32, &m, &reg, ak, 32);
 		check(un.status == PCHIE_UNATTESTED && un.reason && !strcmp(un.reason, "absent platform"),
