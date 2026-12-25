@@ -121,8 +121,7 @@ static void qbp_case(uint64_t seed, int32_t frag, const char *tag)
 		snprintf(name, sizeof name, "qbp1-%s", tag);
 		run(name, seed, &r, NULL);
 		if(r.n_tuples) first_act = r.tuples[0].decision;
-		pchie_memory_row row;
-		memset(&row, 0, sizeof row);
+		pchie_memory_row row = {0};
 		char sit[65];
 		first_situation(qlog, sit);
 		if(!pchie_rl_from_hex32(sit, strlen(sit), row.situation_hash)) printf("  no situation\n");
