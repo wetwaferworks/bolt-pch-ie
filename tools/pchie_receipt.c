@@ -41,6 +41,7 @@
 #else
 #include <io.h>
 #include <process.h>
+#include <sys/stat.h>
 #include <windows.h>
 #endif
 
@@ -80,8 +81,38 @@ static bool path_in_git_tree(const char *path)
 			*s = 0;
 	}
 #else
-	(void)path;
-	return false;
+	/* E-012: the ancestor walk for Windows paths (backslash separators,
+	 * drive root), so keygen's git-tree refusal can fire on Windows too.
+	 * Verification BLOCKED (no Windows host on this bench). */
+	char dir[1024];
+	snprintf(dir, sizeof dir, "%s", path);
+	char *slash = strrchr(dir, '\\');
+	char *fwd = strrchr(dir, '/');
+	if(fwd && (!slash || fwd > slash)) slash = fwd;
+	if(slash)
+		*slash = 0;
+	else
+		snprintf(dir, sizeof dir, ".");
+	if(dir[0] == 0) snprintf(dir, sizeof dir, "\\");
+	for(;;)
+	{
+		char probe[1100];
+		snprintf(probe, sizeof probe, "%s\\.git", dir);
+		struct stat st;
+		if(stat(probe, &st) == 0) return true;
+		/* The drive root (for example C:\\) or a bare root ends the walk. */
+		if((dir[0] && dir[1] == ':' && dir[2] == '\\' && dir[3] == 0) || strcmp(dir, "\\") == 0) return false;
+		char *s = strrchr(dir, '\\');
+		char *f2 = strrchr(dir, '/');
+		if(f2 && (!s || f2 > s)) s = f2;
+		if(!s) return false;
+		if(s == dir)
+			snprintf(dir, sizeof dir, "\\");
+		else if(s == dir + 2 && dir[1] == ':')
+			s[1] = 0; /* keep the drive root, C:\\ */
+		else
+			*s = 0;
+	}
 #endif
 }
 
