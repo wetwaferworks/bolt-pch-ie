@@ -1016,8 +1016,7 @@ bool pchie_trust_policy_parse(const char *text, pchie_trust_policy *out, const c
 		}
 		if(strncmp(line, "key: ", 5) == 0)
 		{
-			pchie_trust_key k;
-			memset(&k, 0, sizeof k);
+			pchie_trust_key k = {0};
 			char id[32] = "", role[32] = "", pub[80] = "", status[16] = "", vf[24] = "", vt[24] = "";
 			if(!tok_val(line + 5, "id", id, sizeof id) || strlen(id) != 16 ||
 			   !tok_val(line + 5, "role", role, sizeof role) || !tok_val(line + 5, "pub", pub, sizeof pub) ||
@@ -1079,8 +1078,7 @@ bool pchie_trust_policy_parse(const char *text, pchie_trust_policy *out, const c
 		}
 		if(strncmp(line, "require: ", 9) == 0)
 		{
-			pchie_trust_require rq;
-			memset(&rq, 0, sizeof rq);
+			pchie_trust_require rq = {0};
 			char profile[64] = "", role[32] = "";
 			if(!tok_val(line + 9, "profile", profile, sizeof profile) || !tok_val(line + 9, "role", role, sizeof role))
 			{
