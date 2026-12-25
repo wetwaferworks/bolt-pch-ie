@@ -1536,3 +1536,33 @@ LOW-EXTRACT.md; GZ-001 and GZ-002 are summarized here.
   extract step then fails honestly at the missing WF-06 source
   (src-orig/vision/pchie_lk_visnav.cpp), which remains BLOCKED and out of
   scope.
+
+### Windows durability verification attempt (E-001/E-002): BLOCKED, attempt recorded
+
+Attempted 2026-12-25 in the maturity round, per Gizmo's disposition (status
+stays BLOCKED until tested on Windows). The branch tree was transferred to
+the workstation (Windows host, MSYS2 GCC 16.2.0) via the Muse Tether into
+a scratch directory under R:\carl-lab\scratch; the transfer was SHA-256
+verified end to end and the lab's pinned trees were not disturbed. No
+Windows test binary could be produced, so the E-001/E-002 durability cases
+could not be run. The blockers are baseline portability defects, present at
+6cabb2c and untouched by this round:
+
+1. Under the project's own flags (-std=c11 -Werror): src/core/receipt.c:613
+   fails with unused parameter 'secret' on the Windows path, and
+   src/core/receipt.c:1196 uses the POSIX function getline, which is not
+   declared under strict C11 on MinGW/UCRT.
+2. With scratch-only warning demotions (EXTRA_CPPFLAGS, no source changes):
+   src/anchor/anchor_recovery.c:432 fsync_parent_dir is an unused function
+   on Windows under -Werror (its body is an intentional _WIN32 no-op stub;
+   its only call site is in the POSIX-only lock-reclaim path).
+3. At link: BCryptGenRandom requires -lbcrypt, which the Makefile does not
+   supply (worked around in the scratch build via EXTRA_LDFLAGS). With
+   -lbcrypt supplied, the sole remaining undefined reference is getline:
+   no linkable definition exists in this MinGW/UCRT configuration.
+
+Disposition: E-001/E-002 Windows verification remains BLOCKED. The four
+defects above are recorded here as the exact blockers; fixing them (a
+getline replacement, the bcrypt link flag, and the two -Werror hygiene
+items) is source and build work for a future authorized round, out of this
+round's charter.
