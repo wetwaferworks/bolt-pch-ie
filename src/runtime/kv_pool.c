@@ -328,13 +328,13 @@ kv_read(const pchie_kv_pool *p, const pchie_kv_table *t, uint32_t layer, uint32_
 {
 	if(layer >= p->layers || pos / PCHIE_KV_PAGE_TOKENS >= t->n)
 	{
-		*err = "KV read outside the layer or page table";
+		if(err) *err = "KV read outside the layer or page table";
 		return NULL;
 	}
 	const int32_t pg = t->pages[pos / PCHIE_KV_PAGE_TOKENS];
 	if(pg < 0 || (uint32_t)pg >= p->max_pages || p->refs[pg] == 0)
 	{
-		*err = "KV page is outside the pool or has no live reference";
+		if(err) *err = "KV page is outside the pool or has no live reference";
 		return NULL;
 	}
 	return p->arena + (size_t)pg * p->page_floats + pchie_kv_elem_offset(p, layer, pos, v);
