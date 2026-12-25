@@ -1014,14 +1014,13 @@ static int padded_fit_tensor(FILE *mf,
 							 float *scales,
 							 rstats *st)
 {
-	padded_ctx c;
+	padded_ctx c = {0};
 	uint64_t per = chunk_weights / t->columns;
 	const uint64_t gpr = ternary_groups_per_row(t->columns);
 	int ok;
 	if(!gpr) return 0;
 	if(per < 1) per = 1;
 	if(per > t->rows) per = t->rows;
-	memset(&c, 0, sizeof(c));
 	c.codes = codes;
 	c.scales = scales;
 	c.cols = t->columns;
@@ -1044,8 +1043,7 @@ static void measure_as_ternary(FILE *mf,
 							   uint64_t chunk_weights,
 							   rstats *into)
 {
-	rstats st;
-	memset(&st, 0, sizeof(st));
+	rstats st = {0};
 	if(padded_fit_tensor(mf, src, t, o->threads, chunk_weights, NULL, NULL, &st))
 		ternary_reconstruction_error_add(into, &st);
 }
@@ -1073,7 +1071,7 @@ static int pack_ternary_tensor(FILE *mf,
 							   ternary_out *out)
 {
 	static const int enc[3] = {TERNARY_SCALES_F32, TERNARY_SCALES_F16, TERNARY_SCALES_U8ROW};
-	ternary_convert_result res;
+	ternary_convert_result res = {0};
 	const uint64_t weights = t->rows * t->columns;
 	const uint64_t gpr = t->columns / TERNARY_GROUP_WEIGHT_COUNT, groups = t->rows * gpr;
 	int8_t *codes = NULL;
@@ -1082,7 +1080,6 @@ static int pack_ternary_tensor(FILE *mf,
 	char error[TERNARY_CONVERT_ERROR_CAPACITY];
 	uint64_t r;
 	int ok = 1, chosen = 0;
-	memset(&res, 0, sizeof(res));
 	out->parity = "-";
 	if(!ternary_convert_tensor(mf, src, t, copt, &res, error, sizeof(error)))
 	{
@@ -1135,8 +1132,7 @@ static int pack_ternary_tensor(FILE *mf,
 	}
 	if(ok)
 	{
-		variant_ctx vc;
-		memset(&vc, 0, sizeof(vc));
+		variant_ctx vc = {0};
 		vc.codes = codes;
 		vc.cols = t->columns;
 		vc.threads = o->threads;
@@ -1183,21 +1179,17 @@ static int pack_ternary_tensor(FILE *mf,
 
 static int run_pack(const pack_options *o)
 {
-	ternary_source_file src;
+	ternary_source_file src = {0};
 	ternary_convert_options copt;
-	ref_dir ref;
-	pack_writer pw;
-	totals T;
+	ref_dir ref = {0};
+	pack_writer pw = {0};
+	totals T = {0};
 	strbuf tsv = {0, 0, 0}, summary = {0, 0, 0};
 	FILE *mf = NULL;
 	char error[TERNARY_CONVERT_ERROR_CAPACITY], file_sha[65] = "";
 	size_t i;
 	int ok = 1, have_ref = 0;
 	const double t0 = now_ms();
-	memset(&T, 0, sizeof(T));
-	memset(&src, 0, sizeof(src));
-	memset(&ref, 0, sizeof(ref));
-	memset(&pw, 0, sizeof(pw));
 	error[0] = 0;
 	{
 		char model_full[4096], model_dir[4096], out_full[4096], ref_full[4096];
@@ -1261,11 +1253,10 @@ static int run_pack(const pack_options *o)
 		const policy pol = class_policy(o, t, &klass);
 		const uint64_t weights = t->rows * t->columns;
 		ternary_ptt1_desc d;
-		ternary_out to;
+		ternary_out to = {0};
 		uint8_t *payload = NULL;
 		size_t payload_len = 0;
 		char sha[65] = "-";
-		memset(&to, 0, sizeof(to));
 		to.rel_f32 = to.rel_stored = to.rel_f16 = to.rel_u8 = to.cos_stored = -1.0;
 		to.parity = "-";
 		desc_from_source(t, &d);
@@ -1294,8 +1285,7 @@ static int run_pack(const pack_options *o)
 			const uint64_t gpr = ternary_groups_per_row(t->columns), groups = t->rows * gpr;
 			float *sc = (float *)malloc((size_t)groups * sizeof(float));
 			int8_t *codes = (int8_t *)malloc((size_t)weights);
-			rstats st;
-			memset(&st, 0, sizeof(st));
+			rstats st = {0};
 			ok = sc && codes && gpr && t->rows <= TERNARY_HARD_MAX_ROWS &&
 				 padded_fit_tensor(mf, &src, t, o->threads, copt.chunk_weights, codes, sc, &st);
 			if(ok)
@@ -1320,8 +1310,7 @@ static int run_pack(const pack_options *o)
 		else if(pol == POLICY_Q8)
 		{
 			const uint64_t gpr = ternary_groups_per_row(t->columns);
-			q8_ctx qc;
-			memset(&qc, 0, sizeof(qc));
+			q8_ctx qc = {0};
 			qc.cols = t->columns;
 			qc.threads = o->threads;
 			qc.q = (int8_t *)malloc((size_t)weights);
@@ -1499,7 +1488,7 @@ static int run_from_ptn(const char *dir, const char *out, int trits)
 		uint8_t *rb = NULL, *data = NULL, *payload = NULL;
 		size_t data_len = 0, payload_len = 0;
 		ternary_ptn1_view v;
-		ternary_ptt1_desc d;
+		ternary_ptt1_desc d = {0};
 		int8_t *codes = NULL;
 		uint64_t r;
 		char error[TERNARY_CONVERT_ERROR_CAPACITY];
@@ -1516,7 +1505,6 @@ static int run_from_ptn(const char *dir, const char *out, int trits)
 			ok = ternary_unpack_row_i2(v.packed_codes + r * v.bytes_per_row, v.columns, codes + r * v.columns) ==
 				 TERNARY_CONVERT_OK;
 		if(ok) ok = encode_trits(trits, codes, v.rows, v.columns, &data, &data_len);
-		memset(&d, 0, sizeof(d));
 		d.kind = TERNARY_KIND_TERNARY;
 		d.trit_encoding = trits;
 		d.scale_encoding = TERNARY_SCALES_F32;
@@ -1654,7 +1642,7 @@ static int run_recode(const char *in, const char *out, int trits)
 static int run_verify(const char *path, const char *reference)
 {
 	pack_reader pr;
-	ref_dir ref;
+	ref_dir ref = {0};
 	uint32_t i;
 	uint64_t bad_hash = 0, bad_parse = 0, bad_decode = 0, checked = 0, code_diff = 0, scale_diff = 0, missing = 0,
 			 scale_lossy = 0, by_kind[4] = {0, 0, 0, 0};
@@ -1671,7 +1659,6 @@ static int run_verify(const char *path, const char *reference)
 		fprintf(stderr, "error: %s is not a valid pack\n", path);
 		return 1;
 	}
-	memset(&ref, 0, sizeof(ref));
 	if(reference)
 	{
 		if(!ref_dir_load(reference, &ref))
@@ -1928,13 +1915,12 @@ int PCHIE_TOOL_ENTRY(int argc, char **argv)
 {
 	pchie_utf8_args(&argc, &argv);
 	const char *mode, *input, *out = NULL, *reference = NULL;
-	pack_options o;
+	pack_options o = {0};
 	int argi, trits = TERNARY_TRITS_B3, trits_given = 0;
 	uint64_t max_mweights = 512;
 	if(argc < 3) return usage();
 	mode = argv[1];
 	input = argv[2];
-	memset(&o, 0, sizeof(o));
 	o.tolerance = 1e-4;
 	o.embed = POLICY_Q8;
 	o.conv1d = POLICY_RAW;
