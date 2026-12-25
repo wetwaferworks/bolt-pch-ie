@@ -399,7 +399,7 @@ static bool make_states(uint64_t seed, int mazes, int size, state_list *out)
 		{
 			if(out->n == cap)
 			{
-				cap = cap ? cap * 2 : 64;
+				cap = cap ? cap * 2 : PCHIE_HEMI_DRIVER_MIN_CAP;
 				state *nv = (state *)realloc(out->v, cap * sizeof *nv);
 				if(!nv)
 				{
@@ -584,7 +584,7 @@ static void tl_push(target_list *l, size_t state, uint32_t move, double w)
 {
 	if(l->n == l->cap)
 	{
-		l->cap = l->cap ? l->cap * 2 : 64;
+		l->cap = l->cap ? l->cap * 2 : PCHIE_HEMI_DRIVER_MIN_CAP;
 		target *nv = (target *)realloc(l->v, l->cap * sizeof *nv);
 		if(!nv)
 		{

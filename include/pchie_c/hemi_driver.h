@@ -17,6 +17,7 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #ifndef PCHIE_C_HEMI_DRIVER_H
 #define PCHIE_C_HEMI_DRIVER_H
+#define PCHIE_HEMI_DRIVER_MIN_CAP 64
 #include "pchie_c/hemi.h"
 #include "pchie_c/hemi_world.h"
 
