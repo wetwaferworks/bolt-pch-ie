@@ -5,6 +5,7 @@
  * identity) into a complete manifest; no existing chain format is changed and no
  * established hash moves. MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. */
 #include "pchie_c/run_manifest.h"
+#include "pchie_c/stream_auth.h" /* pchie_os_random_bytes: BCryptGenRandom on _WIN32 */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -832,7 +833,14 @@ bool pchie_manifest_fill_platform(pchie_manifest *m, const char *backend, uint32
 
 void pchie_manifest_nonce(uint8_t out[16])
 {
-#if !defined(_WIN32)
+#if defined(_WIN32)
+	/* C-005: on Windows the OS source is BCryptGenRandom, wrapped by
+	 * pchie_os_random_bytes. The time/pid/counter mix below is only a last
+	 * resort for OS-source failure: it is predictable and per-process, and
+	 * two processes started in the same second are separated only by pid
+	 * and counter state. */
+	if(pchie_os_random_bytes(out, 16)) return;
+#else
 	FILE *f = fopen("/dev/urandom", "rb");
 	if(f)
 	{
