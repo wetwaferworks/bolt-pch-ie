@@ -412,8 +412,7 @@ bool pchie_hm_official_edges(pchie_headless_maze *hm,
 }
 pchie_research_view pchie_hm_research_view(const pchie_maze *g)
 {
-	pchie_research_view v;
-	memset(&v, 0, sizeof v);
+	pchie_research_view v = {0};
 	v.x = g->x;
 	v.y = g->y;
 	v.have_key = g->have_key;
@@ -546,8 +545,7 @@ prime_text(pchie_nemo_model *model, const char *text, float **logits, size_t *n_
 		return true;
 	}
 	pchie_g4_branch br = pchie_g4_new_branch();
-	pchie_err e;
-	memset(&e, 0, sizeof e);
+	pchie_err e = {0};
 	for(size_t i = 0; i < ids.n; ++i)
 		(void)pchie_nemo_forward(model, &br, ids.v[i], &e);
 	pchie_ids_free(&ids);
@@ -812,8 +810,7 @@ static commit_step commit_inner(pchie_headless_maze *hm,
 		const int tt_x = g->x, tt_y = g->y;
 		pchie_mirror_decision dec;
 		pchie_mirror_gate_simulate(&hm->mirror_gate, g, (pchie_action)act, &dec);
-		pchie_mirror_fork fork;
-		memset(&fork, 0, sizeof fork);
+		pchie_mirror_fork fork = {0};
 		memcpy(fork.pre_sha, dec.pre_sha, 32);
 		fork.pre_sha_set = dec.pre_sha_set;
 		fork.pre_fnv = dec.pre_fnv;
@@ -1254,8 +1251,7 @@ static bool run_inner(pchie_headless_maze *hm,
 	pchie_loop_guard_reset(&hm->lg);
 	pchie_stream_auth session;
 	pchie_stream_auth_init(&session, hm->stream_auth);
-	pchie_tesla_wrap wrap;
-	memset(&wrap, 0, sizeof wrap);
+	pchie_tesla_wrap wrap = {0};
 	if(hm->stream_auth.tesla) pchie_stream_auth_start_tesla(&session, hm->seed, 4096);
 	const bool wrapped = hm->stream_auth.tesla && chain;
 	if(wrapped) pchie_tesla_wrap_bind(&wrap, chain, &session);
