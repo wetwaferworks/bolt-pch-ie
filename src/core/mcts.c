@@ -58,8 +58,7 @@ void pchie_mcts_expand(pchie_mcts *s, uint32_t node, const pchie_puct_edge *edge
 		return;
 	}
 	if(!chain) return;
-	pchie_bytebuf p;
-	pchie_bytes_init(&p);
+	pchie_bytebuf p = {0};
 	const pchie_puct_node *nd = &s->puct.nodes[node];
 	put_u32(&p, s->task_id);
 	put_u32(&p, node);
@@ -93,8 +92,7 @@ bool pchie_mcts_select(pchie_mcts *s, pchie_puct_pick *out, pchie_hash_chain *ch
 	}
 	if(chain)
 	{
-		pchie_bytebuf p;
-		pchie_bytes_init(&p);
+		pchie_bytebuf p = {0};
 		put_u32(&p, s->task_id);
 		put_u32(&p, out->parent);
 		put_u32(&p, out->leaf);
@@ -133,8 +131,7 @@ void pchie_mcts_backup(pchie_mcts *s, const pchie_puct_pick *p, uint32_t value_q
 	} /* the C++ logic_error */
 	if(chain)
 	{
-		pchie_bytebuf b;
-		pchie_bytes_init(&b);
+		pchie_bytebuf b = {0};
 		put_u32(&b, s->task_id);
 		put_u32(&b, p->leaf);
 		put_u32(&b, value_q20);
@@ -184,8 +181,7 @@ bool pchie_mcts_commit(pchie_mcts *s, pchie_hash_chain *chain, int32_t **out, si
 	}
 	if(chain)
 	{
-		pchie_bytebuf p;
-		pchie_bytes_init(&p);
+		pchie_bytebuf p = {0};
 		put_u32(&p, s->task_id);
 		put_u32(&p, (uint32_t)*n);
 		for(size_t i = 0; i < *n; ++i)
