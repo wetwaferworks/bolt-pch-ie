@@ -1232,3 +1232,50 @@ Counts: 107 register findings, 108 outcome rows (A-012 splits into A-012a and
 A-012b). FIXED 63 (including doc-only fixes, subsumptions, and the JD seeds),
 PARTIAL 2 (E-009, F-003), DISPOSITIONED 28, RESERVED 1 (A-012b), CLOSED 14.
 One new finding (N-001) recorded and dispositioned.
+
+## Maturity round addendum (2026-12-25; JD authorization: "address all of Gizmo's concerns and get those merged")
+
+### G-001..G-016: deferral RE-AFFIRMED
+
+Gizmo's disposition (his fixes-round review) maintains the deferral of the
+G performance class until isolated performance measurement is possible, and
+JD's maturity-round authorization adopts it. The deferral and its reason are
+re-affirmed here unchanged: the structures are confirmed, the magnitudes were
+never measured, and timings taken on the bench shared with the running
+Stage 5A campaign are not evidence. No measurement was attempted in this
+round. Crew G's measure-first protocol from Phase 2 governs any future fix.
+
+### Independent evidence: Gizmo's Christmas audit of main at 6cabb2c
+
+The following is Gizmo's evidence from his own independent run (his checkout,
+GCC 14.2.0, Linux x86-64, no source modifications; filed at
+PCHIE-Independent-Christmas-Audit-from-Gizmo-2026-12-25), recorded here as
+his evidence, not the crews'.
+
+- Regression agreement: his battery agrees with the fixes-round numbers:
+  fixes-round regression fixtures 29/29, anchor verifier 37/37, C1
+  integration 62/62, C1 refinements 89/89, receipt verification 76/76, run
+  manifest 42/42, TESLA stream 71/71, anchor unit 89/89; transactional
+  anchor recovery, KV ownership, KV fault injection, chain restoration, and
+  the ternary numerical golden comparison all PASS; all 58 core test
+  executables returned successfully (the NQ2 streaming test explicitly
+  skipped its model-dependent check).
+- Concurrent anchor verification, uncontended machine: concurrent signing
+  produced 32 signatures on 32 distinct leaves with 0 errors; concurrent
+  emission produced 25 records with 25 unique run IDs, chain linkage intact,
+  exactly one duplicate-ID contender accepted. Both cases passed clean.
+  This supports the load-sensitive reading of the bench's test_anchor_verifier
+  concurrent-emit flake (see the maturity-round flake record): the same case
+  that intermittently fails 36/1 under bench contention passes on an
+  uncontended machine.
+- Determinism spot check: two workloads (harness evaluation, research
+  evaluation) run at 1, 4, and 8 threads with process exit status checked
+  independently of the Makefile hashing pipeline; all six executions
+  succeeded and both hash sets were bit-identical across thread counts.
+  Scope, exactly as Gizmo states it: he did NOT independently repeat the
+  complete 42-output historical baseline comparison.
+- Full VSR ratification: NOT granted by Gizmo. His scope, unsoftened: the
+  public repository does not contain the newer VSR campaign mechanisms, so
+  he cannot ratify unpublished mechanisms from this checkout; Windows
+  runtime verification, physical storage durability, and complete
+  cross-platform training parity were outside his review.
