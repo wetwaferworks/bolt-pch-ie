@@ -305,7 +305,7 @@ bool pchie_ncm_bind(pchie_ncm_binder *b,
 	char *mname = malloc(ml);
 	if(!mname)
 	{
-		*err = PCHIE_NCM_ERR_ADD_METHOD;
+		*err = PCHIE_NCM_ERR_METHOD_NAME_OOM;
 		return false;
 	}
 	snprintf(mname, ml, "ncm:%s", nm);
@@ -332,7 +332,7 @@ bool pchie_ncm_bind(pchie_ncm_binder *b,
 	}
 	if(!known && !pchie_ncm_list_push(&b->concepts, c))
 	{
-		*err = PCHIE_NCM_ERR_ADD_METHOD;
+		*err = PCHIE_NCM_ERR_CONCEPT_RECORD_OOM;
 		return false;
 	}
 	return true;

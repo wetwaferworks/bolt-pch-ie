@@ -435,8 +435,10 @@ bool pchie_run_single_rollout(
 {
 	const uint64_t TICK0 = 1000, K = 8;
 	memset(out, 0, sizeof *out);
-	pchie_vtree t;
-	pchie_vtree_init(&t);
+	pchie_vtree t = {
+		.cursor_node_id = PCHIE_INVALID_ID,
+		.active_fork_id = PCHIE_MAINLINE_FORK,
+	};
 	pchie_kv_cow kv;
 	if(!pchie_kv_cow_init(&kv, 2, 2, 16, 4096)) return false;
 	bool ok =

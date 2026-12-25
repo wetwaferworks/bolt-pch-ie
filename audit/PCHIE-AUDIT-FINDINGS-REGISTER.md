@@ -701,6 +701,39 @@ Full text and evidence: PCHIE-MEMORY-SAFETY-REPORT.md and the crew findings file
 - **Proposed correction:** Convert each site to JD's exemplar form in a separate formatting commit, per the directive's separation of formatting from functional corrections (disposition of the A-012b category first, per the note above).
 - **Acceptance test:** Tree builds under the project Makefile and the core battery passes unchanged; the census for the two patterns returns zero in territory (A-012b contingent on JD's disposition).
 
+### A-012b maturity review addendum (2026-12-25, branch maturity/a012b, base 6cabb2c)
+
+Disposition applied, per Gizmo's ruling authorized by JD: review individually; do not mechanically replace initialization calls that might establish invariants or have side effects. Every one of the 40 sites was re-located by pattern at the branch base (the audit line numbers above date from 3b55247 and had shifted); the line numbers below are the branch-base (pre-conversion) declaration and init-call lines. Result: 28 sites converted, 12 sites left unchanged with reasons. No site outside the 40 was touched.
+
+Init function classifications (body read at the branch base):
+
+- Class (a), pure zeroing (memset only): pchie_bytes_init (src/core/chain.c:13); pchie_htn_decomposition_init (src/core/htn.c:211); pchie_ncm_list_init (src/core/ncm.c:56); pchie_puct_pick_init (src/core/search.c:242); pchie_manifest_init (src/core/run_manifest.c:167); pchie_receipt_init (src/core/receipt.c:174); pchie_neml_receipt_info_init (src/neml/neml_io.c:1209).
+- Class (b), specific field values after memset: value_init (src/core/minijson.c:44: type = MJ_NULL, str_cap_ = MJ_SSO_CAP, all else zero); pchie_puct_init (src/core/search.c:95: cfg = pchie_search_config_default(), vloss_weight_q20 = PCHIE_PUCT_Q20, all else zero); pchie_chain_init_fnv (src/core/chain.c:425: type = PCHIE_CHAIN_FNV, fnv = FNV_OFFSET, all else zero); pchie_ratchet_genesis_init (src/core/chain.c:230: run_id = "", harness_version = "", generation = PCHIE_RATCHET_GENERATION_ID, all else zero); pchie_vtree_init (src/core/spine.c:39: cursor_node_id = PCHIE_INVALID_ID, active_fork_id = PCHIE_MAINLINE_FORK, all else zero); pchie_maze_result_init (src/maze/headless_maze.c:23: memset, pchie_ncm_list_init on last_ncm, and pchie_stream_auth_result_init on the nested auth field, which writes non-zero invariants of another module: tesla_enabled and attest_enabled true, attest_status = PCHIE_UNATTESTED, attest_reason = "", at src/auth/stream_auth.c:815).
+- Class (c), touches state beyond the struct: jv_init (src/neml/neml_io.c:532: memset, pchie_buf_init on two subfields, and snprintf of head from pchie_neml_zero_sha(), which lazily initializes a static buffer outside the struct); pchie_neml_loaded_init (src/neml/neml_io.c:752: memset, pchie_buf_init on state, and the same snprintf from pchie_neml_zero_sha()).
+- Class (d), clear/reset of an in-use object (also class (b) values): pchie_neml_ring_clear (src/neml/neml.c:104: memset, magic copied as "NEML0002", h.capacity = PCHIE_NEML_CAP; the same function resets already-live rings at src/neml/neml_io.c:1183 and 1190).
+
+Converted sites (class (a) to `= {0}`; class (b) to an expanded designated initializer naming every non-zero field, one field per line; all other fields take the zero the memset gave them):
+
+- src/core/chain.c:309-310, pchie_bytebuf gb, pchie_bytes_init, (a), commit 4ccb54f. src/core/chain.c:485-486, pchie_bytebuf gb, pchie_bytes_init, (a), commit 4ccb54f.
+- src/core/htn.c:729-730, pchie_htn_decomposition dd, pchie_htn_decomposition_init, (a), commit 7cc3059.
+- src/core/mcts.c:61-62, pchie_bytebuf p, pchie_bytes_init, (a), commit 9237b25. src/core/mcts.c:96-97, pchie_bytebuf p, pchie_bytes_init, (a), commit 9237b25. src/core/mcts.c:136-137, pchie_bytebuf b, pchie_bytes_init, (a), commit 9237b25. src/core/mcts.c:187-188, pchie_bytebuf p, pchie_bytes_init, (a), commit 9237b25.
+- src/core/minijson.c:473-474, mj_value child, value_init, (b), commit 84fe2fa. Initializer: .type = MJ_NULL, .str_cap_ = MJ_SSO_CAP (the macro is defined in the same file, src/core/minijson.c:13). src/core/minijson.c:528-529, mj_value child, value_init, (b), commit 84fe2fa, same initializer.
+- src/core/pch_stack.c:305-306, pchie_puct_search probe, pchie_puct_init, (b), commit c5189ca. Initializer: .cfg = pchie_search_config_default() (the same call the init body makes), .vloss_weight_q20 = PCHIE_PUCT_Q20. src/core/pch_stack.c:757-758, pchie_ncm_list cands, pchie_ncm_list_init, (a), commit c5189ca. src/core/pch_stack.c:870-871, pchie_puct_pick p, pchie_puct_pick_init, (a), commit c5189ca. src/core/pch_stack.c:1075-1076, pchie_hash_chain kv_chain, pchie_chain_init_fnv, (b), commit c5189ca. Initializer: .type = PCHIE_CHAIN_FNV, .fnv = PCHIE_FNV_OFFSET (the public name for the same FNV_OFFSET constant, already used in this file).
+- src/core/receipt.c:450-451, pchie_bytebuf b, pchie_bytes_init, (a), commit 456363a. src/core/receipt.c:868-869, pchie_bytebuf b, pchie_bytes_init, (a), commit 456363a. src/core/receipt.c:1282-1283, pchie_ratchet_genesis gen, pchie_ratchet_genesis_init, (b), commit 456363a. Initializer: .run_id = "", .harness_version = "", .generation = PCHIE_RATCHET_GENERATION_ID. src/core/receipt.c:1557-1558, pchie_bytebuf payload, pchie_bytes_init, (a), commit 456363a. src/core/receipt.c:1660-1661, pchie_manifest m, pchie_manifest_init, (a), commit 456363a. src/core/receipt.c:1730-1731, pchie_receipt r, pchie_receipt_init, (a), commit 456363a. src/core/receipt.c:1982-1983, pchie_bytebuf payload, pchie_bytes_init, (a), commit 456363a.
+- src/core/run_close.c:132-133, pchie_bytebuf ser, pchie_bytes_init, (a), commit 05e7750.
+- src/core/run_manifest.c:380-381, pchie_bytebuf b, pchie_bytes_init, (a), commit 2e4b0d3. src/core/run_manifest.c:393-394, pchie_bytebuf b, pchie_bytes_init, (a), commit 2e4b0d3. src/core/run_manifest.c:636-637, pchie_bytebuf b, pchie_bytes_init, (a), commit 2e4b0d3. src/core/run_manifest.c:665-666, pchie_bytebuf b, pchie_bytes_init, (a), commit 2e4b0d3.
+- src/core/spine.c:438-439, pchie_vtree t, pchie_vtree_init, (b), commit e3db1cc. Initializer: .cursor_node_id = PCHIE_INVALID_ID, .active_fork_id = PCHIE_MAINLINE_FORK.
+- src/maze/headless_maze.c:901-902, pchie_puct_pick p, pchie_puct_pick_init, (a), commit 451a724. src/maze/headless_maze.c:1269-1270, pchie_neml_receipt_info info, pchie_neml_receipt_info_init, (a), commit 451a724.
+
+Left sites (unchanged, with reason):
+
+- src/neml/neml_io.c:801-802 and 983-984, journal_view v, jv_init, class (c), LEFT. The head field is filled by snprintf from pchie_neml_zero_sha(); a declared initializer would have to duplicate that function's 64-character zero SHA as a literal and would skip its lazy static initialization, which is state beyond the struct. The conversion cannot be shown value-for-value from named constants alone.
+- src/neml/neml_io.c:1236-1237, 1311-1312, 1387-1388, 1442-1443, pchie_neml_loaded ld, pchie_neml_loaded_init, class (c), LEFT, same reason as jv_init: head comes from snprintf of pchie_neml_zero_sha().
+- src/neml/neml_io.c:1632-1633, pchie_neml_ring ring, pchie_neml_ring_clear, class (d), LEFT. A clear/reset function, used elsewhere on already-live rings; per the review rule, clear sites stay as calls. Its magic and capacity values are established by the same call.
+- src/maze/budget_harness.c:116-117, pchie_maze_result open_res, pchie_maze_result_init, class (b nested), LEFT. src/maze/budget_harness.c:159-160, pchie_maze_result res, LEFT. src/maze/budget_harness.c:227-228, pchie_maze_result res, LEFT. src/maze/gauntlet.c:245-246, pchie_maze_result rr, LEFT. src/maze/gauntlet.c:314-315, pchie_maze_result res, LEFT. Reason for all five: the init body delegates the nested auth field to pchie_stream_auth_result_init, another module's init, which establishes non-zero invariants (both enable flags true, PCHIE_UNATTESTED, empty reason string). A declared initializer at these sites would duplicate that function's values in the maze files and drift from it if it ever changes; the judgment call is to keep the single canonical init call.
+
+Verification: clean build under -Werror (MJ_HEMI=none), full core-test and fix-test targets, compared against the same targets run at the branch base before any conversion. Every touched file is at a clang-format fixed point under the JD Style config. Results recorded in the crew report for this branch; any test difference from base is named there, not smoothed over.
+
 ## Crew G findings: performance and architectural efficiency (landed 2026-12-24)
 
 Full text and evidence: the crew findings file held by the coordinator; the workstream summary is in PCHIE-SOURCE-AUDIT-REPORT.md. Count: 18 findings. Critical 0, High 2, Medium 5, Low 7, Informational 4. Status convention, stated by the crew and preserved here: the code structure of every finding is Confirmed by direct read at the cited lines; every performance magnitude is Suspected and NOT MEASURED, because NO live benchmarking was run in this wave (the bench is shared with the running Stage 5A campaign and timings under contention are not evidence). G-006 is Suspected overall (its extra hash pass is Confirmed; the total file-pass count depends on the metacognate verify memo state). Allocation census headline: 148 allocation call sites in territory (src/core 80, src/harness 68) against 601 free( call sites. Declare-then-memset: no re-census; 17 in-territory instances spot-checked against the F-002 census, all present, no misses found (a spot check, reported as such).
@@ -1139,7 +1172,7 @@ record.
 | A-010 | FIXED | efc038a; fixture test_fix_core_a010 |
 | A-011 | FIXED | cf16037; fixture test_fix_kv_a011 (before-reproduction not run by design, tens-of-GB attempt) |
 | A-012a | FIXED | Subsumed by the F-002 census sweep (32 sites) |
-| A-012b | RESERVED | 40 declare-then-init-call sites untouched, listed at the A-012 entry above; JD's Phase 6 disposition |
+| A-012b | REVIEWED (maturity round) | All 40 sites individually reviewed (per-site decisions at the A-012b maturity review addendum above): 28 converted to declaration-initialization in 10 per-file commits on maturity/a012b; 12 left with reasons (6 init calls with lazy-static side effects beyond the struct, 1 clear/reset applied to live objects, 5 delegating a nested field to another module's invariant-establishing init; the 5 are JD's open judgment call). No behavior change: batteries equal to base |
 | B-001 | FIXED | Per-file sink-guard commits 8dc83aa, e9d3469, d30d546, 2fa6d58, 8c14aba, 297b20a, ebfb8f1, 4be804e, d9f1ef8, a7427db plus ncm bc4a134; fixture test_fix_err_null, 22/22 (all crashed under ASan before). See N-001 for a sanitizer note on this fixture |
 | B-002 | FIXED | bc4a134 |
 | B-003 | FIXED | kv part 7a93323; stream part in 8dc83aa; anchor part 826f215 |
@@ -1185,7 +1218,7 @@ record.
 | E-006 | FIXED | anchor part 20ad74b, fixture test_fix_anchor_e006; pet part 8d945a2, fixture test_fix_lifecycle_e006 (that fixture's preservation-failure injection case NOT RUN, no deterministic in-process block) |
 | E-007 | DISPOSITIONED | Anchor certification withheld by design; no correction proposed or taken |
 | E-008 | FIXED | 2fe114c; fixture test_fix_anchor_e008 (rollback now named, never a silent PASS) |
-| E-009 | PARTIAL | 995202f records the historical-only basis in promotion reports. The publish/adopt half is DISPOSITIONED: the report type has no field to carry the basis; recommendation (a bundle3-style variant or an added report field) needs JD's API approval |
+| E-009 | FIXED (maturity round) | The promotion half was fixed in the fixes round (995202f). The publish/adopt half is FIXED in the maturity round under JD's 2026-12-25 API authorization: new entry points pchie_bundle_publish_generation2 and pchie_bundle_adopt_generation2 take a current trust policy and enforce present-day authorization through pchie_verify_bundle2; the v1 entry points keep their historical-only basis with unchanged behavior. Report format change: pchie_publish_report gains a fourth field, pchie_vcheck current_authorization, appended at the end; in-process report only, readers are field-by-field, no raw serialization depends on the struct. Commits 3ea34fa (implementation), 053c961 (fixture tests/test_fix_lifecycle_e009.c, 13 checks). Detail: audit/maturity-notes/E-009.md |
 | E-010 | FIXED (doc) | 280848f (checked bindings named; generation id documented as label only) |
 | E-011 | FIXED | 91b240d; fixture test_fix_anchor_e011 |
 | E-012 | FIXED | f75365f; verification BLOCKED (Windows) |
@@ -1198,7 +1231,7 @@ record.
 | E-019 | DISPOSITIONED | Informational. The Stage 5 VSR battery stays CITED for this tree, never PASS |
 | F-001 | FIXED | 20 sites in 18 per-file commits (d037db4..e2635cb, placement fix 421a9c2). Note: the register headline says 21 sites but its own enumeration lists 20, and re-derivation on the current tree finds 20; every enumerated site is converted |
 | F-002 | FIXED | 206 census instances converted in 72 per-file commits; re-check: 8 memset(&name...) sites remain, none of them census instances, each explained in the report |
-| F-003 | PARTIAL | Decomposition landed (ea91eed, with JD-F2). The distinct-error-strings half is DISPOSITIONED: the shared texts are load-bearing (tests compare message text exactly); renaming is a test-visible behavior change for JD's Phase 6 call |
+| F-003 | FIXED (maturity round) | Decomposition landed in the fixes round (ea91eed, with JD-F2). The distinct-error-strings half landed in the maturity round (ed517af): the shared "add_method" text, which served three failure points in pchie_ncm_bind, is split. The method-name allocation now reports "method name out of memory" (PCHIE_NCM_ERR_METHOD_NAME_OOM) and the binder-record allocation "concept record out of memory" (PCHIE_NCM_ERR_CONCEPT_RECORD_OOM); "add_method" remains only on the pchie_htn_add_method failure it literally names. Every other bind string already served exactly one failure point and is unchanged. No test asserted the shared text, so no test changed. Evidence: clean -Werror build, fix-test green, ncm goldens byte-identical, and an allocation fault-injection sweep producing each binding-stage string from distinct ordinals. Detail: audit/maturity-notes/F-003.md |
 | F-004 | FIXED | In the ncm cluster, ea91eed (PCHIE_NCM_TNAME_CAP, PCHIE_NCM_MAX_ID_BUF) |
 | F-005 | FIXED | In the ncm cluster, ea91eed (sizeof("ncm:")) |
 | F-006 | CLOSED | Informational at the baseline; no action |
@@ -1226,9 +1259,310 @@ record.
 | G-016 | DISPOSITIONED | Same class disposition as G-001 |
 | G-017 | CLOSED | Informational; no action |
 | G-018 | CLOSED | Informational; no action (its reading governed the F-008 scope) |
-| N-001 | NEW, DISPOSITIONED | Surfaced by this round's Phase 5 sanitizer pass: src/runtime/nemo_model.c:140 calls memset(m->residual, 0, ...) where a zero-initialized model gives a NULL pointer and zero size; UBSan reports a null argument to a never-null parameter. The file is byte-identical to the baseline (the round did not touch it); the behavior is functionally benign here (the forward proceeds and returns false through begin_token validation). Recorded for JD's Phase 6; recommended fix is an early validation return in pchie_nemo_forward plus a sibling scan, under a follow-up authorization. Evidence: battery-asan run of test_fix_err_null under -fno-sanitize-recover=all aborts at this line after 17 of 22 cases; under default UBSan recovery all 22 cases pass (wave 1 evidence) |
+| N-001 | FIXED (maturity round) | Surfaced by this round's Phase 5 sanitizer pass: src/runtime/nemo_model.c:140 calls memset(m->residual, 0, ...) where a zero-initialized model gives a NULL pointer and zero size; UBSan reports a null argument to a never-null parameter. The file is byte-identical to the baseline (the round did not touch it); the behavior is functionally benign here (the forward proceeds and returns false through begin_token validation). FIXED in the maturity round (JD authorization 2026-12-25): guard fix af3e69c on pchie-maturity; pchie_nemo_forward now checks m->loaded and returns false with "model not loaded" before either memset, and the sibling scan found no other instance of the pattern. Fixture tests/test_fix_n001_nemo.c: before the fix it aborts under ASan+UBSan -fno-sanitize-recover=all with the nemo_model.c:140 null-argument runtime error; after the fix it passes, and test_fix_err_null now completes ALL PASS under the same flags. Independently confirmed by Gizmo (GZ-005, his Christmas audit of main at 6cabb2c): he compiled the affected source with UBSan, exercised the uninitialized-model case, and reproduced the identical runtime error. Evidence: battery-asan run of test_fix_err_null under -fno-sanitize-recover=all aborts at this line after 17 of 22 cases; under default UBSan recovery all 22 cases pass (wave 1 evidence) |
 
 Counts: 107 register findings, 108 outcome rows (A-012 splits into A-012a and
-A-012b). FIXED 63 (including doc-only fixes, subsumptions, and the JD seeds),
-PARTIAL 2 (E-009, F-003), DISPOSITIONED 28, RESERVED 1 (A-012b), CLOSED 14.
-One new finding (N-001) recorded and dispositioned.
+A-012b). FIXED 65 (including doc-only fixes, subsumptions, and the JD seeds;
+E-009 and F-003 completed in the maturity round), PARTIAL 0, DISPOSITIONED 29
+(including A-012b, reviewed per-site in the maturity round), RESERVED 0,
+CLOSED 14. One new finding (N-001) recorded, fixed in the maturity round.
+The maturity round additionally closed five findings from Gizmo's
+independent Christmas audit (GZ-001, GZ-002, GZ-003, GZ-004, LOW-EXTRACT)
+and one pre-existing test defect (M-001); those six are recorded in the
+maturity addenda below and are not part of the 108-row count.
+
+## Maturity round addendum (2026-12-25; JD authorization: "address all of Gizmo's concerns and get those merged")
+
+### G-001..G-016: deferral RE-AFFIRMED
+
+Gizmo's disposition (his fixes-round review) maintains the deferral of the
+G performance class until isolated performance measurement is possible, and
+JD's maturity-round authorization adopts it. The deferral and its reason are
+re-affirmed here unchanged: the structures are confirmed, the magnitudes were
+never measured, and timings taken on the bench shared with the running
+Stage 5A campaign are not evidence. No measurement was attempted in this
+round. Crew G's measure-first protocol from Phase 2 governs any future fix.
+
+### Independent evidence: Gizmo's Christmas audit of main at 6cabb2c
+
+The following is Gizmo's evidence from his own independent run (his checkout,
+GCC 14.2.0, Linux x86-64, no source modifications; filed at
+PCHIE-Independent-Christmas-Audit-from-Gizmo-2026-12-25), recorded here as
+his evidence, not the crews'.
+
+- Regression agreement: his battery agrees with the fixes-round numbers:
+  fixes-round regression fixtures 29/29, anchor verifier 37/37, C1
+  integration 62/62, C1 refinements 89/89, receipt verification 76/76, run
+  manifest 42/42, TESLA stream 71/71, anchor unit 89/89; transactional
+  anchor recovery, KV ownership, KV fault injection, chain restoration, and
+  the ternary numerical golden comparison all PASS; all 58 core test
+  executables returned successfully (the NQ2 streaming test explicitly
+  skipped its model-dependent check).
+- Concurrent anchor verification, uncontended machine: concurrent signing
+  produced 32 signatures on 32 distinct leaves with 0 errors; concurrent
+  emission produced 25 records with 25 unique run IDs, chain linkage intact,
+  exactly one duplicate-ID contender accepted. Both cases passed clean.
+  This supports the load-sensitive reading of the bench's test_anchor_verifier
+  concurrent-emit flake (see the maturity-round flake record): the same case
+  that intermittently fails 36/1 under bench contention passes on an
+  uncontended machine.
+- Determinism spot check: two workloads (harness evaluation, research
+  evaluation) run at 1, 4, and 8 threads with process exit status checked
+  independently of the Makefile hashing pipeline; all six executions
+  succeeded and both hash sets were bit-identical across thread counts.
+  Scope, exactly as Gizmo states it: he did NOT independently repeat the
+  complete 42-output historical baseline comparison.
+- Full VSR ratification: NOT granted by Gizmo. His scope, unsoftened: the
+  public repository does not contain the newer VSR campaign mechanisms, so
+  he cannot ratify unpublished mechanisms from this checkout; Windows
+  runtime verification, physical storage durability, and complete
+  cross-platform training parity were outside his review.
+## Maturity round entry (2026-12-25): M-001, the test_anchor_verifier concurrent-emit flake
+
+Appended by the maturity-round crew on branch maturity/flake, base 6cabb2c
+(the ratified fixes round on main). This entry closes the open item recorded
+as unfavorable item 2 in audit/PCHIE-FIXES-ROUND-REPORT.md: the case
+"concurrent emit: 8 processes x 3 emits all land once, and of two racing
+emits of one run id exactly one is accepted" in tests/test_anchor_verifier.c
+failed 36 passed / 1 failed in two runs under heavy bench contention and
+passed 37/0 in an unloaded battery run; Crew STYLE proved the identical 36/1
+at the pre-fixes-round base c22d8d8. Gizmo's disposition, authorized by JD:
+record as a pre-existing defect and investigate separately. This entry is
+that investigation.
+
+### Verdict
+
+PRE-EXISTING TEST DEFECT, root cause proven, fixed in the test only. No
+product code is implicated: in every characterization run below, every emit
+the product accepted landed exactly once, the anchor chain stayed linked,
+and the latest signed head covered every record (the case's second check
+passed in every run, including every failing run). The product's duplicate
+refusal also behaved exactly as designed in every instrumented run.
+
+### The mechanism (proven)
+
+The case's 8 workers are pthreads in the test process, each spawning real
+pchie_anchor processes via system(). The product lock is fail-fast by
+design: pchie_anchor_lock_acquire is O_CREAT|O_EXCL and returns
+PCHIE_ANCHOR_BUSY at once (src/anchor/anchor_fs.c), and the test file's own
+header records the ruling: "Concurrent sections retry on PCHIE_ANCHOR_BUSY
+(library refuses instead of waiting; same ruling as NEML)." Retrying on
+busy is therefore the documented contract, not a workaround. The holder
+keeps anchors.lock across the whole emit, including pchie_anchor_make_sth,
+whose pchie_anchor_sign_persist rebuilds the full HBS tree (1024 leaves)
+on every signature (src/anchor/anchor.c). Both the lock hold time and the
+cost of one spawn-and-fail retry therefore scale with machine load.
+
+run_emit_exe denominated its retry budget in attempts: 2000 tries,
+usleep(10000) between tries, then return 3, and the emit is silently lost
+to the count. A try count is a load-sensitive unit. An instrumented harness
+(the emit logic copied verbatim, plus in-memory recording of tries, final
+outcome kind, and last capture text per emit) shows successful emits
+routinely needing hundreds of tries on this bench: observed successful try
+counts include 1649, 1646, 1601, 1479, 1429, 1409 and 1398, with a median
+near 400. The 2000-try ceiling sits barely above the healthy range, so
+under heavier contention a worker starves past it while every emit it
+waits for is healthy.
+
+Direct convictions, two independent runs:
+- Ambient bench, harness iteration 3: thread 4's second emit (run-c-4-1)
+  ended kind=EXHAUSTED, tries=2000, rc=3, and that run id is the one
+  record missing from the log (launched_ok=23, dup_ok=1, records=24,
+  run_ids=24, linked=1, latest_tree=24, root matches; check 1 FAIL,
+  check 2 PASS).
+- Controlled load (4 CPU spinners added on the 4-core bench), harness
+  iteration 0: TWO workers exhausted (thread 2 slot 0, run-c-2-0; thread 5
+  slot 1, run-c-5-1), launched_ok=22, dup_ok=1, records=23, check 1 FAIL,
+  check 2 PASS.
+The failing assertion in the full test is therefore the first
+concurrent-emit check, quoted above.
+
+### Characterization numbers
+
+Full test binary (build/test_anchor_verifier, MJ_HEMI=none tree):
+- Fixes round record: 36/1 twice under heavy contention, 37/0 once
+  unloaded; Crew STYLE 36/1 at pre-round base c22d8d8.
+- This crew, pre-fix, ambient bench: 1 run, 37 passed / 0 failed, 6m19s.
+
+Instrumented harness (verbatim emit logic; the scenario alone, 25 counted
+emits per iteration: 24 distinct ids plus the run-c-same duplicate race):
+- Ambient bench, 4 iterations: check 1 FAILED in 1 of 4 (the EXHAUSTED
+  run above); check 2 passed in 4 of 4. The duplicate race resolved
+  exactly as designed in 4 of 4 (one SUCCESS; one refusal whose capture
+  text was "ERROR: run_id already anchored: run-c-same", system rc 768,
+  i.e. child exit 3).
+- Controlled load (4 spinners), BEFORE the fix, 3 iterations: check 1
+  FAILED in 1 of 3 (the two-EXHAUSTED run above); check 2 passed in 3
+  of 3.
+- Pre-restart ambient run (heavier bench, load average near 6; harness
+  without instrumentation; the bench VM restarted mid-investigation and
+  wiped /tmp, so these two iterations rest on the crew's run notes):
+  2 iterations, check 1 FAILED in 2 of 2. Iteration 0: launched_ok=23,
+  dup_ok=1, records=24 (one distinct emit lost, consistent with the
+  exhaustion mechanism proven later; the specific worker was not
+  instrumented in that run). Iteration 1: launched_ok=24, dup_ok=0,
+  records=24 (the duplicate emit never landed; both duplicate workers
+  lost, consistent with exhaustion under that heavier load; the shared
+  capture path below is a second candidate for this one iteration and is
+  NOT convicted for it).
+
+### Hypotheses tested
+
+- H1, shared output capture path (test defect, real but not convicted):
+  run_emit_exe built its capture path as "<T>/ce-<getpid()>-<run_id>.out".
+  All 8 workers share one pid, so the two run-c-same workers shared ONE
+  capture file: concurrent shell truncation, cross-reads and unlink under
+  the sibling could in principle corrupt busy detection for the duplicate
+  pair. In the instrumented iterations the duplicate pair's busy detection
+  worked correctly every time (losing workers read "anchor busy" and kept
+  retrying, in one case for 491 tries, before the designed duplicate
+  refusal), so H1 is not convicted by any observed failure. It remains a
+  proven-by-reading hazard in the same function, and the fix removes it
+  while that function is open (per-worker capture path). Distinct-id
+  workers always had unique paths, so H1 never could explain a lost
+  distinct emit.
+- H2, retry-budget starvation: CONVICTED, see above.
+- H3, non-busy transient failure returned immediately: not observed. In
+  all instrumented runs the only NONBUSY outcomes were the designed
+  duplicate refusals; no emit landed without being counted, and none
+  failed after landing (records always equalled launched_ok + dup_ok).
+- H4, product duplicate-check race: killed. No run ever produced dup_ok=2
+  or 26 records; the scan is re-done on a log re-read under anchors.lock
+  (src/anchor/anchor_cli.c), and observed behavior matches that reading in
+  every iteration.
+- H5, lock primitive failure: killed by the same evidence as H4; no
+  double-hold was ever observed.
+- H6, system() concurrency in a multithreaded caller: not observed; every
+  system() result in the instrumented runs matched the child process's
+  real outcome as verified against the landed log.
+- H7, shared product temp paths: killed by reading. Product durable
+  writes use pid plus 96-bit random suffixes (unique_suffix,
+  src/anchor/anchor_fs.c); STH files are per tree size and written under
+  the lock.
+- H8, STH timestamp effects on the second check: killed by reading; the
+  check compares tree size and root only.
+
+### The fix (test only, assertions unchanged)
+
+tests/test_anchor_verifier.c, run_emit_exe only:
+1. The busy retry budget is now a wall-clock deadline
+   (EMIT_BUSY_BUDGET_SECONDS, 600 s per emit, CLOCK_MONOTONIC) instead of
+   a 2000-try count, with the reasoning recorded in a comment at the site.
+   The retry-on-busy loop itself, the 10 ms poll interval, and every
+   assertion in the case are unchanged; a wedged lock still fails the
+   emit, in bounded time. This is not retries-until-pass and adds no
+   sleep: it denominates an existing, contract-required budget in a
+   load-insensitive unit.
+2. The capture path gains the worker index (ce-<pid>-<t>-<run_id>.out),
+   so no two workers ever share a capture file (H1).
+
+No product file is touched. The concurrent-signing section's separate
+retry loop (sign_worker, 4000 tries at 20 ms) is the same pattern but was
+not implicated by any observed failure and is left alone under scope
+discipline; it is recorded here so a future crew knows it was considered.
+
+### After-fix evidence
+
+- Instrumented harness with the fixed logic, same controlled load
+  (4 spinners), 6 iterations: check 1 and check 2 PASSED in 6 of 6;
+  150 of 150 counted emits succeeded; zero EXHAUSTED outcomes. Three
+  emits in those iterations needed more than the old 2000-try ceiling
+  (2041, 2154 and 2165 tries) and succeeded under the deadline, so those
+  iterations would each have lost an emit under the old budget.
+- Full test binary after the fix: 37 passed / 0 failed in an ambient run
+  (7m01s; bench load average 5.6 to 9.8 during the run) and 37 passed /
+  0 failed under the 4-spinner load (load average 11.9 at start).
+- Whole tree after the fix: MJ_HEMI=none make -j2 exits 0, -Werror clean;
+  the touched test file is at the JD Style formatter fixed point
+  (cf.sh, clang-format 18.1.3).
+
+### Bench note
+
+The bench VM restarted once during this investigation (uptime reset
+between runs, /tmp wiped). Pre-restart observations are marked as such
+above and are used only where the post-restart instrumented evidence
+independently proves the mechanism. The harness source and run logs are
+kept in the bench record at
+~/workspace/pch-audit/fixwork-maturity/flake-scratch/ (outside the repo
+tree; the repo change is the test fix and this entry only).
+
+### GZ findings from Gizmo's independent Christmas audit (maturity round)
+
+Recorded and closed in the maturity round under the same JD authorization.
+Full per-finding records: audit/maturity-notes/GZ-003.md, GZ-004.md,
+LOW-EXTRACT.md; GZ-001 and GZ-002 are summarized here.
+
+- **GZ-001 FIXED** (High, reproduced by Gizmo): src/anchor/anchor_fs.c
+  pchie_anchor_durable_write returned true when opening the parent directory
+  for the post-rename fsync failed, skipping the sync and reporting a durable
+  commit that was never verified (EACCES injected at the directory open:
+  durable_write=1, no error). Fix 4f13cfb: the open failure now returns false
+  with "write fail: cannot open parent directory for sync", the renamed file
+  is retained for inspection, and the contract in include/pchie_c/anchor.h
+  states that true means a verified durable commit. Fixture
+  tests/test_fix_anchor_gz001.c (LD_PRELOAD fault injection at the directory
+  open): fails before, passes after.
+- **GZ-002 FIXED** (Medium, reproduced by Gizmo): the CURRENT reader in
+  src/core/run_close.c accepted embedded NUL bytes and resolved a malformed
+  record as its pre-NUL prefix. Fix 43f60c3: the reader validates the full
+  byte sequence (exactly one id plus one trailing newline; embedded NULs
+  rejected), a single canonical generation-ID length
+  (PCHIE_GENERATION_ID_MAX_LEN 254, the largest id the CURRENT writer can
+  emit) is enforced identically in publication, adoption, and recovery, and
+  snprintf truncation is checked before writing CURRENT. Fixture
+  tests/test_fix_gz002_current.c: malformed records accepted before, refused
+  after; well-formed records still read and resolve.
+- **GZ-003 FIXED** (High for provenance, reproduced by Gizmo): the
+  build-identity header's regeneration prerequisites were source timestamps,
+  so a configuration change left the header stale. Fix 3a8d9e5: a
+  configuration fingerprint stamp (compiler identity, fully expanded flags,
+  OPENMP, CUDA, git commit) invalidates the header and all objects when the
+  configuration changes; an unchanged configuration rebuilds nothing.
+  Evidence: OPENMP flips regenerate the header and rebuild all objects in
+  both directions; no-change make rebuilds nothing.
+- **GZ-004 FIXED** (Medium, test infrastructure): thread-gate pipelines
+  could mask a failed producer (empty output hashes cleanly, pipeline exit
+  0). Fix 726b626: outputs are captured to files; the gate requires producer
+  exit 0, nonempty output, exactly 14 entries per record file, and hash
+  equality across thread counts. Negative controls: a producer exiting 1
+  and a producer printing nothing both FAIL the hardened gate. Gizmo's
+  framing is preserved: this identifies a weakness in the acceptance
+  instrument and does not by itself invalidate prior results. Scope note:
+  the 3b55247 baseline hash list is not in this repo, so this round's
+  comparison is the cross-thread-count comparison plus the gate's printed
+  values, not a fresh hash-by-hash check against a 3b55247 list.
+- **LOW-EXTRACT FIXED** (dependency declaration only): core-test now
+  declares $(BUILD)/pchie_visnav_extract as a prerequisite (f60ecb8). The
+  extract step then fails honestly at the missing WF-06 source
+  (src-orig/vision/pchie_lk_visnav.cpp), which remains BLOCKED and out of
+  scope.
+
+### Windows durability verification attempt (E-001/E-002): BLOCKED, attempt recorded
+
+Attempted 2026-12-25 in the maturity round, per Gizmo's disposition (status
+stays BLOCKED until tested on Windows). The branch tree was transferred to
+the workstation (Windows host, MSYS2 GCC 16.2.0) via the Muse Tether into
+a scratch directory under R:\carl-lab\scratch; the transfer was SHA-256
+verified end to end and the lab's pinned trees were not disturbed. No
+Windows test binary could be produced, so the E-001/E-002 durability cases
+could not be run. The blockers are baseline portability defects, present at
+6cabb2c and untouched by this round:
+
+1. Under the project's own flags (-std=c11 -Werror): src/core/receipt.c:613
+   fails with unused parameter 'secret' on the Windows path, and
+   src/core/receipt.c:1196 uses the POSIX function getline, which is not
+   declared under strict C11 on MinGW/UCRT.
+2. With scratch-only warning demotions (EXTRA_CPPFLAGS, no source changes):
+   src/anchor/anchor_recovery.c:432 fsync_parent_dir is an unused function
+   on Windows under -Werror (its body is an intentional _WIN32 no-op stub;
+   its only call site is in the POSIX-only lock-reclaim path).
+3. At link: BCryptGenRandom requires -lbcrypt, which the Makefile does not
+   supply (worked around in the scratch build via EXTRA_LDFLAGS). With
+   -lbcrypt supplied, the sole remaining undefined reference is getline:
+   no linkable definition exists in this MinGW/UCRT configuration.
+
+Disposition: E-001/E-002 Windows verification remains BLOCKED. The four
+defects above are recorded here as the exact blockers; fixing them (a
+getline replacement, the bcrypt link flag, and the two -Werror hygiene
+items) is source and build work for a future authorized round, out of this
+round's charter.

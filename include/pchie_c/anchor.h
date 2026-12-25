@@ -60,6 +60,11 @@ bool pchie_anchor_unhex(const char *s, uint8_t *out, size_t cap, size_t *n, cons
 bool pchie_anchor_unhex32(const char *s, uint8_t out[32], const char **err);
 
 /* ---- crash-safe writes and exclusive writer claim (no flock) ---- */
+/* Durable write: temp file, fsync, rename, then a sync of the parent
+ * directory. True means a verified durable commit. A failure of the
+ * directory sync, including being unable to open the directory at all,
+ * returns false with the renamed file left in place for inspection: a
+ * completed rename alone is not a durable commit (GZ-001). */
 bool pchie_anchor_durable_write(const char *path, const char *data, size_t n, const char **err);
 bool pchie_anchor_durable_append(const char *path, const char *data, size_t n, const char **err);
 typedef struct
