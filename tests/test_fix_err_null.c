@@ -178,6 +178,17 @@ static bool case_parse_label_json(void)
 	return ok;
 }
 
+static bool case_rh_prime(void) /* zeroed model: tokenizes to no ids, so the empty prompt path returns false */
+{
+	pchie_retry_harness h = {0};
+	pchie_rh_init(&h);
+	pchie_nemo_model m = {0};
+	pchie_trace_l1_task t = {0};
+	const bool ok = !pchie_rh_prime(&h, &m, &t, NULL);
+	pchie_rh_free(&h, &m);
+	return ok;
+}
+
 static bool case_rh_rank(void)
 {
 	pchie_retry_harness h = {0};
@@ -197,6 +208,14 @@ static bool case_sb_attempt_model(void)
 	pchie_sb_grid_init(&g);
 	pchie_sb_attempt out = {0};
 	return !pchie_sb_attempt_model(&m, &g, 999, &out, NULL); /* bad door */
+}
+
+static bool case_trace_l1_run(void) /* zeroed model: no logits, so the no logits path returns false */
+{
+	pchie_nemo_model m = {0};
+	pchie_trace_l1_task t = {0};
+	pchie_trace_l1_result r = {0};
+	return !pchie_trace_l1_run(&m, &t, &r, NULL);
 }
 
 static bool case_trace_key_write(void)
@@ -229,8 +248,10 @@ static const case_def k_cases[] = {
 	{"may_step_back", case_may_step_back},
 	{"tokenize_untrusted", case_tokenize_untrusted},
 	{"parse_label_json", case_parse_label_json},
+	{"rh_prime", case_rh_prime},
 	{"rh_rank", case_rh_rank},
 	{"sb_attempt_model", case_sb_attempt_model},
+	{"trace_l1_run", case_trace_l1_run},
 	{"trace_key_write", case_trace_key_write},
 };
 
