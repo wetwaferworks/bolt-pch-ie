@@ -19,8 +19,12 @@
 /* idbuf holds "%u": the longest possible content is 11 bytes (10 digits + NUL), with headroom. */
 #define PCHIE_NCM_MAX_ID_BUF 16
 
-/* Diagnostic messages for pchie_ncm_bind. Text is byte-identical to the historical
- * literals; tests compare these messages exactly. */
+/* Diagnostic messages for pchie_ncm_bind. Every failure point produces a distinct
+ * string; tests compare these messages exactly. Texts are byte-identical to the
+ * historical literals except the two F-003 splits marked below: the historical
+ * "add_method" served three failure points, and the method-name allocation and
+ * the binder-record allocation now carry their own texts. PCHIE_NCM_ERR_ADD_METHOD
+ * stays with the pchie_htn_add_method failure, the point the text literally names. */
 #define PCHIE_NCM_ERR_NONE ""
 #define PCHIE_NCM_ERR_SPAN_LENGTH "span length"
 #define PCHIE_NCM_ERR_NAN_SCORE "nan score"
@@ -35,6 +39,10 @@
 #define PCHIE_NCM_ERR_CONCEPT_REBOUND "concept id rebound with a different span"
 #define PCHIE_NCM_ERR_ADD_TASK "add_task"
 #define PCHIE_NCM_ERR_ADD_METHOD "add_method"
+/* F-003 split: the method-name malloc in pchie_ncm_bind fails. */
+#define PCHIE_NCM_ERR_METHOD_NAME_OOM "method name out of memory"
+/* F-003 split: recording the concept in the binder (pchie_ncm_list_push) fails. */
+#define PCHIE_NCM_ERR_CONCEPT_RECORD_OOM "concept record out of memory"
 
 typedef struct
 {
