@@ -429,9 +429,13 @@ bool pchie_anchor_inspect(const char *dir, pchie_anchor_report *rep, const char 
  * there is no moment at which a removal by path can take a lock recovery did not
  * itself classify. Returns 1 on success (including the lock having vanished on its
  * own, which the caller's re-inspection then judges), 0 on refusal. */
+/* POSIX only: the sole caller is reclaim_lock's POSIX branch, so the
+ * definition carries the platform guard instead of an empty Windows
+ * body (an uncalled static function fails the Windows build under
+ * -Werror). */
+#if !defined(_WIN32)
 static void fsync_parent_dir(const char *path)
 {
-#if !defined(_WIN32)
 	char buf[1100];
 	snprintf(buf, sizeof buf, "%s", path);
 	char *slash = strrchr(buf, '/');
@@ -446,10 +450,8 @@ static void fsync_parent_dir(const char *path)
 		(void)fsync(fd);
 		close(fd);
 	}
-#else
-	(void)path;
-#endif
 }
+#endif
 static int reclaim_lock(const char *path, int allow_unstamped, const char **err)
 {
 #if defined(_WIN32)
