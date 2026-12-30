@@ -24,6 +24,7 @@
 #endif
 #include <time.h>
 #include <unistd.h>
+#include "pchie_c/posix_compat.h"
 
 static int passes = 0, failures = 0;
 static void check(bool ok, const char *name)

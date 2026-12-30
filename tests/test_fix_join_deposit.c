@@ -28,10 +28,10 @@ static void *depositor(void *p)
 	}
 	return NULL;
 }
-static unsigned long hash_slot(int id)
+static uint64_t hash_slot(int id)
 {
 	const unsigned char *s = (const unsigned char *)pchie_det_join_slot(&j, (size_t)id);
-	unsigned long h = 1469598103934665603UL;
+	uint64_t h = 1469598103934665603ULL;
 	for(int k = 0; k < ELEM; ++k)
 	{
 		h ^= s[k];
@@ -47,10 +47,10 @@ int main(void)
 		if(!pchie_det_join_init(&j, N, ELEM)) return 2;
 		for(int id = 0; id < N; ++id)
 			fill_payload(id, round, expected[id]);
-		unsigned long exp_h[N];
+		uint64_t exp_h[N];
 		for(int id = 0; id < N; ++id)
 		{
-			unsigned long h = 1469598103934665603UL;
+			uint64_t h = 1469598103934665603ULL;
 			for(int k = 0; k < ELEM; ++k)
 			{
 				h ^= expected[id][k];
