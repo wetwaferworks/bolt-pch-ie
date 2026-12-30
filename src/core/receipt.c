@@ -24,6 +24,7 @@
 #else
 #include <io.h>
 #endif
+#include "pchie_c/posix_compat.h"
 
 /* ---- small local helpers ---- */
 static void put_u64be(uint8_t out[8], uint64_t v)
