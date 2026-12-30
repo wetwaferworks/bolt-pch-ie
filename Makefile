@@ -37,7 +37,7 @@ LDLIBS += -L$(CUDA_HOME)/lib64 -L$(CUDA_HOME)/lib -lcudart_static -lstdc++ -ldl 
 endif
 OBJ = $(patsubst %.c,$(BUILD)/%.o,$(SRC)) $(CUDA_OBJ)
 TOOLS = pchie_generate_c pchie_cuda_gate_c pchie_hemispheres_synthetic make_g4_fixture pchie_hemispheres_c make_synthetic pchie_ternary_convert pchie_ternary_pack pchie_write_l6_stubs pchie_visnav_extract pc_math_proof pchie_tesla_watcher pchie_anchor pchie_ternary_measure pchie_neml pchie_plug_server pchie_research_tool pchie_pet pchie_playground pchie_manifest_check pchie_receipt pchie_verify
-.PHONY: all test clean windows scan fuzz-smoke mcp-test g4-fidelity-test
+.PHONY: all test clean windows scan fuzz-smoke mcp-test g4-fidelity-test visnav-oracle-test
 TESTS = cuda_lane_emu g4_dump g4_fidelity hemi_set_fuzz ternary_manifest_fuzz test_hemispheres parity_hemi_dump test_e2e
 CORE_TESTS = test_ternary test_ternary_research test_det_math test_pc_math test_kernels test_crypto_util test_ratchet_chain test_hash_chain test_threadpool test_cuda_limits test_search_rules test_strict_standin_gate test_pch_gate test_join_order test_htn_domain test_htn_planner test_rl_flags test_minijson_limits test_gguf_types test_spine test_harness_eval test_research test_trace_grader test_stageb_door test_rl_contract test_rl_run_compare test_neml test_visnav_pure test_rl_l1l2 test_interleave_vision test_metacognate test_interleave_text test_pillars test_nq2_stream test_feed_pack test_state_table test_u8_seat_guard test_glimmer_argv test_pet_verify_cache test_glimmer_kv_reused test_pet_session test_pet_engine_setup test_pet_modes test_pet_emotion_probe test_speaker_tag test_reflect test_dream test_dream_provenance test_body test_event_ledger test_kv_ownership test_run_manifest test_receipt test_chain_restore test_kv_fault_injection test_anchor_recovery test_c1_integration test_c1_refinements
 TESTS += $(CORE_TESTS) test_mcp_stdio test_tesla_stream test_anchor_unit test_anchor_verifier
@@ -117,7 +117,7 @@ $(BUILD)/test_hemispheres: tests/test_hemispheres.c tests/test_util.c $(BUILD)/l
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_hemispheres.c tests/test_util.c $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
 $(BUILD)/parity_hemi_dump: tests/parity_hemi_dump.c tests/test_util.c $(BUILD)/libpchie_c.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/parity_hemi_dump.c tests/test_util.c $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
-test: all fuzz-smoke g4-test lane-test hemi-g4-test peachy-test core-test fix-test mcp-test model-test thread-gate
+test: all fuzz-smoke g4-test lane-test hemi-g4-test peachy-test core-test visnav-oracle-test fix-test mcp-test model-test thread-gate
 	$(BUILD)/test_hemispheres $(abspath $(BUILD)/test_hemispheres)
 	$(BUILD)/parity_hemi_dump > $(BUILD)/hemi_dump.txt
 	cd $(BUILD) && sha256sum -c ../tests/golden/hemi_dump.sha256
@@ -146,11 +146,12 @@ $(BUILD)/test_kv_fault_injection: tests/test_kv_fault_injection.c $(BUILD)/libpc
 fix-test: $(addprefix $(BUILD)/,$(FIX_TESTS))
 	@for t in $(FIX_TESTS); do $(BUILD)/$$t > $(BUILD)/$$t.log 2>&1 || { cat $(BUILD)/$$t.log; echo "$$t FAILED"; exit 1; }; tail -n 1 $(BUILD)/$$t.log; done
 
-# LOW-EXTRACT: core-test runs the visnav extract step with $(BUILD)/pchie_visnav_extract,
-# which is now a declared prerequisite of the target; on a fresh tree the step then fails
-# honestly at its real blocker (the absent src-orig C++ source, WF-06, still BLOCKED)
-# instead of failing for a missing extractor binary.
-core-test: $(addprefix $(BUILD)/,$(CORE_TESTS)) $(BUILD)/test_tesla_stream $(BUILD)/pchie_tesla_watcher$(EXE) $(BUILD)/test_anchor_unit $(BUILD)/test_anchor_verifier $(BUILD)/pchie_anchor$(EXE) $(BUILD)/pchie_ternary_measure$(EXE) $(BUILD)/pchie_neml$(EXE) $(BUILD)/pchie_plug_server$(EXE) $(BUILD)/pchie_research_tool$(EXE) $(BUILD)/pchie_visnav_extract$(EXE)
+# LOW-EXTRACT: the visnav extract step used to run inside core-test and
+# hard-stopped it on the absent src-orig C++ source (WF-06). It now lives in
+# the visnav-oracle-test target below, which reports the external-oracle gap
+# explicitly on every run; core-test keeps the in-tree half of the check
+# (test_visnav_pure against its golden stdout), which needs no external source.
+core-test: $(addprefix $(BUILD)/,$(CORE_TESTS)) $(BUILD)/test_tesla_stream $(BUILD)/pchie_tesla_watcher$(EXE) $(BUILD)/test_anchor_unit $(BUILD)/test_anchor_verifier $(BUILD)/pchie_anchor$(EXE) $(BUILD)/pchie_ternary_measure$(EXE) $(BUILD)/pchie_neml$(EXE) $(BUILD)/pchie_plug_server$(EXE) $(BUILD)/pchie_research_tool$(EXE)
 	@for t in $(CORE_TESTS); do $(BUILD)/$$t > $(BUILD)/$$t.log 2>&1 || { cat $(BUILD)/$$t.log; echo "$$t FAILED"; exit 1; }; tail -n 1 $(BUILD)/$$t.log; done
 	@$(BUILD)/test_tesla_stream --watcher $(BUILD)/pchie_tesla_watcher$(EXE) > $(BUILD)/test_tesla_stream.log 2>&1 || { cat $(BUILD)/test_tesla_stream.log; echo "test_tesla_stream FAILED"; exit 1; }; tail -n 1 $(BUILD)/test_tesla_stream.log
 	@$(BUILD)/test_anchor_unit > $(BUILD)/test_anchor_unit.log 2>&1 || { cat $(BUILD)/test_anchor_unit.log; echo "test_anchor_unit FAILED"; exit 1; }; tail -n 1 $(BUILD)/test_anchor_unit.log
@@ -180,8 +181,6 @@ core-test: $(addprefix $(BUILD)/,$(CORE_TESTS)) $(BUILD)/test_tesla_stream $(BUI
 	@$(BUILD)/pchie_neml$(EXE) --neml $(BUILD)/neml-empty --repair-tail > $(BUILD)/neml_empty_repair.raw.txt
 	@sed 's|$(abspath $(BUILD))/neml-empty|DIR|g; s|$(BUILD)/neml-empty|DIR|g' $(BUILD)/neml_empty_repair.raw.txt > $(BUILD)/neml_empty_repair.txt
 	@cmp -s $(BUILD)/neml_empty_repair.txt tests/golden/neml_empty_repair.txt && echo "neml CLI: empty --repair-tail identical to the C++ tool (path masked)" || { diff tests/golden/neml_empty_repair.txt $(BUILD)/neml_empty_repair.txt; exit 1; }
-	@$(BUILD)/pchie_visnav_extract$(EXE) $(ORIG_SRC)/vision/pchie_lk_visnav.cpp $(BUILD)/visnav_pure.inc | grep -x 'regions 4'
-	@cmp -s $(BUILD)/visnav_pure.inc tests/golden/visnav_pure.inc && echo "visnav extract: pure.inc identical to the Python extractor on 7227c05 pchie_lk_visnav.cpp" || { diff tests/golden/visnav_pure.inc $(BUILD)/visnav_pure.inc; exit 1; }
 	@$(BUILD)/test_visnav_pure > $(BUILD)/test_visnav_pure.log
 	@cmp -s $(BUILD)/test_visnav_pure.log tests/golden/visnav_pure.txt && echo "visnav pure: stdout identical to the 7227c05 visnav_pure_test oracle (64/64)" || { diff tests/golden/visnav_pure.txt $(BUILD)/test_visnav_pure.log; exit 1; }
 	@$(BUILD)/test_rl_l1l2 --root /tmp/pchie-rl-l1l2 > $(BUILD)/test_rl_l1l2.log
@@ -190,6 +189,21 @@ core-test: $(addprefix $(BUILD)/,$(CORE_TESTS)) $(BUILD)/test_tesla_stream $(BUI
 	@awk '!/\[NEML\] (lock:|threads:|processes:)/' tests/golden/neml_nomodel_cpp.txt > $(BUILD)/neml_cpp_nolock.txt
 	@cmp -s $(BUILD)/neml_nolock.txt $(BUILD)/neml_cpp_nolock.txt && echo "neml: non-lock lines identical to the C++ no-model oracle (lock section: refuse-instead-of-wait, documented deviation)" || { diff $(BUILD)/neml_cpp_nolock.txt $(BUILD)/neml_nolock.txt; exit 1; }
 	@cmp -s $(BUILD)/test_neml.log tests/golden/neml_nomodel.txt && echo "neml: full stdout matches the C golden (adapted lock lines)" || { diff tests/golden/neml_nomodel.txt $(BUILD)/test_neml.log; exit 1; }
+# WF-06: the visnav extract check compares the C extractor's output on the
+# 7227c05 C++ source ($(ORIG_SRC)/vision/pchie_lk_visnav.cpp) against the
+# golden pure.inc. That source is an external oracle: it is not in this
+# repository. Per Gizmo's decision (2026-12-30) the check is its own target
+# that reports itself, instead of a step that halts core-test. With the
+# source present it runs the full comparison and fails on any mismatch;
+# without it, it prints the BLOCKED line and succeeds, so the gap is
+# reported on every battery run, never hidden and never a hard stop.
+visnav-oracle-test: $(BUILD)/pchie_visnav_extract$(EXE)
+	@if [ -f $(ORIG_SRC)/vision/pchie_lk_visnav.cpp ]; then \
+	  $(BUILD)/pchie_visnav_extract$(EXE) $(ORIG_SRC)/vision/pchie_lk_visnav.cpp $(BUILD)/visnav_pure.inc | grep -x 'regions 4' && \
+	  cmp -s $(BUILD)/visnav_pure.inc tests/golden/visnav_pure.inc && echo "visnav extract (external oracle): pure.inc identical to the Python extractor on 7227c05 pchie_lk_visnav.cpp" || { diff tests/golden/visnav_pure.inc $(BUILD)/visnav_pure.inc; exit 1; }; \
+	else \
+	  echo "visnav extract (external oracle): BLOCKED, $(ORIG_SRC)/vision/pchie_lk_visnav.cpp is not in this repository (WF-06); the extract comparison against tests/golden/visnav_pure.inc cannot run without the 7227c05 C++ source"; \
+	fi
 $(BUILD)/test_e2e: tests/test_e2e.c tests/test_util.c $(BUILD)/libpchie_c.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) tests/test_e2e.c tests/test_util.c $(BUILD)/libpchie_c.a $(EXTRA_LDFLAGS) $(LDLIBS) -o $@
 clean:
