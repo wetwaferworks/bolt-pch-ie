@@ -20,6 +20,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "pchie_c/posix_compat.h"
 
 static int fails = 0;
 static void check(int ok, const char *what)

@@ -19,8 +19,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#if !defined(_WIN32)
 #include <sys/wait.h>
+#endif
 #include <unistd.h>
+#include "pchie_c/posix_compat.h"
+#if !defined(_WIN32)
+/* Everything from here to main serves only main's POSIX section:
+ * the Windows main reports NOT RUN and returns, because the
+ * machinery these helpers drive is POSIX-only in this tree. */
 
 static int fails = 0;
 static void check(int ok, const char *what)
@@ -96,6 +103,8 @@ static int child_mode(const char *dir)
 	if(n != 7 || memcmp(buf, "payload", 7) != 0) return 4; /* retained file lost the payload */
 	return 42;
 }
+
+#endif /* !_WIN32 */
 
 int main(int argc, char **argv)
 {

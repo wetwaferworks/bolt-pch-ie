@@ -6,6 +6,7 @@
 #define PCHIE_C_POSIX_COMPAT_H
 #if defined(_WIN32)
 #include <direct.h>
+#include <errno.h>
 #include <io.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -79,5 +80,40 @@ static inline ssize_t pchie_getline(char **line, size_t *cap, FILE *f)
 	return (ssize_t)n;
 }
 #define getline pchie_getline
+
+/* mkdtemp: MinGW has _mktemp_s but no mkdtemp. Build the unique name with
+ * _mktemp_s and create the directory; on collision, restore the X suffix
+ * and try again. The directory gets the process default permissions
+ * (Windows has no 0700 mode to request). */
+static inline char *pchie_mkdtemp(char *tmpl)
+{
+	if(!tmpl) return NULL;
+	const size_t n = strlen(tmpl);
+	size_t xs = 0;
+	while(xs < n && tmpl[n - 1 - xs] == 'X') ++xs;
+	if(xs == 0) return NULL;
+	for(int tries = 0; tries < 100; ++tries)
+	{
+		memset(tmpl + (n - xs), 'X', xs);
+		if(_mktemp_s(tmpl, n + 1) != 0) return NULL;
+		if(_mkdir(tmpl) == 0) return tmpl;
+		if(errno != EEXIST) return NULL;
+	}
+	return NULL;
+}
+#define mkdtemp pchie_mkdtemp
+
+/* memmem: a plain byte-substring search; MinGW has none. */
+static inline void *pchie_memmem(const void *hay, size_t hay_n, const void *needle, size_t needle_n)
+{
+	if(needle_n == 0) return (void *)hay;
+	if(!hay || !needle || hay_n < needle_n) return NULL;
+	const unsigned char *h = (const unsigned char *)hay;
+	const unsigned char *nd = (const unsigned char *)needle;
+	for(size_t i = 0; i + needle_n <= hay_n; ++i)
+		if(h[i] == nd[0] && memcmp(h + i, nd, needle_n) == 0) return (void *)(h + i);
+	return NULL;
+}
+#define memmem pchie_memmem
 #endif
 #endif

@@ -17,6 +17,7 @@
 #else
 #include <unistd.h>
 #endif
+#include "pchie_c/posix_compat.h"
 static int g_fail = 0;
 static void check(bool ok, const char *what)
 {

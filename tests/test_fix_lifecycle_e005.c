@@ -12,6 +12,7 @@
 #ifndef _WIN32
 #include <unistd.h>
 #endif
+#include "pchie_c/posix_compat.h"
 
 static int g_pass = 0, g_fail = 0;
 static void check(int ok, const char *what)

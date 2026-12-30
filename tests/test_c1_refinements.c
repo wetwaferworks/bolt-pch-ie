@@ -42,6 +42,8 @@
 #include <unistd.h>
 #else
 #include <direct.h>
+#include <windows.h>
+#include "pchie_c/posix_compat.h"
 #endif
 
 static int g_pass = 0, g_fail = 0;
@@ -361,7 +363,11 @@ static bool publish_cb(void *vctx, const char **err)
 {
 	pub_ctx *c = (pub_ctx *)vctx;
 	++c->calls;
+#if defined(_WIN32)
+	if(c->delay_us) Sleep((DWORD)((c->delay_us + 999) / 1000));
+#else
 	if(c->delay_us) usleep((useconds_t)c->delay_us);
+#endif
 	return pchie_bundle_publish_generation(c->root, c->src, c->generation, c->pol, c->profile, NULL, 0, false, NULL,
 										   err);
 }

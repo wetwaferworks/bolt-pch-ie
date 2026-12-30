@@ -44,6 +44,7 @@
 #include <unistd.h>
 #else
 #include <direct.h>
+#include "pchie_c/posix_compat.h"
 #endif
 
 static int g_pass = 0, g_fail = 0;

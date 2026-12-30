@@ -17,6 +17,11 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "pchie_c/posix_compat.h"
+#if !defined(_WIN32)
+/* Everything from here to main serves only main's POSIX section:
+ * the Windows main reports NOT RUN and returns, because the
+ * machinery these helpers drive is POSIX-only in this tree. */
 
 static int fails = 0;
 static void check(int ok, const char *what)
@@ -110,6 +115,8 @@ static char *slurp_path(const char *path, size_t *n_out)
 	*n_out = n;
 	return s;
 }
+
+#endif /* !_WIN32 */
 
 int main(void)
 {

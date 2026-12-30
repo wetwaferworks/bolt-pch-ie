@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "pchie_c/posix_compat.h"
 
 static int g_pass = 0, g_fail = 0;
 static void check(int ok, const char *what)
