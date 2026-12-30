@@ -734,6 +734,18 @@ Left sites (unchanged, with reason):
 
 Verification: clean build under -Werror (MJ_HEMI=none), full core-test and fix-test targets, compared against the same targets run at the branch base before any conversion. Every touched file is at a clang-format fixed point under the JD Style config. Results recorded in the crew report for this branch; any test difference from base is named there, not smoothed over.
 
+### A-012b provisional-retention disposition (2026-12-30)
+
+Disposition, per Gizmo's decision on the review brief's open questions (delivered 2026-12-30, approved by JD the same morning): the twelve sites the maturity review left unchanged are RETAINED as semantic exceptions, provisionally. They stay as init calls because they establish invariants; no invariant-establishing call is to be mechanically removed or converted to a declaration initializer. This disposition records that decision; it changes no call site.
+
+The twelve retained sites (locations verified against main at c7e2250 on 2026-12-30; declaration line, init call line):
+
+- Six class (c) sites whose init functions carry lazy-static side effects beyond the struct (the head field is snprintf-filled from pchie_neml_zero_sha(), which lazily initializes a static buffer): src/neml/neml_io.c: 801, 802 and 983, 984 (journal_view v, jv_init); 1236, 1237; 1311, 1312; 1387, 1388; 1442, 1443 (pchie_neml_loaded ld, pchie_neml_loaded_init).
+- One class (d) site, a clear/reset function also applied to already-live rings elsewhere: src/neml/neml_io.c: 1632, 1633 (pchie_neml_ring ring, pchie_neml_ring_clear).
+- Five class (b nested) sites whose init body delegates a nested field to another module's invariant-establishing init (pchie_stream_auth_result_init, which sets both enable flags true, PCHIE_UNATTESTED, and the empty reason string): src/maze/budget_harness.c: 116, 117; 159, 160; 227, 228; src/maze/gauntlet.c: 245, 246; 314, 315 (pchie_maze_result, pchie_maze_result_init).
+
+The retention is provisional: it is Gizmo's disposition, adopted for now, and it does not close JD's underlying judgment call on the five nested-delegation sites (whether the letter of the declare-then-init rule governs them). A future conversion of any retained site requires a per-site showing that the replacement is value-for-value identical, including the lazy-static and cross-module effects named above. The summary table entry for A-012b stands as REVIEWED (maturity round), with this addendum as its current disposition.
+
 ## Crew G findings: performance and architectural efficiency (landed 2026-12-24)
 
 Full text and evidence: the crew findings file held by the coordinator; the workstream summary is in PCHIE-SOURCE-AUDIT-REPORT.md. Count: 18 findings. Critical 0, High 2, Medium 5, Low 7, Informational 4. Status convention, stated by the crew and preserved here: the code structure of every finding is Confirmed by direct read at the cited lines; every performance magnitude is Suspected and NOT MEASURED, because NO live benchmarking was run in this wave (the bench is shared with the running Stage 5A campaign and timings under contention are not evidence). G-006 is Suspected overall (its extra hash pass is Confirmed; the total file-pass count depends on the metacognate verify memo state). Allocation census headline: 148 allocation call sites in territory (src/core 80, src/harness 68) against 601 free( call sites. Declare-then-memset: no re-census; 17 in-territory instances spot-checked against the F-002 census, all present, no misses found (a spot check, reported as such).
