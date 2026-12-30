@@ -90,10 +90,14 @@ static void on_piece(void *ctx, const char *text)
 }
 
 static double now_s(void)
-{
+{ /* mingw lacks timespec_get (the test_minijson_limits.c idiom) */
+#if defined(TIME_UTC)
 	struct timespec ts;
 	timespec_get(&ts, TIME_UTC);
 	return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+#else
+	return (double)clock() / (double)CLOCKS_PER_SEC;
+#endif
 }
 
 static int fail(const char *what, const pchie_err *err)

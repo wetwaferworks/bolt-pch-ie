@@ -9,10 +9,14 @@
 #include <time.h>
 
 static double pet_now_s(void)
-{
+{ /* mingw lacks timespec_get (the test_minijson_limits.c idiom) */
+#if defined(TIME_UTC)
 	struct timespec ts;
 	timespec_get(&ts, TIME_UTC);
 	return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+#else
+	return (double)clock() / (double)CLOCKS_PER_SEC;
+#endif
 }
 void pchie_pet_rec_log_observe(void *ctx, const pchie_hash_chain *c, const pchie_chain_record *r)
 {
