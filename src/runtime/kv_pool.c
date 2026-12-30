@@ -283,6 +283,13 @@ static bool ensure_private(pchie_kv_pool *p, pchie_kv_table *t, uint32_t pos)
 		p->err = "KV position exceeds the page-table ceiling";
 		return false;
 	}
+	/* Failure-atomic preparation (GZ-P02): the resize below commits the new
+	 * logical length before the page acquisition that can fail, so the length
+	 * is remembered here and handed back on that failure path; a failed write
+	 * leaves the logical table exactly as it was. The entries the resize
+	 * filled are the released sentinel, so restoring the length restores the
+	 * whole logical state; the grown capacity is not logical state. */
+	const size_t n_before = t->n;
 	if(t->n <= lp && !table_resize(t, (size_t)lp + 1, -1))
 	{
 		p->err = "out of memory for a KV page table";
@@ -292,7 +299,11 @@ static bool ensure_private(pchie_kv_pool *p, pchie_kv_table *t, uint32_t pos)
 	if(*pg < 0)
 	{
 		const int32_t np = alloc_page(p);
-		if(np < 0) return false;
+		if(np < 0)
+		{
+			t->n = n_before;
+			return false;
+		}
 		*pg = np;
 		return true;
 	}

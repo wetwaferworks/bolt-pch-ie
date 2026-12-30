@@ -7,7 +7,10 @@
  * Error contract (T1, PCH Upgrade Packet item 1; this intentionally diverges from the C++ original):
  * fork, release, trim and truncate are failure-atomic. Each one preflights the whole table (sentinels,
  * ranges, live counts, and the cumulative reference delta, counting repeated page ids) before it
- * mutates anything, so a failed call leaves the pool and the table exactly as they were. The C++
+ * mutates anything, so a failed call leaves the pool and the table exactly as they were. Write
+ * preparation carries the same guarantee (GZ-P02): growing the logical table is the first step of
+ * preparing a write, so when the page acquisition after it fails, the grown length is handed back
+ * and a failed k_write or v_write likewise leaves the pool and the table exactly as they were. The C++
  * fork, by contrast, left the references it had already taken when a later page failed, and its
  * release could stop part way through a table; both behaviors are defects this port no longer keeps.
  *
