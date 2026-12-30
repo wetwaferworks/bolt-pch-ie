@@ -184,9 +184,31 @@ int main(void)
 			  "a named twin overrides --right-own-read, and the disagreement is recorded");
 		char *txt = NULL;
 		size_t cap = 0;
+#if defined(_WIN32)
+		/* MinGW has no open_memstream: capture through a tmpfile and
+		 * read the bytes back (the describe output is a few lines). */
+		FILE *ms = tmpfile();
+		pchie_pet_engine_describe(&o, ms);
+		fflush(ms);
+		cap = (size_t)ftell(ms);
+		rewind(ms);
+		txt = (char *)malloc(cap + 1);
+		if(txt)
+		{
+			if(fread(txt, 1, cap, ms) != cap)
+			{
+				free(txt);
+				txt = NULL;
+			}
+			else
+				txt[cap] = 0;
+		}
+		fclose(ms);
+#else
 		FILE *ms = open_memstream(&txt, &cap);
 		pchie_pet_engine_describe(&o, ms);
 		fclose(ms);
+#endif
 		check(txt && strstr(txt, "hemisphere mode twin") && strstr(txt, "overrode the twin switch"),
 			  "describe names the mode and prints the override note");
 		free(txt);
