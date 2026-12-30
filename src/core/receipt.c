@@ -646,6 +646,10 @@ static bool write_text_excl(const char *path, const char *text, bool secret, con
 	}
 	return true;
 #else
+	/* secret selects the POSIX mode bits above (0600 for key material);
+	 * fopen has no mode argument, so the parameter has no counterpart
+	 * in this branch. */
+	(void)secret;
 	FILE *f = fopen(path, "wx");
 	if(!f)
 	{
