@@ -1,7 +1,7 @@
 #include "pchie_c/join.h"
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
-#include <threads.h>
 #define N 64
 #define ELEM 512
 #define ROUNDS 200
@@ -17,7 +17,7 @@ typedef struct
 	int tid;
 	int round;
 } ctx_t;
-static int depositor(void *p)
+static void *depositor(void *p)
 {
 	ctx_t *c = (ctx_t *)p;
 	for(int id = c->tid; id < N; id += 4)
@@ -26,7 +26,7 @@ static int depositor(void *p)
 		fill_payload(id, c->round, buf);
 		pchie_det_join_deposit(&j, (uint64_t)id, buf);
 	}
-	return 0;
+	return NULL;
 }
 static unsigned long hash_slot(int id)
 {
@@ -58,13 +58,13 @@ int main(void)
 			}
 			exp_h[id] = h;
 		}
-		thrd_t th[4];
+		pthread_t th[4];
 		ctx_t ctx[4];
 		for(int t = 0; t < 4; ++t)
 		{
 			ctx[t].tid = t;
 			ctx[t].round = round;
-			thrd_create(&th[t], depositor, &ctx[t]);
+			pthread_create(&th[t], NULL, depositor, &ctx[t]);
 		}
 		/* poller (main / fifth thread) */
 		while(!pchie_det_join_complete(&j))
@@ -78,7 +78,7 @@ int main(void)
 				break;
 			}
 		for(int t = 0; t < 4; ++t)
-			thrd_join(th[t], NULL);
+			pthread_join(th[t], NULL);
 		pchie_det_join_free(&j);
 	}
 	printf("rounds=%d completed_polls=%d torn_rounds=%d\n", ROUNDS, completed, torn);
