@@ -17,6 +17,12 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int fails = 0;
 static void check(int ok, const char *what)
 {
@@ -132,7 +138,8 @@ int main(int argc, char **argv)
 		char *args[] = {(char *)"pchie_anchor", (char *)"cosign-local", argv[2], argv[3], (char *)"wit1", NULL};
 		return pchie_anchor_main(5, args);
 	}
-	char dir[] = "/tmp/pchie-fix-e011-XXXXXX";
+	char dir[192];
+	snprintf(dir, sizeof dir, "%s/pchie-fix-e011-XXXXXX", tmp_root());
 	if(!mkdtemp(dir)) return 2;
 	char log[1024] = {0};
 	snprintf(log, sizeof log, "%s/log", dir);

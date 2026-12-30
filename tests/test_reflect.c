@@ -22,6 +22,12 @@
 #else
 #include <unistd.h>
 #endif
+
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
 static int g_fail = 0;
 static void check(bool ok, const char *what)
 {
@@ -166,7 +172,8 @@ static pchie_metacognate make_meta(void)
 int main(void)
 {
 	pchie_err err;
-	char dir[] = "/tmp/pchie-reflect-XXXXXX";
+	char dir[192];
+	snprintf(dir, sizeof dir, "%s/pchie-reflect-XXXXXX", tmp_root());
 	check(mkdtemp(dir) != NULL, "temp dir created");
 
 	/* The starter vocabularies and the default form. */

@@ -13,6 +13,12 @@
 #include <string.h>
 #include <unistd.h>
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int fails = 0;
 static void check(int ok, const char *what)
 {
@@ -30,7 +36,8 @@ typedef struct
 
 static Out run_verify(const char *dir)
 {
-	char tmpl[] = "/tmp/pchie-fix-e008-XXXXXX";
+	char tmpl[192];
+	snprintf(tmpl, sizeof tmpl, "%s/pchie-fix-e008-XXXXXX", tmp_root());
 	int tfd = mkstemp(tmpl);
 	if(tfd < 0)
 	{
@@ -131,7 +138,8 @@ static void emit_record(const char *dir, const char *run_id)
 
 int main(void)
 {
-	char dir[] = "/tmp/pchie-fix-e008-log-XXXXXX";
+	char dir[192];
+	snprintf(dir, sizeof dir, "%s/pchie-fix-e008-log-XXXXXX", tmp_root());
 	if(!mkdtemp(dir)) return 2;
 	make_log(dir);
 	for(int i = 1; i <= 5; ++i)

@@ -18,6 +18,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int fails = 0;
 static void check(int ok, const char *what)
 {
@@ -118,7 +124,8 @@ int main(void)
 	return 0;
 #else
 	/* Case 1: preservation succeeds. */
-	char dir1[] = "/tmp/pchie-fix-e006-a-XXXXXX";
+	char dir1[192];
+	snprintf(dir1, sizeof dir1, "%s/pchie-fix-e006-a-XXXXXX", tmp_root());
 	if(!mkdtemp(dir1)) return 2;
 	make_log(dir1);
 	emit_record(dir1, "run-1");
@@ -163,7 +170,8 @@ int main(void)
 	free(now);
 
 	/* Case 2: preservation cannot be written; recovery refuses, log untouched. */
-	char dir2[] = "/tmp/pchie-fix-e006-b-XXXXXX";
+	char dir2[192];
+	snprintf(dir2, sizeof dir2, "%s/pchie-fix-e006-b-XXXXXX", tmp_root());
 	if(!mkdtemp(dir2)) return 2;
 	make_log(dir2);
 	emit_record(dir2, "run-1");

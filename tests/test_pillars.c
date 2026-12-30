@@ -17,6 +17,12 @@
 #else
 #include <unistd.h>
 #endif
+
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
 static int g_fail = 0;
 static void check(bool ok, const char *what)
 {
@@ -163,8 +169,10 @@ int main(void)
 	check(memcmp(heads[0], heads[1], 32) == 0, "identical acts give an identical journal head");
 
 	/* Persistence: save, load into a fresh self, digests and re-save bytes identical. */
-	char dir1[] = "/tmp/pchie-pillars-a-XXXXXX";
-	char dir2[] = "/tmp/pchie-pillars-b-XXXXXX";
+	char dir1[192];
+	snprintf(dir1, sizeof dir1, "%s/pchie-pillars-a-XXXXXX", tmp_root());
+	char dir2[192];
+	snprintf(dir2, sizeof dir2, "%s/pchie-pillars-b-XXXXXX", tmp_root());
 	check(mkdtemp(dir1) != NULL && mkdtemp(dir2) != NULL, "temp dirs for save/load");
 	pchie_pillars *full = pchie_pillars_new();
 	fill_self(full);
@@ -244,7 +252,8 @@ int main(void)
 	/* EMOTION parser refusals: the closed vocabulary and the U8 range are enforced
 	 * at the gate, on load, not merely on read. */
 	{
-		char dir4[] = "/tmp/pchie-pillars-d-XXXXXX";
+		char dir4[192];
+		snprintf(dir4, sizeof dir4, "%s/pchie-pillars-d-XXXXXX", tmp_root());
 		check(mkdtemp(dir4) != NULL, "temp dir for the hostile emotion files");
 		char p4[1200];
 		snprintf(p4, sizeof p4, "%s/emotion.pchie", dir4);
@@ -290,7 +299,8 @@ int main(void)
 		check(!tmp_left, "atomic save leaves no temp files behind");
 	}
 	{
-		char dir3[] = "/tmp/pchie-pillars-c-XXXXXX";
+		char dir3[192];
+		snprintf(dir3, sizeof dir3, "%s/pchie-pillars-c-XXXXXX", tmp_root());
 		check(mkdtemp(dir3) != NULL, "temp dir for the hostile-file test");
 		static const char *const kinds[PCHIE_PILLAR_COUNT] = {"PERSONALITY", "PREFERENCES", "MEMORY", "MOOD",
 															  "EMOTION"};
@@ -402,7 +412,8 @@ int main(void)
 	/* Code review M3 (Dec 7, 2026): with a journal bound that refuses appends, save and the
 	 * plain load fail instead of succeeding with no record. */
 	{
-		char dir5[] = "/tmp/pchie-pillars-e-XXXXXX";
+		char dir5[192];
+		snprintf(dir5, sizeof dir5, "%s/pchie-pillars-e-XXXXXX", tmp_root());
 		check(mkdtemp(dir5) != NULL, "temp dir for the refused-seal check");
 		/* A ratchet chain with a restored head refuses appends until it is re-rooted. */
 		pchie_ratchet_genesis g;
@@ -435,7 +446,8 @@ int main(void)
 	 * folder stands where personality.pchie should be) fails the load and the emotion
 	 * verify instead of loading an empty pillar. */
 	{
-		char dir6[] = "/tmp/pchie-pillars-f-XXXXXX";
+		char dir6[192];
+		snprintf(dir6, sizeof dir6, "%s/pchie-pillars-f-XXXXXX", tmp_root());
 		char blocker[256], emo_blocker[256];
 		check(mkdtemp(dir6) != NULL, "temp dir for the unreadable-file check");
 		snprintf(blocker, sizeof blocker, "%s/personality.pchie", dir6);

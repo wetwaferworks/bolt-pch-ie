@@ -10,6 +10,12 @@
 #include <string.h>
 #include <unistd.h>
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int fails = 0;
 static void check(int ok, const char *what)
 {
@@ -19,7 +25,8 @@ static void check(int ok, const char *what)
 
 int main(void)
 {
-	char dir[] = "/tmp/pchie-fix-e001-XXXXXX";
+	char dir[192];
+	snprintf(dir, sizeof dir, "%s/pchie-fix-e001-XXXXXX", tmp_root());
 	if(!mkdtemp(dir))
 	{
 		printf("mkdtemp failed\n");

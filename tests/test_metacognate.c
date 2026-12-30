@@ -12,6 +12,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
 static int g_fail = 0;
 static void check(bool ok, const char *what)
 {
@@ -840,7 +846,8 @@ static void test_emotion_exception(void)
 		  "intervention: the new contribution carries LEFT provenance");
 
 	/* (e) + (d): the paired verify, then the tampered file. */
-	char dir[] = "/tmp/pchie-emo-ex-XXXXXX";
+	char dir[192];
+	snprintf(dir, sizeof dir, "%s/pchie-emo-ex-XXXXXX", tmp_root());
 	check(mkdtemp(dir) != NULL, "verify: temp dir for the self files");
 	check(pchie_pillars_save(pp, dir, &err), "verify: the self is saved");
 	pchie_buf mood_bytes, mood_direct;

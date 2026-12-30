@@ -20,6 +20,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int g_fail = 0;
 static void check(bool ok, const char *what)
 {
@@ -272,7 +278,7 @@ int main(void)
 		return 2;
 	}
 	char base[1200];
-	snprintf(base, sizeof base, "/tmp/pchie-e009-XXXXXX");
+	snprintf(base, sizeof base, "%s/pchie-e009-XXXXXX", tmp_root());
 	if(!mkdtemp(base))
 	{
 		printf("mkdtemp failed\n");

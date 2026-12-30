@@ -13,6 +13,12 @@
 #include <string.h>
 #include <unistd.h>
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int fails = 0;
 static void check(int ok, const char *what)
 {
@@ -33,7 +39,8 @@ static int write_key_file(const char *path, unsigned long next_q)
 
 int main(void)
 {
-	char dir[] = "/tmp/pchie-fix-e014-XXXXXX";
+	char dir[192];
+	snprintf(dir, sizeof dir, "%s/pchie-fix-e014-XXXXXX", tmp_root());
 	if(!mkdtemp(dir)) return 2;
 	char path[1024] = {0};
 	const char *err = NULL;

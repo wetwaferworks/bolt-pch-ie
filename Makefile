@@ -183,7 +183,8 @@ core-test: $(addprefix $(BUILD)/,$(CORE_TESTS)) $(BUILD)/test_tesla_stream $(BUI
 	@cmp -s $(BUILD)/neml_empty_repair.txt tests/golden/neml_empty_repair.txt && echo "neml CLI: empty --repair-tail identical to the C++ tool (path masked)" || { diff tests/golden/neml_empty_repair.txt $(BUILD)/neml_empty_repair.txt; exit 1; }
 	@$(BUILD)/test_visnav_pure > $(BUILD)/test_visnav_pure.log
 	@cmp -s $(BUILD)/test_visnav_pure.log tests/golden/visnav_pure.txt && echo "visnav pure: stdout identical to the 7227c05 visnav_pure_test oracle (64/64)" || { diff tests/golden/visnav_pure.txt $(BUILD)/test_visnav_pure.log; exit 1; }
-	@$(BUILD)/test_rl_l1l2 --root /tmp/pchie-rl-l1l2 > $(BUILD)/test_rl_l1l2.log
+	@$(BUILD)/test_rl_l1l2 --root $${TMPDIR:-/tmp}/pchie-rl-l1l2 > $(BUILD)/test_rl_l1l2.log
+	@sed -i "s|$${TMPDIR:-/tmp}/pchie-rl-l1l2|/tmp/pchie-rl-l1l2|g" $(BUILD)/test_rl_l1l2.log
 	@cmp -s $(BUILD)/test_rl_l1l2.log tests/golden/rl_l1l2_unit.txt && echo "rl l1l2: --unit stdout identical to build-orig/pchie_rl_l1l2_test --unit" || { diff tests/golden/rl_l1l2_unit.txt $(BUILD)/test_rl_l1l2.log; exit 1; }
 	@awk '!/\[NEML\] (lock:|threads:|processes:)/' $(BUILD)/test_neml.log > $(BUILD)/neml_nolock.txt
 	@awk '!/\[NEML\] (lock:|threads:|processes:)/' tests/golden/neml_nomodel_cpp.txt > $(BUILD)/neml_cpp_nolock.txt
@@ -324,6 +325,11 @@ thread-gate: $(BUILD)/test_harness_eval $(BUILD)/test_research $(BUILD)/test_mct
 	cat $(BUILD)/tgate/$$first.h; [ $$ok = 1 ] && echo "thread-gate: identical at $(GATE_THREADS) threads" || { echo "thread-gate: FAILED"; exit 1; }
 
 # Model-backed tests against the C++ output on the tiny fixture (golden = the 7227c05 test binary's stdout+stderr).
+# TMPDIR: test_trace_curriculum prints its scratch answer-key path, which embeds the
+# resolved temp root; the loop below normalizes that root back to the golden's /tmp
+# spelling before comparing, so the battery passes under any TMPDIR without pinning
+# the golden to one machine's temp location. The same treatment covers the
+# test_rl_l1l2 --root in core-test.
 model-test: $(addprefix $(BUILD)/,$(MODEL_TESTS)) $(BUILD)/test_trace_grader $(BUILD)/test_stageb_door $(BUILD)/test_rl_contract $(BUILD)/test_rl_run_compare $(BUILD)/test_harness_eval $(BUILD)/test_research $(BUILD)/make_g4_fixture$(EXE)
 	@mkdir -p $(BUILD)/tg && $(BUILD)/make_g4_fixture $(BUILD)/tg/tiny.gguf > /dev/null
 	@PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 $(BUILD)/test_mcts_search > $(BUILD)/mcts_search_tiny.txt 2>&1; \
@@ -337,6 +343,7 @@ model-test: $(addprefix $(BUILD)/,$(MODEL_TESTS)) $(BUILD)/test_trace_grader $(B
 	@PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 $(BUILD)/test_scaled_pit_maze 2>&1 | sed -E 's/wall_clock_s=[0-9.]+/wall_clock_s=X/; s/run2=[0-9.]+/run2=X/' > $(BUILD)/scaled_pit_maze_tiny.txt; \
 	  cmp -s $(BUILD)/scaled_pit_maze_tiny.txt tests/golden/scaled_pit_maze_tiny_masked.txt && echo "scaled pit maze: unit driver and real section identical to the C++ test on the tiny fixture (timings masked; Little Nemo weights are workstation-only)" || { diff $(BUILD)/scaled_pit_maze_tiny.txt tests/golden/scaled_pit_maze_tiny_masked.txt; exit 1; }
 	@for g in maze mirror_sim gauntlet injection budget trace_curriculum; do PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 $(BUILD)/test_$$g > $(BUILD)/$${g}_tiny.txt 2>&1; \
+	  if [ "$$g" = trace_curriculum ]; then sed -i "s|$${TMPDIR:-/tmp}|/tmp|g" $(BUILD)/$${g}_tiny.txt; fi; \
 	  cmp -s $(BUILD)/$${g}_tiny.txt tests/golden/$${g}_tiny.txt || { diff $(BUILD)/$${g}_tiny.txt tests/golden/$${g}_tiny.txt; echo "$$g differs from the C++ test"; exit 1; }; done; \
 	  $(BUILD)/test_maze --dump > $(BUILD)/maze_dump.txt; cmp -s $(BUILD)/maze_dump.txt tests/golden/maze_dump.txt || { diff $(BUILD)/maze_dump.txt tests/golden/maze_dump.txt; echo "maze dump differs from parity/maze_driver_dump.cpp"; exit 1; }; \
 	  $(BUILD)/test_trace_grader | cmp -s - tests/golden/trace_grader.txt || { echo "trace grader differs from the C++ test"; exit 1; }; \

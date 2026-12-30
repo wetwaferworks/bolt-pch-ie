@@ -21,6 +21,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int fails = 0;
 static void check(int ok, const char *what)
 {
@@ -30,10 +36,11 @@ static void check(int ok, const char *what)
 
 static void make_root(char *root, size_t cap, const char *gen_id)
 {
-	char tmpl[] = "/tmp/pchie-fix-gz002-XXXXXX";
+	char tmpl[192];
+	snprintf(tmpl, sizeof tmpl, "%s/pchie-fix-gz002-XXXXXX", tmp_root());
 	if(!mkdtemp(tmpl))
 	{
-		snprintf(root, cap, "/tmp/pchie-fix-gz002-none");
+		snprintf(root, cap, "%s/pchie-fix-gz002-none", tmp_root());
 		return;
 	}
 	snprintf(root, cap, "%s", tmpl);

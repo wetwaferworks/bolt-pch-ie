@@ -17,6 +17,12 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int fails = 0;
 static void check(int ok, const char *what)
 {
@@ -86,7 +92,8 @@ int main(int argc, char **argv)
 	return 0;
 #else
 	if(argc > 2 && !strcmp(argv[1], "child")) return child_mode(argv[2]);
-	char dir[] = "/tmp/pchie-fix-e003-XXXXXX";
+	char dir[192];
+	snprintf(dir, sizeof dir, "%s/pchie-fix-e003-XXXXXX", tmp_root());
 	if(!mkdtemp(dir))
 	{
 		printf("mkdtemp failed\n");

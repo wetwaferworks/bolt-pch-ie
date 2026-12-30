@@ -13,6 +13,12 @@
 #include <unistd.h>
 #endif
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int g_pass = 0, g_fail = 0;
 static void check(int ok, const char *what)
 {
@@ -40,7 +46,8 @@ static bool analyze(const char *path, const char **err, pchie_journal_analysis *
 
 int main(void)
 {
-	char dir[] = "/tmp/lifecycle-e005-XXXXXX";
+	char dir[192];
+	snprintf(dir, sizeof dir, "%s/lifecycle-e005-XXXXXX", tmp_root());
 	if(!mkdtemp(dir))
 	{
 		printf("mkdtemp failed\n");

@@ -11,6 +11,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
 static int g_fail = 0;
 static void check(bool ok, const char *what)
 {
@@ -347,7 +353,8 @@ static const pchie_metacognate_ops m_rops = {m_compose, m_name, NULL};
 
 int main(void)
 {
-	char dir[] = "/tmp/pchie-feedpack-XXXXXX";
+	char dir[192];
+	snprintf(dir, sizeof dir, "%s/pchie-feedpack-XXXXXX", tmp_root());
 	check(mkdtemp(dir) != NULL, "temp dir created");
 	char good[1200], bad[1200], ovl[1200];
 	snprintf(good, sizeof good, "%s/child-u4.nq2", dir);

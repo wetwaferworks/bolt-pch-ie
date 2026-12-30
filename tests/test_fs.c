@@ -18,6 +18,12 @@
 #include <unistd.h>
 #endif
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 unsigned char *tf_read_all(const char *path, size_t *n)
 {
 	FILE *f = fopen(path, "rb");
@@ -122,7 +128,7 @@ void tf_test_root(const char *leaf, char *out, size_t cap)
 	const DWORD n = GetTempPathA(MAX_PATH, buf);
 	snprintf(out, cap, "%.*s%s", (int)n, buf, leaf);
 #else
-	snprintf(out, cap, "/tmp/%s", leaf);
+	snprintf(out, cap, "%s/%s", tmp_root(), leaf);
 #endif
 	tf_make_dir(out);
 }
