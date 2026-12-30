@@ -14,7 +14,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if !defined(_WIN32)
 #include <sys/wait.h>
+#endif
 #include <time.h>
 
 #define STREAM_GROW_MIN_CAP 64
@@ -338,7 +340,12 @@ static int run_watcher_cli(const char *exe, const char *stream)
 	char cmd[1024];
 	snprintf(cmd, sizeof cmd, "'%s' '%s' > /dev/null 2>&1", exe, stream);
 	const int st = system(cmd);
+#if defined(_WIN32)
+	/* system() already returns the child's exit code on this platform. */
+	return st != -1 ? st : 127;
+#else
 	return (st != -1 && WIFEXITED(st)) ? WEXITSTATUS(st) : 127;
+#endif
 }
 static void flip5(pchie_tesla_step *p, void *ctx)
 {
