@@ -27,6 +27,7 @@
 #ifndef _WIN32
 #include <sys/wait.h>
 #endif
+#include "pchie_c/posix_compat.h"
 
 static int g_fail = 0;
 static void check(bool ok, const char *what)
@@ -36,10 +37,14 @@ static void check(bool ok, const char *what)
 }
 static void set_env(const char *k, const char *v)
 {
+#if defined(_WIN32)
+	_putenv_s(k, v ? v : "");
+#else
 	if(v)
 		setenv(k, v, 1);
 	else
 		unsetenv(k);
+#endif
 }
 static void rm_rf(const char *path)
 {
