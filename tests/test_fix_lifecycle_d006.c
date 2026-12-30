@@ -10,6 +10,12 @@
 #include <unistd.h>
 #include "pchie_c/posix_compat.h"
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int g_pass = 0, g_fail = 0;
 static void check(int ok, const char *what)
 {
@@ -30,7 +36,8 @@ static bool exists(const char *path)
 
 int main(void)
 {
-	char dir[] = "/tmp/lifecycle-d006-XXXXXX";
+	char dir[192];
+	snprintf(dir, sizeof dir, "%s/lifecycle-d006-XXXXXX", tmp_root());
 	if(!mkdtemp(dir))
 	{
 		printf("mkdtemp failed\n");

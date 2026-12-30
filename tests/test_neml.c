@@ -29,6 +29,12 @@
 #endif
 #include "pchie_c/posix_compat.h"
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int g_fail = 0;
 static void check(bool ok, const char *what)
 {
@@ -84,7 +90,7 @@ static pchie_neml_config cfg_in(const char *name)
 {
 	pchie_neml_config c;
 	pchie_neml_config_init(&c);
-	snprintf(c.dir, sizeof c.dir, "/tmp/pchie-neml-test/%s", name);
+	snprintf(c.dir, sizeof c.dir, "%s/pchie-neml-test/%s", tmp_root(), name);
 	rm_rf(c.dir);
 	return c;
 }
@@ -880,7 +886,7 @@ int main(void)
 			  "journal: every record's hash is available for pinning");
 		{
 			char pend[PCHIE_NEML_PATH_MAX];
-			snprintf(pend, sizeof pend, "/tmp/pchie-neml-test/journal-pending");
+			snprintf(pend, sizeof pend, "%s/pchie-neml-test/journal-pending", tmp_root());
 			rm_rf(pend);
 		}
 		pchie_neml_loaded_free(&ld);

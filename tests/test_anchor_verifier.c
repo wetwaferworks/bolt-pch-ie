@@ -26,6 +26,12 @@
 #include <unistd.h>
 #include "pchie_c/posix_compat.h"
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int passes = 0, failures = 0;
 static void check(bool ok, const char *name)
 {
@@ -95,7 +101,8 @@ static Out tool_n(char **args, int n)
 	for(int i = 0; i < n; ++i)
 		v[i + 1] = args[i];
 	v[n + 1] = NULL;
-	char tmpl[] = "/tmp/pchie-anchor-tool-XXXXXX";
+	char tmpl[192];
+	snprintf(tmpl, sizeof tmpl, "%s/pchie-anchor-tool-XXXXXX", tmp_root());
 	int tfd = mkstemp(tmpl);
 	if(tfd < 0)
 	{

@@ -218,7 +218,8 @@ void pchie_neml_default_dir(char *out, size_t cap)
 	const char *tmp = getenv("TEMP");
 	snprintf(out, cap, "%s\\bolt-pchie-neml", tmp && tmp[0] ? tmp : ".");
 #else
-	snprintf(out, cap, "/tmp/bolt-pchie-neml");
+	const char *tmp = getenv("TMPDIR");
+	snprintf(out, cap, "%s/bolt-pchie-neml", tmp && tmp[0] ? tmp : "/tmp");
 #endif
 }
 void pchie_neml_config_from_env(pchie_neml_config *c)

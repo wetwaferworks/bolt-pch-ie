@@ -47,6 +47,12 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
 #endif
 #include "pchie_c/posix_compat.h"
 
@@ -134,7 +140,7 @@ static void emit_record(const char *dir, const char *run_id, int sth)
 
 static void fresh_dir(char *dir, size_t cap)
 {
-	snprintf(dir, cap, "/tmp/pchie-c1-anchor-XXXXXX");
+	snprintf(dir, cap, "%s/pchie-c1-anchor-XXXXXX", tmp_root());
 	if(!mkdtemp(dir))
 	{
 		printf("mkdtemp failed\n");

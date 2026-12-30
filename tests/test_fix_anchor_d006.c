@@ -17,6 +17,12 @@
 #include <unistd.h>
 #include "pchie_c/posix_compat.h"
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int fails = 0;
 static void check(int ok, const char *what)
 {
@@ -32,7 +38,8 @@ static int exists_p(const char *p)
 
 int main(void)
 {
-	char dir[] = "/tmp/pchie-fix-d006-XXXXXX";
+	char dir[192];
+	snprintf(dir, sizeof dir, "%s/pchie-fix-d006-XXXXXX", tmp_root());
 	if(!mkdtemp(dir)) return 2;
 	char path[1024] = {0}, quarantine[1024] = {0};
 	snprintf(path, sizeof path, "%s/claim.lock", dir);

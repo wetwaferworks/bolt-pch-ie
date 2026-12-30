@@ -15,6 +15,12 @@
 #include <unistd.h>
 #include "pchie_c/posix_compat.h"
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int g_fail = 0;
 static void check(bool ok, const char *what)
 {
@@ -277,7 +283,8 @@ static bool run_sitting(const char *self, const char *pack, bool expect_load)
 
 int main(void)
 {
-	char dir[] = "/tmp/lifecycle-e006-XXXXXX";
+	char dir[192];
+	snprintf(dir, sizeof dir, "%s/lifecycle-e006-XXXXXX", tmp_root());
 	if(!mkdtemp(dir)) return 1;
 	char pack[512] = {0}, self[512] = {0}, journal[600] = {0};
 	snprintf(pack, sizeof pack, "%s/pack.nq2", dir);

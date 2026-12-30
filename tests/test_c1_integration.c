@@ -47,6 +47,12 @@
 #include "pchie_c/posix_compat.h"
 #endif
 
+static const char *tmp_root(void)
+{
+	const char *t = getenv("TMPDIR");
+	return t && *t ? t : "/tmp";
+}
+
 static int g_pass = 0, g_fail = 0;
 static void check(int ok, const char *what)
 {
@@ -359,7 +365,7 @@ static int run_session(const char *base,
 
 static void fresh_base(char *base, size_t cap, const char *tag)
 {
-	snprintf(base, cap, "/tmp/pchie-c1-%s-XXXXXX", tag);
+	snprintf(base, cap, "%s/pchie-c1-%s-XXXXXX", tmp_root(), tag);
 	if(!mkdtemp(base))
 	{
 		printf("mkdtemp failed\n");
