@@ -2,8 +2,22 @@
  * MIT License, (c) 2026 Jaydee Wetwork / Wet Wafer Works. Original implementation: Cortana. */
 #include "pchie_c/kv_pool.h"
 #include <limits.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* Checked size_t multiplication for the arena geometry: layers, heads, dim and
+ * max_pages all come from model/config input, and an unchecked product wraps
+ * silently, so a geometry whose true size exceeds the size_t range was accepted
+ * with a wrapped page_floats and an arena far smaller than the geometry claims
+ * (GZ-P01). A product that cannot be represented is refused before any
+ * allocation, in the same entry-refusal shape as the max_pages guard below. */
+static bool mul_size(size_t a, size_t b, size_t *out)
+{
+	if(b != 0 && a > SIZE_MAX / b) return false;
+	*out = a * b;
+	return true;
+}
 
 bool pchie_kv_pool_init(pchie_kv_pool *p, uint32_t layers, uint32_t kv_heads, uint32_t head_dim, uint32_t max_pages)
 {
@@ -17,8 +31,20 @@ bool pchie_kv_pool_init(pchie_kv_pool *p, uint32_t layers, uint32_t kv_heads, ui
 	p->heads = kv_heads;
 	p->dim = head_dim;
 	p->max_pages = max_pages;
-	p->page_floats = (size_t)layers * 2 * PCHIE_KV_PAGE_TOKENS * kv_heads * head_dim;
-	const size_t nf = p->page_floats * max_pages;
+	size_t pf = 0;
+	if(!mul_size((size_t)layers, 2, &pf) || !mul_size(pf, PCHIE_KV_PAGE_TOKENS, &pf) ||
+	   !mul_size(pf, (size_t)kv_heads, &pf) || !mul_size(pf, (size_t)head_dim, &pf))
+	{
+		p->err = "KV pool page geometry exceeds the size range";
+		return false;
+	}
+	size_t nf = 0;
+	if(!mul_size(pf, (size_t)max_pages, &nf) || nf > SIZE_MAX / sizeof(float))
+	{
+		p->err = "KV pool arena size exceeds the size range";
+		return false;
+	}
+	p->page_floats = pf;
 	p->arena = (float *)calloc(nf ? nf : 1, sizeof(float));
 	p->refs = (uint32_t *)calloc(max_pages ? max_pages : 1, sizeof(uint32_t));
 	p->free_list = (int32_t *)malloc((max_pages ? max_pages : 1) * sizeof(int32_t));
