@@ -25,6 +25,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 static int g_fail = 0;
 static void check(bool ok, const char *what)
@@ -253,8 +259,43 @@ static int hexval(char c)
 #define HISTORICAL_HEAD "ed49512963969b5d2ed6092b75b5113d8c37b811d43a6847f8422d51389bc12d"
 #define HISTORICAL_RECORDS 101
 
+
+/* Test output goes to a private temporary folder, not the working directory, so a run
+ * leaves the source tree clean. */
+static bool enter_scratch_dir(const char *name)
+{
+	char dir[1024];
+#ifdef _WIN32
+	const char *base = getenv("TEMP");
+	if(!base || !*base) base = ".";
+	const int n = snprintf(dir, sizeof dir, "%s\\%s-%lu", base, name, (unsigned long)GetCurrentProcessId());
+	if(n <= 0 || (size_t)n >= sizeof dir) return false;
+	CreateDirectoryA(dir, NULL);
+	return SetCurrentDirectoryA(dir) != 0;
+#else
+	const char *base = getenv("TMPDIR");
+	if(!base || !*base) base = "/tmp";
+	const int n = snprintf(dir, sizeof dir, "%s/%s-%lu", base, name, (unsigned long)getpid());
+	if(n <= 0 || (size_t)n >= sizeof dir) return false;
+	mkdir(dir, 0700);
+	return chdir(dir) == 0;
+#endif
+}
 int main(void)
 {
+	/* Remember where the fixture lives before moving to the scratch folder. */
+	char fixture[1024] = "tests/fixtures/historical-speaker-tag-journal.jsonl";
+	{
+		char cwd[900];
+#ifdef _WIN32
+		const DWORD got = GetCurrentDirectoryA(sizeof cwd, cwd);
+		if(got > 0 && got < sizeof cwd)
+			snprintf(fixture, sizeof fixture, "%s/tests/fixtures/historical-speaker-tag-journal.jsonl", cwd);
+#else
+		if(getcwd(cwd, sizeof cwd)) snprintf(fixture, sizeof fixture, "%s/tests/fixtures/historical-speaker-tag-journal.jsonl", cwd);
+#endif
+	}
+	check(enter_scratch_dir("pchie-test-speaker-tag"), "test output goes to a private temporary folder");
 	pchie_err err;
 	pchie_err_clear(&err);
 
@@ -351,7 +392,7 @@ int main(void)
 
 	/* ---- the historical journal: sealed before the ratification, still whole ---- */
 	{
-		const char *path = "tests/fixtures/historical-speaker-tag-journal.jsonl";
+		const char *path = fixture;
 		FILE *probe = fopen(path, "rb");
 		if(!probe)
 		{
