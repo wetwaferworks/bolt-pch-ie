@@ -462,6 +462,7 @@ size_t pchie_chain_head_bytes(const pchie_hash_chain *c) { return c->type == PCH
 bool pchie_chain_reset(pchie_hash_chain *c, const char **err)
 {
 	c->length = 0;
+	c->restored = false;
 	if(c->type == PCHIE_CHAIN_FNV)
 	{
 		c->fnv = FNV_OFFSET;
@@ -581,11 +582,18 @@ uint64_t pchie_chain_fnv_head_u64(const pchie_hash_chain *c) { return c->fnv; }
 static void chain_restore_inner(pchie_hash_chain *c, const uint8_t *head, size_t head_len, size_t length);
 void pchie_chain_restore_head(pchie_hash_chain *c, const uint8_t *head, size_t head_len, size_t length)
 {
+	if(!c || !head || head_len != pchie_chain_head_bytes(c)) return; /* refused: chain unchanged */
 	chain_restore_inner(c, head, head_len, length);
 	if(c->observer) c->observer(c->observer_ctx, c, NULL); /* NULL record: a restore (TeslaWrappingChain::on_restore) */
 }
+bool pchie_chain_restored(const pchie_hash_chain *c) { return c && c->restored; }
+
 static void chain_restore_inner(pchie_hash_chain *c, const uint8_t *head, size_t head_len, size_t length)
 {
+	/* Exactly the type's head size: a shorter head used to be zero-padded and a
+	 * longer one truncated, which restored a head nobody recorded. */
+	if(!head || head_len != pchie_chain_head_bytes(c)) return;
+	c->restored = true;
 	if(c->type == PCHIE_CHAIN_FNV)
 	{
 		c->fnv = 0;
@@ -675,7 +683,7 @@ bool pchie_chain_prepare_restore(pchie_chain_restore_prep *prep,
 								 const char **err)
 {
 	memset(prep, 0, sizeof *prep);
-	if(!chain || !head || head_len == 0 || head_len > 32)
+	if(!chain || !head || head_len != pchie_chain_head_bytes(chain))
 	{
 		if(err) *err = PCHIE_CHAIN_ERR_CHAIN_RESTORE_A_SNAPSHOT_HEAD_OF_1_TO_32_BYTES_IS_REQUIRED;
 		return false;

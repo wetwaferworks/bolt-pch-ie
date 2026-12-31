@@ -165,6 +165,10 @@ typedef struct pchie_hash_chain
 	uint32_t epoch;
 	uint8_t epoch_commitment[32];
 	bool detached;
+	/* Set by a restore (restore_head or a committed prepared restore) for every chain type,
+	 * so a restored SHA-256 or FNV chain is distinguishable from one that continued
+	 * normally (JD: restored chains are marked restored). Cleared by reset. Not hashed. */
+	bool restored;
 	/* a side wrapper (TESLA etc.) points at its official inner chain; NULL means this one */
 	struct pchie_hash_chain *official;
 	/* optional append observer (the C++ IHashChain decorators: recording chains, side streams). Called after a
@@ -183,7 +187,11 @@ bool pchie_chain_reset(pchie_hash_chain *c, const char **err);
 bool pchie_chain_append(pchie_hash_chain *c, const pchie_chain_record *r, const char **err);
 size_t pchie_chain_head(const pchie_hash_chain *c, uint8_t out[32]);
 size_t pchie_chain_length(const pchie_hash_chain *c);
+/* Restores head and length. The head must have exactly the chain type's head size
+ * (8 bytes for FNV, 32 otherwise); otherwise the chain is left unchanged.
+ * Marks the chain restored. */
 void pchie_chain_restore_head(pchie_hash_chain *c, const uint8_t *head, size_t head_len, size_t length);
+bool pchie_chain_restored(const pchie_hash_chain *c);
 bool pchie_chain_reroot(pchie_hash_chain *c,
 						const char *event,
 						const char *epoch_run_id,
