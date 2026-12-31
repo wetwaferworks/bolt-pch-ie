@@ -445,6 +445,24 @@ static bool enter_scratch_dir(const char *name)
 #endif
 }
 
+/* Full path of this program. A relative argv[0] such as build/test_pet_session stops
+ * working once the test moves into its scratch folder. */
+static void absolute_self(const char *argv0, char *out, size_t n)
+{
+#ifdef _WIN32
+	if(!GetFullPathNameA(argv0, (DWORD)n, out, NULL))
+#else
+	char *resolved = realpath(argv0, NULL);
+	if(resolved)
+	{
+		snprintf(out, n, "%s", resolved);
+		free(resolved);
+	}
+	else
+#endif
+		snprintf(out, n, "%s", argv0);
+}
+
 /* ---- crash-injection recovery (Dec 30, 2026 review, P1 items 2 and 3) ----
  * The child modes run this same program again with an injection point set, so the
  * parent sees exactly what a power loss or a failed checkpoint leaves on disk. */
@@ -552,6 +570,10 @@ int main(int argc, char **argv)
 {
 	if(argc == 3 && strncmp(argv[1], "--child-", 8) == 0) return child_mode(argv[1], argv[2]);
 	if(argc == 3 && strcmp(argv[1], "--write-pack") == 0) return write_pack(argv[2], 8) ? 0 : 1;
+	/* Remember where this program is before moving to the scratch folder, so the
+	 * crash-injection children can be started again by full path. */
+	char self[1200];
+	absolute_self(argv[0], self, sizeof self);
 	check(enter_scratch_dir("pchie-test-pet-session"), "test output goes to a private temporary folder");
 	check(write_pack(PACK8, 8) && write_pack(PACK4, 4), "synthetic U8 and U4 packs written");
 	pchie_err err;
@@ -964,7 +986,7 @@ int main(int argc, char **argv)
 	}
 
 	if(g_fail) printf("last error: %s\n", err.msg);
-	recovery_tests(argv[0]);
+	recovery_tests(self);
 	printf("[PET-SESSION] %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
 	return g_fail ? 1 : 0;
 }
