@@ -1,0 +1,20 @@
+# Text files are checked out with LF on every platform, so byte-exact fixtures,
+# journals and golden files compare the same on Windows and Linux.
+* text=auto eol=lf
+
+# Scripts that Windows tools run keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files are never converted.
+*.png -text
+*.jpg -text
+*.ico -text
+*.bin -text
+*.nq2 -text
+*.zip -text
+*.exe -text
+*.dll -text
+*.a -text
+*.o -text
+*.pdf -text
