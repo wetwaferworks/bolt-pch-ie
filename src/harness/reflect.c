@@ -10,6 +10,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
+#ifdef _WIN32
+#include <io.h>
+#include <process.h>
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 /* ---- starter vocabularies ---- */
 static const char *const PART_VOCAB[] = {"head",	   "face",		"body",		 "arm_left",   "arm_right",
@@ -327,12 +335,71 @@ bool pchie_avatar_decide_record(pchie_avatar *av, const pchie_avatar_record *rec
 }
 
 /* ---- persistence ---- */
+/* Crash-safe write: a unique sibling temp file is written and synced, then renamed over
+ * the target, so a crash leaves either the old avatar.pchie or the new one, never a torn
+ * file (the same scheme the pillar files use). */
 static bool write_all(const char *path, const pchie_buf *b)
 {
-	FILE *f = fopen(path, "wb");
-	if(!f) return false;
-	const bool ok = b->len == 0 || fwrite(b->data, 1, b->len, f) == b->len;
-	return fclose(f) == 0 && ok;
+	char tmp[1088];
+	static unsigned seq = 0;
+#ifdef _WIN32
+	const unsigned long pid = (unsigned long)_getpid();
+#else
+	const unsigned long pid = (unsigned long)getpid();
+#endif
+	const int tn = snprintf(tmp, sizeof tmp, "%s.tmp-%lu-%u", path, pid, ++seq);
+	if(tn <= 0 || (size_t)tn >= sizeof tmp) return false;
+	#ifdef _WIN32
+	const int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_BINARY, 0600);
+#else
+	const int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0600);
+#endif
+	if(fd < 0) return false;
+	FILE *f = fdopen(fd, "wb");
+	if(!f)
+	{
+		close(fd);
+		remove(tmp);
+		return false;
+	}
+	bool ok = b->len == 0 || fwrite(b->data, 1, b->len, f) == b->len;
+	ok = fflush(f) == 0 && ok;
+#ifdef _WIN32
+	ok = ok && _commit(_fileno(f)) == 0;
+#else
+	ok = ok && fsync(fileno(f)) == 0;
+#endif
+	ok = fclose(f) == 0 && ok;
+	if(!ok)
+	{
+		remove(tmp);
+		return false;
+	}
+#ifdef _WIN32
+	if(!MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+#else
+	if(rename(tmp, path) != 0)
+#endif
+	{
+		remove(tmp);
+		return false;
+	}
+#ifndef _WIN32
+	{
+		char dir[1088];
+		const char *slash = strrchr(path, '/');
+		if(!slash) snprintf(dir, sizeof dir, ".");
+		else if(slash == path) snprintf(dir, sizeof dir, "/");
+		else snprintf(dir, sizeof dir, "%.*s", (int)(slash - path), path);
+		const int dfd = open(dir, O_RDONLY);
+		if(dfd >= 0)
+		{
+			fsync(dfd);
+			close(dfd);
+		}
+	}
+#endif
+	return true;
 }
 
 bool pchie_avatar_save(pchie_avatar *av, const char *dir, pchie_err *err)
