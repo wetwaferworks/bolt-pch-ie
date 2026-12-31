@@ -11,6 +11,8 @@
 #include "pchie_c/chain.h"
 #include "pchie_c/glimmer_process.h"
 #include "pchie_c/pillars.h"
+#include "pchie_c/pch_stack.h"
+#include "pchie_c/htn.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -347,6 +349,88 @@ static void pillar_crash_tests(const char *dir)
 	pchie_pillars_free(loaded);
 }
 
+
+static bool plan_has(const pchie_htn_plan *p, uint32_t id)
+{
+	for(size_t i = 0; i < p->n; ++i)
+		if(p->v[i] && p->v[i]->id == id) return true;
+	return false;
+}
+
+/* Fallback plans beyond the no-goal case: an unknown goal, and a goal whose
+ * methods cannot apply in the start state. One action is named only by a method
+ * whose precondition fails, so the fallback should leave that action out. */
+static void fallback_tests(void)
+{
+	pchie_htn_domain d;
+	pchie_htn_domain_init(&d);
+	const pchie_htn_task_desc goal = {1, "Goal", false, NULL, 0, NULL, 0};
+	const pchie_htn_task_desc open = {2, "Open", true, NULL, 0, NULL, 0};
+	const pchie_htn_task_desc locked = {3, "Locked", true, NULL, 0, NULL, 0};
+	const pchie_htn_task_desc side = {4, "Side", false, NULL, 0, NULL, 0};
+	const uint32_t goal_body[] = {2};
+	const uint32_t side_body[] = {2};
+	const uint32_t locked_body[] = {3};
+	const uint32_t need_ready[] = {10};
+	const uint32_t need_key[] = {11};
+	pchie_htn_method_desc mg = {0}, ms = {0}, ml = {0};
+	mg.id = 1;
+	mg.name = "GoalOpen";
+	mg.head_task_id = 1;
+	mg.subtasks = goal_body;
+	mg.n_subtasks = 1;
+	mg.require = need_ready;
+	mg.n_require = 1;
+	ms.id = 2;
+	ms.name = "SideOpen";
+	ms.head_task_id = 4;
+	ms.subtasks = side_body;
+	ms.n_subtasks = 1;
+	ml.id = 3;
+	ml.name = "GoalLocked";
+	ml.head_task_id = 1;
+	ml.subtasks = locked_body;
+	ml.n_subtasks = 1;
+	ml.require = need_key;
+	ml.n_require = 1;
+	check(pchie_htn_add_task(&d, &goal) && pchie_htn_add_task(&d, &open) && pchie_htn_add_task(&d, &locked) &&
+			  pchie_htn_add_task(&d, &side) && pchie_htn_add_method(&d, &mg) && pchie_htn_add_method(&d, &ms) &&
+			  pchie_htn_add_method(&d, &ml),
+		  "fallback: the test domain is registered");
+	float lg[10] = {0};
+	lg[7] = 3.0f;
+	const int32_t prompt[1] = {11};
+
+	pchie_pch_stack su;
+	pchie_pch_stack_init(&su, NULL);
+	pchie_pch_set_goal(&su, 99);
+	pchie_pch_result ru;
+	pchie_pch_result_init(&ru);
+	const bool oku = pchie_pch_run_unit_fixture(&su, &d, "", lg, 10, prompt, 1, NULL, &ru);
+	check(oku && ru.ok && ru.fallback && ru.plan.n > 0 && ru.plan.n <= PCHIE_PCH_FALLBACK_STEPS,
+		  "fallback: an unknown goal still yields a plan flagged as a fallback");
+
+	pchie_pch_stack ss;
+	pchie_pch_stack_init(&ss, NULL);
+	pchie_pch_set_goal(&ss, 1);
+	pchie_htn_state st;
+	pchie_htn_state_init(&st, NULL, 0);
+	check(pchie_pch_set_plan_state(&ss, &st), "fallback: an empty start state is set");
+	pchie_pch_result rs;
+	pchie_pch_result_init(&rs);
+	const bool oks = pchie_pch_run_unit_fixture(&ss, &d, "", lg, 10, prompt, 1, NULL, &rs);
+	check(oks && rs.ok && rs.fallback, "fallback: a goal with no applicable method yields a plan flagged as a fallback");
+	check(plan_has(&rs.plan, 2) && !plan_has(&rs.plan, 3),
+		  "fallback: the fallback keeps the action that can run and leaves out the one that cannot");
+
+	pchie_htn_state_free(&st);
+	pchie_pch_result_free(&ru);
+	pchie_pch_result_free(&rs);
+	pchie_pch_stack_free(&su);
+	pchie_pch_stack_free(&ss);
+	pchie_htn_domain_free(&d);
+}
+
 int main(int argc, char **argv)
 {
 	if(argc == 2 && strncmp(argv[1], "--", 2) == 0) return child_mode(argv[1]);
@@ -372,6 +456,7 @@ int main(int argc, char **argv)
 	}
 	pillar_tests("review-fixes-pillars");
 	pillar_crash_tests("review-fixes-crash");
+	fallback_tests();
 	engine_tests(argv[0]);
 	printf("[REVIEW-FIXES] %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
 	return g_fail ? 1 : 0;
