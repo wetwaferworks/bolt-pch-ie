@@ -112,7 +112,13 @@ bool pchie_anchor_durable_write(const char *path, const char *data, size_t n, co
 	{
 		size_t pl = (size_t)(slash - path);
 		if(pl == 0) pl = 1; /* "/" */
-		if(pl >= sizeof parent) pl = sizeof parent - 1;
+		if(pl >= sizeof parent)
+		{
+			/* A parent longer than the buffer used to be cut short and the cut path
+			 * opened instead; refuse rather than sync some other directory. */
+			seterr(err, "write fail: parent directory path too long");
+			return false;
+		}
 		memcpy(parent, path, pl);
 		parent[pl] = 0;
 		if(slash == path) memcpy(parent, "/", 2);
@@ -175,7 +181,10 @@ bool pchie_anchor_lock_acquire(pchie_anchor_lock *lk, const char *path, char *er
 		return false;
 	}
 	memcpy(lk->path, path, strlen(path) + 1);
-	const int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+	/* Read and write: release reads the stamp back through this same handle to
+	 * prove the claim at the path is still this one. A write-only handle cannot
+	 * be read on Windows, so the lock used to stay behind after release. */
+	const int fd = open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
 	if(fd < 0)
 	{
 		if(err && err_cap)
