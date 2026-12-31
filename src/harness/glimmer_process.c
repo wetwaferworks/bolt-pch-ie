@@ -191,7 +191,18 @@ int pchie_run_capture(const char *const *argv, pchie_buf *out, pchie_err *err)
 	}
 	if(why) TerminateProcess(pi.hProcess, 1);
 	CloseHandle(rd);
-	WaitForSingleObject(pi.hProcess, GL_STOP_GRACE_MS);
+	{
+		/* The engine can close its output and keep running. Wait only until the
+		 * deadline, then stop it. */
+		const uint64_t now = gl_now_ms();
+		const DWORD left = now >= deadline ? 0 : (DWORD)(deadline - now);
+		if(WaitForSingleObject(pi.hProcess, left) != WAIT_OBJECT_0)
+		{
+			why = "glimmer: the engine did not finish before the deadline";
+			TerminateProcess(pi.hProcess, 1);
+			WaitForSingleObject(pi.hProcess, GL_STOP_GRACE_MS);
+		}
+	}
 	DWORD code = 1;
 	GetExitCodeProcess(pi.hProcess, &code);
 	CloseHandle(pi.hProcess);
@@ -266,7 +277,33 @@ int pchie_run_capture(const char *const *argv, pchie_buf *out, pchie_err *err)
 	close(fds[0]);
 	if(why) kill(pid, SIGKILL);
 	int status = 0;
-	if(waitpid(pid, &status, 0) < 0) return -1;
+	bool reaped = false;
+	if(!why)
+	{
+		/* The engine can close its output and keep running. Wait only until the
+		 * deadline, then stop it, so the call cannot hang past the deadline. */
+		for(;;)
+		{
+			const pid_t w = waitpid(pid, &status, WNOHANG);
+			if(w == pid)
+			{
+				reaped = true;
+				break;
+			}
+			if(w < 0 && errno != EINTR) return -1;
+			if(gl_now_ms() >= deadline)
+			{
+				why = "glimmer: the engine did not finish before the deadline";
+				kill(pid, SIGKILL);
+				break;
+			}
+			const struct timespec pause = {0, 5 * 1000 * 1000};
+			nanosleep(&pause, NULL);
+		}
+	}
+	if(!reaped)
+		while(waitpid(pid, &status, 0) < 0)
+			if(errno != EINTR) return -1;
 	if(why)
 	{
 		if(err) pchie_err_set(err, "%s", why);
@@ -792,8 +829,17 @@ static bool gl_swap(void *self, pchie_err *err)
 {
 	(void)err;
 	pchie_glimmer_process *g = self;
-	/* A one-shot engine has no context to carry over. A resident one keeps only a cache whose
-	 * use cannot change a reply (see gl_run). Counting the reset keeps the duty visible. */
+	/* M8: a swap starts a new context. Stop the resident engine so its keys and
+	 * values cannot carry into the next hemisphere, and drop the last prompt and
+	 * reply so a twin cannot reuse a reading from before the swap. */
+#if defined(_WIN32)
+	gl_child_stop(g);
+#endif
+	pchie_buf_free(&g->last_ids);
+	pchie_buf_init(&g->last_ids);
+	pchie_buf_free(&g->last_reply);
+	pchie_buf_init(&g->last_reply);
+	g->last_reused = false;
 	++g->resets;
 	return true;
 }

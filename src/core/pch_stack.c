@@ -667,7 +667,7 @@ static bool edges_from_ncm(const pchie_ncm_gen *ncm, float temp, uint64_t seed, 
 	return true;
 }
 
-static bool fallback_plan(const pchie_htn_domain *domain, pchie_htn_plan *plan);
+static bool fallback_plan(const pchie_pch_stack *s, const pchie_htn_domain *domain, pchie_htn_plan *plan);
 
 static bool prepare_plan(pchie_pch_stack *s,
 						 const pchie_htn_domain *domain,
@@ -692,11 +692,16 @@ static bool prepare_plan(pchie_pch_stack *s,
 	else
 		pchie_htn_plan_goal(&s->planner, domain, world_text, chain, &out->plan, &err);
 	pchie_htn_err_free(&err);
-	if(out->plan.n == 0 && !fallback_plan(domain, &out->plan))
+	if(out->plan.n == 0)
 	{
-		set_err(out, "empty plan");
-		return false;
+		if(!fallback_plan(s, domain, &out->plan))
+		{
+			set_err(out, "empty plan");
+			return false;
+		}
+		out->fallback = true;
 	}
+	else out->fallback = false;
 	return true;
 }
 
@@ -706,14 +711,34 @@ static bool prepare_plan(pchie_pch_stack *s,
  * PCHIE_PCH_FALLBACK_STEPS of them. They are the domain's own actions, so every
  * step is one the coordinator can simulate and gate like any planned step.
  * Only a domain with no primitive task at all leaves nothing to propose. */
-static bool fallback_plan(const pchie_htn_domain *domain, pchie_htn_plan *plan)
+static bool fallback_action_can_run(const pchie_pch_stack *s, const pchie_htn_domain *domain, const pchie_htn_task *t)
 {
-	if(!domain) return false;
-	pchie_htn_plan_free(plan);
+	/* Primitive tasks carry no precondition of their own. When a start state is
+	 * known, an action can run only if some method that names it as a subtask
+	 * has a precondition that holds, or if no method names it at all. */
+	if(!s->use_plan_state) return true;
+	bool named = false;
+	for(size_t i = 0; i < domain->n_methods; ++i)
+	{
+		const pchie_htn_method *m = domain->methods[i];
+		if(!m) continue;
+		bool uses = false;
+		for(size_t k = 0; k < m->n_subtasks; ++k)
+			if(m->subtask_ids[k] == t->id) uses = true;
+		if(!uses) continue;
+		named = true;
+		if(pchie_htn_condition_holds(&m->pre, &s->plan_state)) return true;
+	}
+	return !named;
+}
+
+static bool fallback_collect(const pchie_pch_stack *s, const pchie_htn_domain *domain, pchie_htn_plan *plan, bool only_runnable)
+{
 	for(size_t i = 0; i < domain->n_tasks && plan->n < PCHIE_PCH_FALLBACK_STEPS; ++i)
 	{
 		const pchie_htn_task *t = domain->tasks[i];
 		if(!t || !t->primitive) continue;
+		if(only_runnable && !fallback_action_can_run(s, domain, t)) continue;
 		if(plan->n == plan->cap)
 		{
 			const size_t nc = plan->cap ? plan->cap * 2 : 8;
@@ -724,6 +749,16 @@ static bool fallback_plan(const pchie_htn_domain *domain, pchie_htn_plan *plan)
 		}
 		plan->v[plan->n++] = t;
 	}
+	return true;
+}
+
+static bool fallback_plan(const pchie_pch_stack *s, const pchie_htn_domain *domain, pchie_htn_plan *plan)
+{
+	if(!domain || !s) return false;
+	pchie_htn_plan_free(plan);
+	if(!fallback_collect(s, domain, plan, true)) return false;
+	/* No-stall: if every action is blocked, still propose the domain's primitives. */
+	if(plan->n == 0 && !fallback_collect(s, domain, plan, false)) return false;
 	return plan->n > 0;
 }
 static float prior_temp(const pchie_pch_stack *s)

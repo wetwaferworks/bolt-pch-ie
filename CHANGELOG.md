@@ -45,6 +45,6 @@ These fixes come from Elfie's code review of the pure C port at `5b6ca9a`, kept 
 **Open, waiting on a design decision:**
 
 - **M5.** Closed December 30, 2026: restored SHA-256 and FNV chains are marked restored.
-- **M8.** The Glimmer swap does not enforce the external engine's context and KV reset duty.
-- **M9 (the rest).** A crash between two pillar files can still leave some pillars from the new save and some from the old one. Closing that needs a manifest or a generation stamp.
-- **M10.** Some non-pillar outputs are still written directly, without a temp file and rename.
+- **M8.** Closed December 30, 2026: a Glimmer swap stops the resident engine and drops the cached prompt and reply.
+- **M9 (the rest).** Closed December 30, 2026: pillar saves write a generation manifest last, and a load rolls a mixed set back to the committed generation.
+- **M10.** Closed December 30, 2026: the remaining non-pillar outputs are written through a temp file and rename.

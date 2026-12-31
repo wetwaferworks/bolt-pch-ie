@@ -192,6 +192,9 @@ size_t pchie_chain_length(const pchie_hash_chain *c);
  * Marks the chain restored. */
 void pchie_chain_restore_head(pchie_hash_chain *c, const uint8_t *head, size_t head_len, size_t length);
 bool pchie_chain_restored(const pchie_hash_chain *c);
+/* Save or reload the restored mark beside the chain. Load succeeds only when the saved head and length match. */
+bool pchie_chain_save_restored(const pchie_hash_chain *c, const char *path);
+bool pchie_chain_load_restored(pchie_hash_chain *c, const char *path);
 bool pchie_chain_reroot(pchie_hash_chain *c,
 						const char *event,
 						const char *epoch_run_id,

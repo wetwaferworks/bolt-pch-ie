@@ -4,6 +4,7 @@
  * the originals is established by the chain tests, not claimed here. */
 #include "pchie_c/chain.h"
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 #define FNV_OFFSET UINT64_C(14695981039346656037)
@@ -815,4 +816,43 @@ pchie_chain_verify_result pchie_chain_verify(pchie_hash_chain *scratch,
 	}
 	out.message = "final head mismatch";
 	return out;
+}
+/* The restored mark, saved beside a chain so a reload can tell a restored head
+ * from one that continued normally. The file holds the head and length it
+ * belongs to; a mark for a different head or length is ignored. The chain head
+ * itself is not changed. */
+bool pchie_chain_save_restored(const pchie_hash_chain *c, const char *path)
+{
+	if(!c || !path) return false;
+	uint8_t head[32];
+	const size_t hn = pchie_chain_head(c, head);
+	FILE *f = fopen(path, "wb");
+	if(!f) return false;
+	fprintf(f, "pchie-restored %d\n%zu\n", c->restored ? 1 : 0, pchie_chain_length(c));
+	for(size_t i = 0; i < hn; ++i) fprintf(f, "%02x", head[i]);
+	fputc('\n', f);
+	return fclose(f) == 0;
+}
+
+bool pchie_chain_load_restored(pchie_hash_chain *c, const char *path)
+{
+	if(!c || !path) return false;
+	FILE *f = fopen(path, "rb");
+	if(!f) return false;
+	int flag = 0;
+	unsigned long long length = 0;
+	char hex[80] = {0};
+	const int got = fscanf(f, "pchie-restored %d %llu %79s", &flag, &length, hex);
+	fclose(f);
+	if(got != 3) return false;
+	uint8_t head[32];
+	const size_t hn = pchie_chain_head(c, head);
+	if(strlen(hex) != hn * 2 || length != (unsigned long long)pchie_chain_length(c)) return false;
+	for(size_t i = 0; i < hn; ++i)
+	{
+		unsigned v = 0;
+		if(sscanf(hex + 2 * i, "%2x", &v) != 1 || head[i] != (uint8_t)v) return false;
+	}
+	c->restored = flag == 1;
+	return true;
 }

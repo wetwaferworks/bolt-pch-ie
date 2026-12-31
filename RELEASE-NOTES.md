@@ -33,6 +33,6 @@ The pet session journal now has a load-completion entry for each switch and no l
 ### Open
 
 - **M5.** Closed December 30, 2026: restored chains are marked restored.
-- **M8.** The external engine's context and KV reset on a Glimmer swap is a stated duty, not an enforced one.
-- **M9 (the rest).** The five pillar files are saved one file at a time, so a crash between files can leave a mix of old and new pillars.
-- **M10.** Some non-pillar outputs are still written directly.
+- **M8.** Closed December 30, 2026: a Glimmer swap stops the resident engine and drops the cached prompt and reply.
+- **M9 (the rest).** Closed December 30, 2026: pillar saves write a generation manifest last, and a load rolls a mixed set back to the committed generation.
+- **M10.** Closed December 30, 2026: the remaining non-pillar outputs are written through a temp file and rename.

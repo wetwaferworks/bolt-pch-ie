@@ -147,6 +147,7 @@ typedef struct
 	uint64_t puct_digest;
 	size_t chain_length;
 	bool ok;
+	bool fallback; /* the plan came from the bounded fallback, not the primary planner */
 	char err[192];
 	uint64_t gate_rejects;
 	bool last_gate_pass;
