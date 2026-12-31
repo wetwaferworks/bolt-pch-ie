@@ -541,14 +541,37 @@ static void wait_readable(pchie_mcp_client *c, uint32_t ms)
 #endif
 
 /* ================================================================ shared */
-static bool read_line(pchie_mcp_client *c, pchie_buf *line, uint32_t timeout_ms, pchie_buf *err)
+/* Bounds (Dec 30, 2026 review): one line may be at most PCHIE_MCP_LINE_MAX bytes,
+ * and the lines skipped while waiting for a response (boot logs, other ids) may
+ * total at most PCHIE_MCP_SKIP_MAX bytes. */
+#define PCHIE_MCP_LINE_MAX (16u * 1024u * 1024u)
+#define PCHIE_MCP_SKIP_MAX (64u * 1024u * 1024u)
+
+static bool read_line(pchie_mcp_client *c, pchie_buf *line, uint32_t timeout_ms, size_t *skipped, pchie_buf *err)
 {
 	const uint64_t t0 = now_ms();
 	for(;;)
 	{
+		/* The deadline holds on every pass, including passes that received data
+		 * or an empty line, so a peer that keeps sending cannot hold the read. */
+		if(now_ms() - t0 >= timeout_ms)
+		{
+			set_err(err, "timeout reading game stdout");
+			return false;
+		}
 		const uint8_t *nl = c->buf.len ? memchr(c->buf.data, '\n', c->buf.len) : NULL;
+		if(!nl && c->buf.len > PCHIE_MCP_LINE_MAX)
+		{
+			set_err(err, "game stdout line is longer than the limit");
+			return false;
+		}
 		if(nl)
 		{
+			if((size_t)(nl - c->buf.data) > PCHIE_MCP_LINE_MAX)
+			{
+				set_err(err, "game stdout line is longer than the limit");
+				return false;
+			}
 			const size_t n = (size_t)(nl - c->buf.data);
 			line->len = 0;
 			if(!pchie_buf_append(line, c->buf.data, n))
@@ -560,24 +583,153 @@ static bool read_line(pchie_mcp_client *c, pchie_buf *line, uint32_t timeout_ms,
 			c->buf.len -= n + 1;
 			c->buf.data[c->buf.len] = 0;
 			if(line->len && line->data[line->len - 1] == '\r') line->data[--line->len] = 0;
-			if(line->len == 0) continue;
+			if(line->len == 0)
+			{
+				*skipped += 1;
+				if(*skipped > PCHIE_MCP_SKIP_MAX)
+				{
+					set_err(err, "too much skipped output from game stdout");
+					return false;
+				}
+				continue;
+			}
 			return true;
 		}
 		bool got = false;
 		if(pump(c, &got, err) < 0) return false;
 		if(got) continue;
 		const uint64_t el = now_ms() - t0;
-		if(el >= timeout_ms)
-		{
-			set_err(err, "timeout reading game stdout");
-			return false;
-		}
 		wait_readable(c, (uint32_t)(timeout_ms - el));
 	}
 }
 
+/* Sends one line within timeout_ms. A game that stops reading its stdin cannot hold the
+ * caller past the deadline (Dec 30, 2026 review). */
+#ifdef _WIN32
+typedef struct
+{
+	HANDLE h;
+	const char *data;
+	DWORD len;
+	DWORD off;
+	bool ok;
+} mcp_write_job;
+
+static DWORD WINAPI mcp_write_thread(LPVOID arg)
+{
+	mcp_write_job *j = arg;
+	j->ok = true;
+	while(j->off < j->len)
+	{
+		DWORD n = 0;
+		if(!WriteFile(j->h, j->data + j->off, j->len - j->off, &n, NULL) || n == 0)
+		{
+			j->ok = false;
+			break;
+		}
+		j->off += n;
+	}
+	return 0;
+}
+#endif
+
+static bool send_line_timed(pchie_mcp_client *c, const char *line, uint32_t timeout_ms, pchie_buf *err)
+{
+	pchie_buf l;
+	pchie_buf_init(&l);
+	if(!pchie_buf_append_str(&l, line) || !pchie_buf_append(&l, "\n", 1))
+	{
+		pchie_buf_free(&l);
+		set_err(err, "out of memory");
+		return false;
+	}
+	bool ok = false;
+#ifdef _WIN32
+	if(!c->in_w)
+	{
+		pchie_buf_free(&l);
+		set_err(err, "stdin closed");
+		return false;
+	}
+	mcp_write_job *j = calloc(1, sizeof *j);
+	HANDLE th = NULL;
+	if(j)
+	{
+		j->h = c->in_w;
+		j->data = (const char *)l.data;
+		j->len = (DWORD)l.len;
+		th = CreateThread(NULL, 0, mcp_write_thread, j, 0, NULL);
+	}
+	if(!th)
+	{
+		free(j);
+		pchie_buf_free(&l);
+		set_err(err, "write to game stdin failed");
+		return false;
+	}
+	if(WaitForSingleObject(th, timeout_ms) == WAIT_OBJECT_0)
+		ok = j->ok;
+	else
+	{
+		/* End the game so the blocked write returns, then release the thread. */
+		if(c->proc) TerminateProcess(c->proc, 1);
+		WaitForSingleObject(th, INFINITE);
+		CloseHandle(th);
+		free(j);
+		pchie_buf_free(&l);
+		set_err(err, "timeout writing to game stdin");
+		return false;
+	}
+	CloseHandle(th);
+	free(j);
+#else
+	if(c->in_w < 0)
+	{
+		pchie_buf_free(&l);
+		set_err(err, "stdin closed");
+		return false;
+	}
+	const int flags = fcntl(c->in_w, F_GETFL, 0);
+	fcntl(c->in_w, F_SETFL, flags | O_NONBLOCK);
+	const uint64_t t0 = now_ms();
+	size_t off = 0;
+	bool timed_out = false;
+	while(off < l.len)
+	{
+		const ssize_t n = send(c->in_w, l.data + off, l.len - off, MSG_NOSIGNAL);
+		if(n > 0)
+		{
+			off += (size_t)n;
+			continue;
+		}
+		if(n < 0 && errno == EINTR) continue;
+		if(!(n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))) break;
+		const uint64_t el = now_ms() - t0;
+		if(el >= timeout_ms)
+		{
+			timed_out = true;
+			break;
+		}
+		struct pollfd pf = {c->in_w, POLLOUT, 0};
+		poll(&pf, 1, (int)(timeout_ms - el));
+	}
+	fcntl(c->in_w, F_SETFL, flags);
+	ok = off == l.len;
+	if(timed_out)
+	{
+		pchie_buf_free(&l);
+		set_err(err, "timeout writing to game stdin");
+		return false;
+	}
+#endif
+	pchie_buf_free(&l);
+	if(!ok) set_err(err, "write to game stdin failed");
+	return ok;
+}
+
 static bool
-send_rpc(pchie_mcp_client *c, int id, bool with_id, const char *method, const char *params_json, pchie_buf *err)
+send_rpc(pchie_mcp_client *c, int id, bool with_id, const char *method, const char *params_json, pchie_buf *err,
+		 uint32_t timeout_ms)
 {
 	size_t qn = 0;
 	char *q = mj_quote(method, strlen(method), &qn);
@@ -599,14 +751,14 @@ send_rpc(pchie_mcp_client *c, int id, bool with_id, const char *method, const ch
 		set_err(err, "out of memory");
 		return false;
 	}
-	ok = pchie_mcp_send_line(c, pchie_buf_cstr(&l), err);
+	ok = send_line_timed(c, pchie_buf_cstr(&l), timeout_ms, err);
 	pchie_buf_free(&l);
 	return ok;
 }
 
 bool pchie_mcp_notify(pchie_mcp_client *c, const char *method, const char *params_json, pchie_buf *err)
 {
-	return send_rpc(c, 0, false, method, params_json, err);
+	return send_rpc(c, 0, false, method, params_json, err, 30000);
 }
 
 bool pchie_mcp_request(pchie_mcp_client *c,
@@ -620,11 +772,12 @@ bool pchie_mcp_request(pchie_mcp_client *c,
 	memset(msg, 0, sizeof *msg);
 	*result = NULL;
 	const int id = c->next_id++;
-	if(!send_rpc(c, id, true, method, params_json, err)) return false;
+	if(!send_rpc(c, id, true, method, params_json, err, timeout_ms)) return false;
 	const uint64_t t0 = now_ms();
 	pchie_buf line;
 	pchie_buf_init(&line);
 	bool ok = false;
+	size_t skipped = 0;
 	for(;;)
 	{
 		const uint64_t el = now_ms() - t0;
@@ -637,11 +790,17 @@ bool pchie_mcp_request(pchie_mcp_client *c,
 			}
 			break;
 		}
-		if(!read_line(c, &line, (uint32_t)(timeout_ms - el), err)) break;
+		if(!read_line(c, &line, (uint32_t)(timeout_ms - el), &skipped, err)) break;
 		/* Boot log lines printed before --mcp-stdio moves logging to stderr are not JSON-RPC: skipped, counted. */
 		if(line.data[0] != '{')
 		{
 			++c->skipped_lines;
+			skipped += line.len;
+			if(skipped > PCHIE_MCP_SKIP_MAX)
+			{
+				set_err(err, "too much skipped output from game stdout");
+				break;
+			}
 			continue;
 		}
 		mj_value m;
@@ -663,9 +822,11 @@ bool pchie_mcp_request(pchie_mcp_client *c,
 			break;
 		}
 		const mj_value *mid = mj_get(&m, "id");
-		if(!mid || mid->type != MJ_NUMBER || (int)mid->number != id)
+		/* Compared as a double: converting an out-of-range double to int is undefined. */
+		if(!mid || mid->type != MJ_NUMBER || !(mid->number == (double)id))
 		{
 			mj_free(&m);
+			skipped += line.len;
 			continue;
 		}
 		const mj_value *e = mj_get(&m, "error");
@@ -674,7 +835,9 @@ bool pchie_mcp_request(pchie_mcp_client *c,
 			if(err)
 			{
 				err->len = 0;
-				pchie_buf_printf(err, "rpc error %d: %s", (int)mj_num_or(e, "code", 0), mj_str_or(e, "message", ""));
+				const double code = mj_num_or(e, "code", 0);
+				const bool code_ok = code >= -2147483648.0 && code <= 2147483647.0;
+				pchie_buf_printf(err, "rpc error %d: %s", code_ok ? (int)code : 0, mj_str_or(e, "message", ""));
 			}
 			mj_free(&m);
 			break;

@@ -79,6 +79,38 @@ static int child(const char *mode)
 		}
 		const int id = atoi(idp + 5);
 		if(!strcmp(method, "quit")) return 0;
+		if(!strcmp(method, "hugeid"))
+		{
+			/* Ids far outside the int range, then the real answer. */
+			printf("{\"jsonrpc\":\"2.0\",\"id\":1e300,\"result\":{\"wrong\":true}}\n");
+			printf("{\"jsonrpc\":\"2.0\",\"id\":-1e300,\"result\":{\"wrong\":true}}\n");
+			printf("{\"jsonrpc\":\"2.0\",\"id\":%d,\"result\":{\"hugeid\":true}}\n", id);
+			fflush(stdout);
+			continue;
+		}
+		if(!strcmp(method, "hugecode"))
+		{
+			printf("{\"jsonrpc\":\"2.0\",\"id\":%d,\"error\":{\"code\":1e300,\"message\":\"odd code\"}}\n", id);
+			fflush(stdout);
+			continue;
+		}
+		if(!strcmp(method, "flood"))
+		{
+			/* Endless complete lines that never answer: the deadline must still hold. */
+			for(;;)
+			{
+				printf("flood line that is not JSON-RPC\n\n");
+				fflush(stdout);
+			}
+		}
+		if(!strcmp(method, "longline"))
+		{
+			for(;;)
+			{
+				fputs("xxxxxxxxxxxxxxxx", stdout);
+				fflush(stdout);
+			}
+		}
 		if(!strcmp(method, "sleep")) continue;
 		/* a notification and a stale response first: both must be skipped */
 		printf("{\"jsonrpc\":\"2.0\",\"method\":\"log\",\"params\":{\"x\":1}}\n{\"jsonrpc\":\"2.0\",\"id\":%d,"
@@ -218,6 +250,43 @@ int main(int argc, char **argv)
 		w.out_r = -1;
 		pchie_mcp_free(&w);
 		check(true, "mcp: free stops a live client");
+	}
+	/* Review fixes: out-of-range ids and codes, and a peer that never stops sending. */
+	{
+		pchie_mcp_client h;
+		pchie_mcp_init(&h);
+		const char *const ha[] = {self, "--child", "echo", NULL};
+		check(pchie_mcp_start(&h, ha, NULL, log, &err), "mcp: the huge-id game starts");
+		ok = pchie_mcp_request(&h, "hugeid", "{}", &msg, &res, &err, 5000);
+		check(ok && res && mj_is_true(res, "hugeid"), "mcp: ids outside the int range are skipped, the real answer is read");
+		if(ok) mj_free(&msg);
+		ok = pchie_mcp_request(&h, "hugecode", "{}", &msg, &res, &err, 5000);
+		check(!ok && eq(&err, "rpc error 0: odd code"), "mcp: an error code outside the int range is reported safely");
+		pchie_mcp_stop(&h, 1000);
+		pchie_mcp_free(&h);
+	}
+	{
+		pchie_mcp_client f;
+		pchie_mcp_init(&f);
+		const char *const fa[] = {self, "--child", "echo", NULL};
+		check(pchie_mcp_start(&f, fa, NULL, log, &err), "mcp: the flooding game starts");
+		const clock_t c0 = clock();
+		(void)c0;
+		ok = pchie_mcp_request(&f, "flood", "{}", &msg, &res, &err, 500);
+		check(!ok && strstr(pchie_buf_cstr(&err), "timeout") != NULL,
+			  "mcp: a game that floods complete lines still times out");
+		pchie_mcp_stop(&f, 1000);
+		pchie_mcp_free(&f);
+	}
+	{
+		pchie_mcp_client f;
+		pchie_mcp_init(&f);
+		const char *const fa[] = {self, "--child", "echo", NULL};
+		check(pchie_mcp_start(&f, fa, NULL, log, &err), "mcp: the long-line game starts");
+		ok = pchie_mcp_request(&f, "longline", "{}", &msg, &res, &err, 1500);
+		check(!ok, "mcp: a game that sends one endless line ends with an error");
+		pchie_mcp_stop(&f, 1000);
+		pchie_mcp_free(&f);
 	}
 	remove(log);
 	pchie_mcp_free(&c);
