@@ -4,6 +4,19 @@ All notable changes to Bolt PCHIE are listed here, newest first.
 
 ## Unreleased
 
+### Fixes from the December 30, 2026 code review
+
+- **Windows anchor locks are released.** The lock file is opened for reading and writing, so release can read its own nonce back and remove the lock. A parent folder path longer than the buffer is refused instead of truncated.
+- **Pet session recovery.** A crash between writing the new sitting record and the checkpoint no longer leaves the self unopenable: a sitting record that is exactly the next uncommitted sitting is treated as uncommitted and the committed checkpoint is used. A retry after a failed checkpoint keeps the retained previous generation when it matches the checkpoint and the live files do not. Snapshot and recovery copies are written through a temp file and rename, and file offsets are 64-bit on Windows. A failed load frees its earlier partial state on retry. A missing checkpoint falls back to the legacy load only when no retained generation exists.
+- **Pillars.** A load parses into a scratch set and swaps only when all five files parse. Pillar files are limited to 64 MiB, and data after END, duplicate keys and embedded NUL bytes are refused. Temp files are unique and created exclusively. A group manifest records the saved generation.
+- **Restored chains are marked restored (M5).** SHA-256 and FNV chains record a restored mark, readable with pchie_chain_restored, and a restored head must have exactly the length of its chain type.
+- **Planning never stalls.** When the primary planning attempt finds no plan, a bounded fallback plan of the domain's primitive tasks is proposed.
+- **U8 seats.** The width of the verified stream is checked again after streaming, and a direct feed of another width is refused when a required width is set. Verification reuse within a sitting now streams the pack again and compares the body digest.
+- **Glimmer engine calls** have a deadline (PCHIE_GLIMMER_TIMEOUT_MS, default 10 minutes) and an output limit; long lines are reported instead of cut; stopping waits at most 5 seconds; the resident engine is placed in a Windows job that ends it if this process exits; a failed second pipe no longer leaks the first.
+- **MCP client.** The read deadline holds even while data keeps arriving, lines and skipped output are bounded, request writes have the same deadline, and out-of-range numeric ids and error codes are handled without undefined conversion.
+- **Other fixes.** avatar.pchie is written through a synced temp file and rename. Idle Windows thread-pool workers sleep instead of spinning. .gitattributes checks text out with LF on every platform. Golden checks and the recorded build flags no longer depend on the build directory path. core-test runs test_research in its own folder, and the pet session and speaker tag tests write to a private temporary folder.
+- **Tests.** Crash-injection recovery tests in test_pet_session, test_review_fixes (restored chains, pillar refusals, engine deadline), MCP bound and id tests, and test_ternary_convert for the ternary converter, its readers and the serial dispatcher.
+
 ### Security: Elfie's code review of the C port (7 December 2026)
 
 These fixes come from Elfie's code review of the pure C port at `5b6ca9a`, kept in the repository as [docs/reviews/CODE-REVIEW-2026-12-07.md](docs/reviews/CODE-REVIEW-2026-12-07.md). Each finding was checked against the code. Every fix is pure C, adds no locks, and leaves outputs identical across thread counts. The only golden change is the intended one in `test_pet_session`, described below.
@@ -31,7 +44,7 @@ These fixes come from Elfie's code review of the pure C port at `5b6ca9a`, kept 
 
 **Open, waiting on a design decision:**
 
-- **M5.** `pchie_chain_restore_head` does not mark a restored SHA-256 or FNV chain as restored.
+- **M5.** Closed December 30, 2026: restored SHA-256 and FNV chains are marked restored.
 - **M8.** The Glimmer swap does not enforce the external engine's context and KV reset duty.
 - **M9 (the rest).** A crash between two pillar files can still leave some pillars from the new save and some from the old one. Closing that needs a manifest or a generation stamp.
 - **M10.** Some non-pillar outputs are still written directly, without a temp file and rename.

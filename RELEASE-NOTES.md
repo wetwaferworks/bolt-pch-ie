@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Fixes from the December 30, 2026 code review
+
+- Saved selves reopen after a crash while opening a new sitting, and a retry after a failed save keeps the last committed recovery copy.
+- Windows anchor locks are removed when released.
+- Restored SHA-256 and FNV chains are marked restored.
+- When no plan is found, a bounded fallback plan is still proposed.
+- Engine and MCP calls have deadlines and output limits, so a hung or flooding peer cannot hold the conversation.
+- Pillar loads are all or nothing, pillar files are size-limited, and avatar saves are crash-safe.
+- Text files, including byte-exact test fixtures, check out with LF on Windows.
+
 ### Security fixes from Elfie's code review of the C port (7 December 2026)
 
 Elfie reviewed the pure C port at `5b6ca9a`. The review is in [docs/reviews/CODE-REVIEW-2026-12-07.md](docs/reviews/CODE-REVIEW-2026-12-07.md). These notes cover what the fixes change for you. The full list, with commit hashes, is in [CHANGELOG.md](CHANGELOG.md).
@@ -22,7 +32,7 @@ The pet session journal now has a load-completion entry for each switch and no l
 
 ### Open
 
-- **M5.** A restored SHA-256 or FNV chain is not marked as restored.
+- **M5.** Closed December 30, 2026: restored chains are marked restored.
 - **M8.** The external engine's context and KV reset on a Glimmer swap is a stated duty, not an enforced one.
 - **M9 (the rest).** The five pillar files are saved one file at a time, so a crash between files can leave a mix of old and new pillars.
 - **M10.** Some non-pillar outputs are still written directly.

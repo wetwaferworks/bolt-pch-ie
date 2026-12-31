@@ -7,6 +7,11 @@ ORIG_SRC ?= src-orig
 CPPFLAGS = -Iinclude -Isrc/ternary -Ithird_party/monocypher $(EXTRA_CPPFLAGS)
 # The build directory carries one generated header (pchie_build_id.h, P1 build identity).
 CPPFLAGS += -I$(BUILD)
+# Windows stat and file offsets are 32-bit unless large-file support is requested;
+# a model or journal over 2 GiB otherwise looks missing.
+ifneq ($(OS),)
+CPPFLAGS += -D_FILE_OFFSET_BITS=64
+endif
 OPENMP ?= 0
 CFLAGS = -std=c11 -Wall -Wextra -Werror -O2 -ffp-contract=off -fno-fast-math
 # Deterministic math: no libm builtins contracted or swapped, no x87 excess precision. pc_math is bit-identical
@@ -39,7 +44,7 @@ OBJ = $(patsubst %.c,$(BUILD)/%.o,$(SRC)) $(CUDA_OBJ)
 TOOLS = pchie_generate_c pchie_cuda_gate_c pchie_hemispheres_synthetic make_g4_fixture pchie_hemispheres_c make_synthetic pchie_ternary_convert pchie_ternary_pack pchie_write_l6_stubs pchie_visnav_extract pc_math_proof pchie_tesla_watcher pchie_anchor pchie_ternary_measure pchie_neml pchie_plug_server pchie_research_tool pchie_pet pchie_playground pchie_manifest_check pchie_receipt pchie_verify
 .PHONY: all test clean windows scan fuzz-smoke mcp-test g4-fidelity-test visnav-oracle-test
 TESTS = cuda_lane_emu g4_dump g4_fidelity hemi_set_fuzz ternary_manifest_fuzz test_hemispheres parity_hemi_dump test_e2e
-CORE_TESTS = test_ternary test_ternary_research test_det_math test_pc_math test_kernels test_crypto_util test_ratchet_chain test_hash_chain test_threadpool test_cuda_limits test_search_rules test_strict_standin_gate test_pch_gate test_join_order test_htn_domain test_htn_planner test_rl_flags test_minijson_limits test_gguf_types test_spine test_harness_eval test_research test_trace_grader test_stageb_door test_rl_contract test_rl_run_compare test_neml test_visnav_pure test_rl_l1l2 test_interleave_vision test_metacognate test_interleave_text test_pillars test_nq2_stream test_feed_pack test_state_table test_u8_seat_guard test_glimmer_argv test_pet_verify_cache test_glimmer_kv_reused test_pet_session test_pet_engine_setup test_pet_modes test_pet_emotion_probe test_speaker_tag test_reflect test_dream test_dream_provenance test_body test_event_ledger test_kv_ownership test_run_manifest test_receipt test_chain_restore test_kv_fault_injection test_anchor_recovery test_c1_integration test_c1_refinements
+CORE_TESTS = test_ternary test_ternary_research test_det_math test_pc_math test_kernels test_crypto_util test_ratchet_chain test_hash_chain test_threadpool test_cuda_limits test_search_rules test_strict_standin_gate test_pch_gate test_join_order test_htn_domain test_htn_planner test_rl_flags test_minijson_limits test_gguf_types test_spine test_harness_eval test_research test_trace_grader test_stageb_door test_rl_contract test_rl_run_compare test_neml test_visnav_pure test_rl_l1l2 test_interleave_vision test_metacognate test_interleave_text test_pillars test_nq2_stream test_feed_pack test_state_table test_u8_seat_guard test_glimmer_argv test_pet_verify_cache test_glimmer_kv_reused test_pet_session test_pet_engine_setup test_pet_modes test_pet_emotion_probe test_speaker_tag test_reflect test_dream test_dream_provenance test_body test_event_ledger test_kv_ownership test_run_manifest test_receipt test_chain_restore test_kv_fault_injection test_anchor_recovery test_c1_integration test_c1_refinements test_review_fixes test_ternary_convert test_anchor_lock_release
 TESTS += $(CORE_TESTS) test_mcp_stdio test_tesla_stream test_anchor_unit test_anchor_verifier
 # PCHIE audit fixes round regression fixtures (audit/PCHIE-AUDIT-FINDINGS-REGISTER.md):
 # one fixture per fixed finding or tight cluster, each failing on the unmodified
@@ -82,7 +87,7 @@ $(BUILD)/pchie_config.stamp: FORCE
 	@{ printf 'CC=%s\n' '$(CC)'; \
 	  printf 'COMPILER=%s\n' "$$($(CC) --version 2>/dev/null | head -n 1)"; \
 	  printf 'CFLAGS=%s\n' '$(CFLAGS)'; \
-	  printf 'CPPFLAGS=%s\n' '$(CPPFLAGS)'; \
+	  printf 'CPPFLAGS=%s\n' '$(subst -I$(BUILD),-I<build>,$(CPPFLAGS))'; \
 	  printf 'OPENMP=%s\n' '$(OPENMP)'; \
 	  printf 'CUDA=%s\n' '$(CUDA)'; \
 	  printf 'COMMIT=%s\n' "$$(git rev-parse HEAD 2>/dev/null || echo unknown)"; \
@@ -96,7 +101,7 @@ $(BUILD)/pchie_build_id.h: $(TREE_HASH_INPUTS) $(BUILD)/pchie_config.stamp
 	  printf '#define PCHIE_BUILD_COMMIT_STR "%s"\n' "$$( git rev-parse HEAD 2>/dev/null || echo unknown )"; \
 	  printf '#define PCHIE_BUILD_DIRTY_INT %s\n' "$$( if git status --porcelain 2>/dev/null | grep -q .; then echo 1; else echo 0; fi )"; \
 	  printf '#define PCHIE_BUILD_COMPILER_STR "%s"\n' "$$( $(CC) --version 2>/dev/null | head -n 1 | sed 's/[\\"]/\\&/g' )"; \
-	  printf '#define PCHIE_BUILD_FLAGS_STR "%s"\n' "$(CFLAGS) $(CPPFLAGS)"; \
+	  printf '#define PCHIE_BUILD_FLAGS_STR "%s"\n' "$(CFLAGS) $(subst -I$(BUILD),-I<build>,$(CPPFLAGS))"; \
 	 } > $@.tmp
 	@cmp -s $@.tmp $@ 2>/dev/null || mv $@.tmp $@; rm -f $@.tmp
 $(BUILD)/src/core/run_manifest.o: $(BUILD)/pchie_build_id.h
@@ -120,7 +125,7 @@ $(BUILD)/parity_hemi_dump: tests/parity_hemi_dump.c tests/test_util.c $(BUILD)/l
 test: all fuzz-smoke g4-test lane-test hemi-g4-test peachy-test core-test visnav-oracle-test fix-test mcp-test model-test thread-gate
 	$(BUILD)/test_hemispheres $(abspath $(BUILD)/test_hemispheres)
 	$(BUILD)/parity_hemi_dump > $(BUILD)/hemi_dump.txt
-	cd $(BUILD) && sha256sum -c ../tests/golden/hemi_dump.sha256
+	cd $(BUILD) && sha256sum -c $(CURDIR)/tests/golden/hemi_dump.sha256
 	if [ "$(MJ_HEMI)" = none ]; then echo "test_e2e SKIPPED (MJ_HEMI=none: no mj_hemi gate available)"; else $(BUILD)/test_e2e $(abspath $(BUILD)/pchie_hemispheres_synthetic) $(abspath $(BUILD)/make_synthetic) $(MJ_HEMI); fi
 windows:
 	@mkdir -p build-win
@@ -152,7 +157,7 @@ fix-test: $(addprefix $(BUILD)/,$(FIX_TESTS))
 # explicitly on every run; core-test keeps the in-tree half of the check
 # (test_visnav_pure against its golden stdout), which needs no external source.
 core-test: $(addprefix $(BUILD)/,$(CORE_TESTS)) $(BUILD)/test_tesla_stream $(BUILD)/pchie_tesla_watcher$(EXE) $(BUILD)/test_anchor_unit $(BUILD)/test_anchor_verifier $(BUILD)/pchie_anchor$(EXE) $(BUILD)/pchie_ternary_measure$(EXE) $(BUILD)/pchie_neml$(EXE) $(BUILD)/pchie_plug_server$(EXE) $(BUILD)/pchie_research_tool$(EXE)
-	@for t in $(CORE_TESTS); do $(BUILD)/$$t > $(BUILD)/$$t.log 2>&1 || { cat $(BUILD)/$$t.log; echo "$$t FAILED"; exit 1; }; tail -n 1 $(BUILD)/$$t.log; done
+	@for t in $(CORE_TESTS); do a=""; if [ "$$t" = test_research ]; then mkdir -p $(BUILD)/core-research; a="--dir $(BUILD)/core-research"; fi; $(BUILD)/$$t $$a > $(BUILD)/$$t.log 2>&1 || { cat $(BUILD)/$$t.log; echo "$$t FAILED"; exit 1; }; tail -n 1 $(BUILD)/$$t.log; done
 	@$(BUILD)/test_tesla_stream --watcher $(BUILD)/pchie_tesla_watcher$(EXE) > $(BUILD)/test_tesla_stream.log 2>&1 || { cat $(BUILD)/test_tesla_stream.log; echo "test_tesla_stream FAILED"; exit 1; }; tail -n 1 $(BUILD)/test_tesla_stream.log
 	@$(BUILD)/test_anchor_unit > $(BUILD)/test_anchor_unit.log 2>&1 || { cat $(BUILD)/test_anchor_unit.log; echo "test_anchor_unit FAILED"; exit 1; }; tail -n 1 $(BUILD)/test_anchor_unit.log
 	@rm -rf $(BUILD)/anchor-verifier-tmp; $(BUILD)/test_anchor_verifier $(BUILD)/anchor-verifier-tmp tests/golden/anchor_policy $(BUILD)/pchie_anchor$(EXE) > $(BUILD)/test_anchor_verifier.log 2>&1 || { cat $(BUILD)/test_anchor_verifier.log; echo "test_anchor_verifier FAILED"; exit 1; }; tail -n 1 $(BUILD)/test_anchor_verifier.log
@@ -240,7 +245,7 @@ g4-test: $(BUILD)/g4_dump$(EXE) $(BUILD)/make_g4_fixture$(EXE) $(BUILD)/pchie_ge
 	$(BUILD)/g4_dump $(BUILD)/g4/tiny.gguf 4 > $(BUILD)/g4_dump.txt
 	$(BUILD)/g4_dump $(BUILD)/g4/tiny-bos.gguf 1 > $(BUILD)/g4_bos.txt
 	$(BUILD)/g4_dump $(BUILD)/g4/tiny.gguf 2 $(G4_MUTS) > $(BUILD)/g4_load.txt
-	cd $(BUILD) && sha256sum -c ../tests/golden/g4_dump.sha256
+	cd $(BUILD) && sha256sum -c $(CURDIR)/tests/golden/g4_dump.sha256
 	@fail=0; while IFS='|' read -r t n m p h; do \
 	  got=$$($(BUILD)/pchie_generate_c $(BUILD)/g4/tiny.gguf $$t $$n $$m "$$p" 2>&1 | grep -o 'run hash=0x[0-9A-F]*'); \
 	  if [ "$$got" != "$$h" ]; then echo "g4 generate MISMATCH t=$$t n=$$n $$m '$$p': $$got vs $$h"; fail=1; fi; \
@@ -277,7 +282,7 @@ ifeq ($(MJ_HEMI),none)
 else
 	cd $(BUILD)/hg4 && $(abspath $(BUILD))/pchie_hemispheres_c --backend c run --gguf hemi.gguf --ternary tern --mjolnir $(MJ_HEMI) --tail-from 3 --train-mazes 3 --holdout-mazes 4 --threads 4 --save-model --data DATA | grep -v -e 'tok/s' -e '^model work: ' > ../hemi_g4_run.txt
 	cd $(BUILD)/hg4/DATA && find . -type f ! -name hemispheres.mjl | LC_ALL=C sort | xargs sha256sum > ../../hemi_g4_files.txt
-	cd $(BUILD) && sha256sum -c ../tests/golden/hemi_g4.sha256
+	cd $(BUILD) && sha256sum -c $(CURDIR)/tests/golden/hemi_g4.sha256
 endif
 
 # Thread-count hash gate: the same outputs must hash identically at 1, 4 and 8 threads.
