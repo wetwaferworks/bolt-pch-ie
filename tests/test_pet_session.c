@@ -30,6 +30,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 static int g_fail = 0;
 static void check(bool ok, const char *what)
@@ -256,10 +261,25 @@ static void clean_dir(const char *dir)
 		remove(p);
 	}
 	snprintf(p, sizeof p, "%s/prev-gen", dir);
-	remove(p);
+	rmdir(p); /* remove() cannot remove a folder on Windows */
 }
 
 static void clean_self(void) { clean_dir(SELF); }
+
+/* Remove the retained generation folder, so a self looks like one saved before checkpoints. */
+static void clean_prev_gen(const char *dir)
+{
+	static const char *const names[] = {"personality.pchie", "preferences.pchie", "memory.pchie", "mood.pchie",
+										"emotion.pchie"};
+	char p[256];
+	for(size_t i = 0; i < sizeof names / sizeof names[0]; ++i)
+	{
+		snprintf(p, sizeof p, "%s/prev-gen/%s", dir, names[i]);
+		remove(p);
+	}
+	snprintf(p, sizeof p, "%s/prev-gen", dir);
+	rmdir(p); /* remove() cannot remove a folder on Windows */
+}
 
 static bool open_seated(pchie_pet_session *ps, stub_t **left, pchie_err *err)
 {
@@ -402,9 +422,137 @@ static bool append_fragment(const char *path, const char *text)
 #define G_SIT1_HEAD "1c31e84b5747c6327fc5b3699fb5af0b84ea4b15a7d0164a6037aff464a38eaf"
 #define G_SIT2_STATE "de11bd2a8cb239405c0e515e3795457f9e2acf9ec6cb7279e2d1e92c901dd21f"
 
+
+/* Test output goes to a private temporary folder, not the working directory, so a run
+ * leaves the source tree clean. */
+static bool enter_scratch_dir(const char *name)
+{
+	char dir[1024];
+#ifdef _WIN32
+	const char *base = getenv("TEMP");
+	if(!base || !*base) base = ".";
+	const int n = snprintf(dir, sizeof dir, "%s\\%s-%lu", base, name, (unsigned long)GetCurrentProcessId());
+	if(n <= 0 || (size_t)n >= sizeof dir) return false;
+	CreateDirectoryA(dir, NULL);
+	return SetCurrentDirectoryA(dir) != 0;
+#else
+	const char *base = getenv("TMPDIR");
+	if(!base || !*base) base = "/tmp";
+	const int n = snprintf(dir, sizeof dir, "%s/%s-%lu", base, name, (unsigned long)getpid());
+	if(n <= 0 || (size_t)n >= sizeof dir) return false;
+	mkdir(dir, 0700);
+	return chdir(dir) == 0;
+#endif
+}
+
+/* ---- crash-injection recovery (Dec 30, 2026 review, P1 items 2 and 3) ----
+ * The child modes run this same program again with an injection point set, so the
+ * parent sees exactly what a power loss or a failed checkpoint leaves on disk. */
+static void set_env(const char *name, const char *value)
+{
+#ifdef _WIN32
+	_putenv_s(name, value ? value : "");
+#else
+	if(value) setenv(name, value, 1);
+	else unsetenv(name);
+#endif
+}
+
+static int run_child(const char *exe, const char *mode, const char *dir, const char *crash, const char *fail)
+{
+	set_env("PCHIE_PET_CRASH_AT", crash);
+	set_env("PCHIE_PET_FAIL_AT", fail);
+	char cmd[2048];
+#ifdef _WIN32
+	snprintf(cmd, sizeof cmd, "\"\"%s\" %s \"%s\"\"", exe, mode, dir);
+#else
+	snprintf(cmd, sizeof cmd, "'%s' %s '%s'", exe, mode, dir);
+#endif
+	const int rc = system(cmd);
+	set_env("PCHIE_PET_CRASH_AT", NULL);
+	set_env("PCHIE_PET_FAIL_AT", NULL);
+#ifdef _WIN32
+	return rc;
+#else
+	return rc == -1 ? -1 : (rc >> 8) & 0xff;
+#endif
+}
+
+static int child_mode(const char *mode, const char *dir)
+{
+	pchie_err err;
+	pchie_err_clear(&err);
+	static pchie_pet_session c;
+	if(!write_pack(PACK8, 8) || !open_seated(&c, NULL, &err)) return 3;
+	if(strcmp(mode, "--child-open") == 0)
+	{
+		/* Opens the next sitting; with PCHIE_PET_CRASH_AT=after-sitting it stops between
+		 * the sitting record and the checkpoint. */
+		return pchie_pet_session_load_self(&c, dir, NULL, &err) ? 0 : 4;
+	}
+	if(strcmp(mode, "--child-fail-save") == 0)
+	{
+		/* A turn whose checkpoint write fails, then a second turn, then a crash after
+		 * that turn saved its pillars but before its checkpoint. */
+		if(!pchie_pet_session_load_self(&c, dir, NULL, &err)) return 4;
+		const bool first = pchie_pet_session_turn(&c, PCHIE_IV_LEFT, "first turn, checkpoint fails", NULL, &err);
+		set_env("PCHIE_PET_FAIL_AT", NULL);
+		if(first) return 5; /* the injected failure did not happen */
+		set_env("PCHIE_PET_CRASH_AT", "after-pillars");
+		pchie_pet_session_turn(&c, PCHIE_IV_RIGHT, "second turn, crash before checkpoint", NULL, &err);
+		return 6; /* the crash did not happen */
+	}
+	return 2;
+}
+
+static void recovery_tests(const char *exe)
+{
+	pchie_err err;
+	const char *dir = "pet-session-recovery";
+	{
+		clean_dir(dir);
+		static pchie_pet_session s1;
+		pchie_err_clear(&err);
+		check(open_seated(&s1, NULL, &err) && pchie_pet_session_load_self(&s1, dir, "a test persona", &err) &&
+				  pchie_pet_session_turn(&s1, PCHIE_IV_LEFT, "sitting one", NULL, &err),
+			  "recovery: sitting 1 opens, talks and is saved");
+		pchie_pet_session_close(&s1);
+		const int rc = run_child(exe, "--child-open", dir, "after-sitting", NULL);
+		check(rc == 86, "recovery: the child stops right after writing the new sitting record");
+		static pchie_pet_session s2;
+		pchie_err_clear(&err);
+		const bool opened = open_seated(&s2, NULL, &err) && pchie_pet_session_load_self(&s2, dir, NULL, &err);
+		if(!opened) printf("    reopen error: %s\n", err.msg);
+		check(opened, "recovery: a crash while opening a new sitting leaves the self openable");
+		check(opened && pchie_pet_session_shown(&s2)->sitting >= 2, "recovery: the reopened self starts a new sitting");
+		check(opened && pchie_pet_session_turn(&s2, PCHIE_IV_LEFT, "after the crash", NULL, &err),
+			  "recovery: the reopened self can talk and save");
+		pchie_pet_session_close(&s2);
+	}
+	{
+		const char *dir2 = "pet-session-recovery2";
+		clean_dir(dir2);
+		static pchie_pet_session t1;
+		pchie_err_clear(&err);
+		check(open_seated(&t1, NULL, &err) && pchie_pet_session_load_self(&t1, dir2, "a test persona", &err) &&
+				  pchie_pet_session_turn(&t1, PCHIE_IV_LEFT, "committed turn", NULL, &err),
+			  "recovery: a committed sitting is saved");
+		pchie_pet_session_close(&t1);
+		const int rc = run_child(exe, "--child-fail-save", dir2, NULL, "checkpoint");
+		check(rc == 86, "recovery: the child fails one checkpoint, retries, and stops before the next checkpoint");
+		static pchie_pet_session t2;
+		pchie_err_clear(&err);
+		const bool opened = open_seated(&t2, NULL, &err) && pchie_pet_session_load_self(&t2, dir2, NULL, &err);
+		if(!opened) printf("    reopen error: %s\n", err.msg);
+		check(opened, "recovery: a retry after a failed save keeps the last committed recovery copy");
+		pchie_pet_session_close(&t2);
+	}
+}
 int main(int argc, char **argv)
 {
+	if(argc == 3 && strncmp(argv[1], "--child-", 8) == 0) return child_mode(argv[1], argv[2]);
 	if(argc == 3 && strcmp(argv[1], "--write-pack") == 0) return write_pack(argv[2], 8) ? 0 : 1;
+	check(enter_scratch_dir("pchie-test-pet-session"), "test output goes to a private temporary folder");
 	check(write_pack(PACK8, 8) && write_pack(PACK4, 4), "synthetic U8 and U4 packs written");
 	pchie_err err;
 	pchie_err_clear(&err);
@@ -726,9 +874,11 @@ int main(int argc, char **argv)
 			  "fail closed: with the file readable again the self links as sitting 2, untouched");
 		pchie_pet_session_close(&v3);
 
-		/* A self saved before checkpoints existed: no manifest, the sitting record alone. */
+		/* A self saved before checkpoints existed: no manifest, the sitting record alone,
+		 * and no retained generation (prev-gen/ arrived with the checkpoint). */
 		dir_path(p1, sizeof p1, SELF4, "checkpoint.pchie");
 		remove(p1);
+		clean_prev_gen(SELF4);
 		static pchie_pet_session v4;
 		pchie_err_clear(&err);
 		check(open_seated(&v4, NULL, &err) && pchie_pet_session_load_self(&v4, SELF4, NULL, &err),
@@ -741,6 +891,7 @@ int main(int argc, char **argv)
 		 * its sitting record, the state that used to brick the load. */
 		dir_path(p1, sizeof p1, SELF4, "checkpoint.pchie");
 		remove(p1); /* sitting 3's refresh wrote one; a legacy self has none */
+		clean_prev_gen(SELF4);
 		static pchie_pet_session v5;
 		pchie_err_clear(&err);
 		check(open_seated(&v5, NULL, &err) && pchie_pet_session_load_self(&v5, SELF4, NULL, &err),
@@ -754,6 +905,7 @@ int main(int argc, char **argv)
 		pchie_pet_session_close(&v5);
 		dir_path(p1, sizeof p1, SELF4, "checkpoint.pchie");
 		remove(p1);
+		clean_prev_gen(SELF4);
 		dir_path(p1, sizeof p1, SELF4, "sitting.pchie");
 		check(copy_file(p2, p1), "legacy torn: the sitting record is rolled back behind the journal");
 		remove(p2);
@@ -813,5 +965,6 @@ int main(int argc, char **argv)
 
 	if(g_fail) printf("last error: %s\n", err.msg);
 	printf("[PET-SESSION] %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+	recovery_tests(argv[0]);
 	return g_fail ? 1 : 0;
 }

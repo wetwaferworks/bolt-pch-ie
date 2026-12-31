@@ -17,9 +17,23 @@
 #else
 #include <fcntl.h>
 #include <sys/file.h>
-#include <sys/stat.h>
 #include <unistd.h>
 #endif
+#include <sys/stat.h>
+
+/* Crash and fault injection for the recovery tests (Dec 30, 2026 review). Both are
+ * inert unless the environment names a point: PCHIE_PET_CRASH_AT ends the process
+ * at that point, exactly as a power loss would, and PCHIE_PET_FAIL_AT makes the
+ * named write fail once. */
+static bool inject_at(const char *var, const char *point)
+{
+	const char *want = getenv(var);
+	return want && strcmp(want, point) == 0;
+}
+static void crash_at(const char *point)
+{
+	if(inject_at("PCHIE_PET_CRASH_AT", point)) _exit(86);
+}
 
 static const char DEFAULT_PERSONA[] = "You are a small, friendly Tensor Pet. Reply in one short sentence.";
 static const char SITTING_FILE[] = "sitting.pchie";
@@ -252,7 +266,10 @@ static bool journal_path(const pchie_pet_session *ps, uint64_t sitting, char *ou
 /* ---- persistence state that has no home in the public struct ----
  * The writer lock, the committed generation and the journal flush watermark,
  * keyed by session pointer (a session must not move in memory anyway: the
- * journal observer keeps a pointer into it). One slot per live session. */
+ * journal observer keeps a pointer into it). One slot per live session.
+ * The slot list and the temp-name counter are not synchronized: sessions are
+ * driven from one coordinator thread, and must not be opened, saved or closed
+ * from two threads at once. */
 typedef struct persist_slot
 {
 	const pchie_pet_session *ps;
@@ -353,6 +370,8 @@ static bool acquire_writer(pchie_pet_session *ps, persist_slot *slot, pchie_err 
 static const char *const PILLAR_FILES[PCHIE_PILLAR_COUNT] = {"personality.pchie", "preferences.pchie", "memory.pchie",
 															 "mood.pchie", "emotion.pchie"};
 static const char PREV_GEN_DIR[] = "prev-gen";
+static bool read_checkpoint(const char *dir, bool *present, uint64_t *generation, uint64_t *sitting, uint8_t head[32],
+							size_t *records, uint8_t pillars[32], pchie_err *err);
 
 /* SHA-256 over the five pillar files of dir, each framed by its byte length
  * (a missing file hashes as a sentinel length). A file that is there but
@@ -383,7 +402,12 @@ static bool pillars_digest(const char *dir, uint8_t out[32], pchie_err *err)
 			continue;
 		}
 		bool ok = fseek(f, 0, SEEK_END) == 0;
-		const long size = ok ? ftell(f) : -1;
+		/* 64-bit offsets: long is 32 bits on Windows, so ftell fails past 2 GiB. */
+#if defined(_WIN32)
+		const long long size = ok ? _ftelli64(f) : -1;
+#else
+		const long long size = ok ? (long long)ftell(f) : -1;
+#endif
 		ok = ok && size >= 0 && fseek(f, 0, SEEK_SET) == 0;
 		if(ok)
 		{
@@ -393,17 +417,17 @@ static bool pillars_digest(const char *dir, uint8_t out[32], pchie_err *err)
 				frame[k] = (uint8_t)(v >> (56 - 8 * k));
 			pchie_sha256_update(&s, frame, 8);
 			uint8_t buf[8192];
-			long left = size;
+			long long left = size;
 			while(ok && left > 0)
 			{
-				const size_t want = left > (long)sizeof buf ? sizeof buf : (size_t)left;
+				const size_t want = left > (long long)sizeof buf ? sizeof buf : (size_t)left;
 				const size_t got = fread(buf, 1, want, f);
 				if(got == 0)
 					ok = false;
 				else
 				{
 					pchie_sha256_update(&s, buf, got);
-					left -= (long)got;
+					left -= (long long)got;
 				}
 			}
 		}
@@ -418,11 +442,19 @@ static bool pillars_digest(const char *dir, uint8_t out[32], pchie_err *err)
 	return true;
 }
 
+/* Copy one file durably: the bytes go to a unique sibling temp file, are synced,
+ * and only then replace the target, so a crash mid-copy leaves the old copy whole. */
 static bool copy_path(const char *from, const char *to)
 {
 	FILE *a = fopen(from, "rb");
 	if(!a) return false;
-	FILE *b = fopen(to, "wb");
+	char tmp[1200];
+	if(!tmp_name(to, tmp, sizeof tmp))
+	{
+		fclose(a);
+		return false;
+	}
+	FILE *b = fopen(tmp, "wb");
 	if(!b)
 	{
 		fclose(a);
@@ -441,11 +473,41 @@ static bool copy_path(const char *from, const char *to)
 	if(ok) ok = flush_durable(b);
 	ok = fclose(b) == 0 && ok;
 	fclose(a);
+	if(ok) ok = replace_file(tmp, to);
+	if(!ok) remove(tmp);
 	return ok;
 }
 
+/* True when path names an existing folder. */
+static bool dir_exists(const char *path)
+{
+	struct stat st;
+	return stat(path, &st) == 0 && (st.st_mode & S_IFMT) == S_IFDIR;
+}
+
+/* Sync the retained generation's folder after its files were replaced. */
+static bool sync_dir(const char *dir)
+{
+#if !defined(_WIN32)
+	const int fd = open(dir, O_RDONLY);
+	if(fd < 0) return false;
+	const bool ok = fsync(fd) == 0;
+	close(fd);
+	return ok;
+#else
+	(void)dir;
+	return true;
+#endif
+}
+
 /* Retain the pillars exactly as they stand (the last committed generation)
- * in prev-gen/, before a turn saves over them. */
+ * in prev-gen/, before a turn saves over them.
+ * The live files are the last committed generation only while no save is
+ * outstanding. After a save whose checkpoint did not land, they hold the
+ * uncommitted (or, after a failed save, mixed) state, and the committed
+ * generation survives only in prev-gen/. Copying the live files over it then
+ * would destroy the one copy a later crash can roll back to, so when a
+ * checkpoint exists and the live files do not match it, prev-gen/ is kept. */
 static bool snapshot_pillars(pchie_pet_session *ps, pchie_err *err)
 {
 	char dir[1100];
@@ -453,6 +515,18 @@ static bool snapshot_pillars(pchie_pet_session *ps, pchie_err *err)
 	{
 		if(err) pchie_err_set(err, "pet session: self folder path too long");
 		return false;
+	}
+	{
+		bool ck_present = false;
+		uint64_t gen = 0, sitting = 0;
+		size_t records = 0;
+		uint8_t head[32], ck_pillars[32], live[32];
+		if(!read_checkpoint(ps->self_dir, &ck_present, &gen, &sitting, head, &records, ck_pillars, err)) return false;
+		if(ck_present)
+		{
+			if(!pillars_digest(ps->self_dir, live, err)) return false;
+			if(memcmp(live, ck_pillars, 32) != 0) return true; /* prev-gen/ still holds the committed generation */
+		}
 	}
 	make_dir(dir);
 	for(size_t i = 0; i < PCHIE_PILLAR_COUNT; ++i)
@@ -482,6 +556,11 @@ static bool snapshot_pillars(pchie_pet_session *ps, pchie_err *err)
 			if(err) pchie_err_set(err, "pet session: could not retain the current pillars in %s", dir);
 			return false;
 		}
+	}
+	if(!sync_dir(dir))
+	{
+		if(err) pchie_err_set(err, "pet session: could not sync the retained generation in %s", dir);
+		return false;
 	}
 	return true;
 }
@@ -544,6 +623,33 @@ static bool restore_pillars(pchie_pet_session *ps, const uint8_t want[32], pchie
 			pchie_err_set(
 				err, "pet session: the restored pillars still do not match the committed checkpoint; refusing to load");
 		return false;
+	}
+	return true;
+}
+
+/* True when every pillar file on disk holds exactly the live pillar state, compared by
+ * the same canonical digest the pillar module computes for each pillar. */
+static bool live_pillars_on_disk(pchie_pet_session *ps)
+{
+	for(int k = 0; k < PCHIE_PILLAR_COUNT; ++k)
+	{
+		char path[1100];
+		if(!path_join(path, sizeof path, ps->self_dir, PILLAR_FILES[k])) return false;
+		FILE *f = fopen(path, "rb");
+		if(!f) return false;
+		pchie_sha256_ctx c;
+		pchie_sha256_init(&c);
+		uint8_t buf[8192], filed[32], live[32];
+		size_t n;
+		bool ok = true;
+		while((n = fread(buf, 1, sizeof buf, f)) > 0)
+			pchie_sha256_update(&c, buf, n);
+		if(ferror(f)) ok = false;
+		fclose(f);
+		if(!ok) return false;
+		pchie_sha256_final(&c, filed);
+		pchie_pillars_digest(ps->pp, (pchie_pillar_kind)k, live);
+		if(memcmp(filed, live, 32) != 0) return false;
 	}
 	return true;
 }
@@ -641,7 +747,13 @@ static bool write_checkpoint(pchie_pet_session *ps, persist_slot *slot, pchie_er
 	const uint64_t generation = (slot ? slot->generation : 0) + 1;
 	char text[512];
 	checkpoint_text(text, sizeof text, generation, ps->sitting, ps->shown.head, ps->shown.records, digest);
+	if(ps->turns > 0 && inject_at("PCHIE_PET_FAIL_AT", "checkpoint"))
+	{
+		if(err) pchie_err_set(err, "pet session: could not replace %s", path);
+		return false;
+	}
 	if(!write_atomic_text(path, text, err)) return false;
+	crash_at("after-checkpoint");
 	if(slot)
 	{
 		slot->generation = generation;
@@ -667,7 +779,11 @@ static bool file_size(const char *path, uint64_t *size, bool *exists)
 	FILE *f = fopen(path, "rb");
 	if(!f) return errno == ENOENT;
 	bool ok = fseek(f, 0, SEEK_END) == 0;
-	const long end = ok ? ftell(f) : -1;
+#if defined(_WIN32)
+	const long long end = ok ? _ftelli64(f) : -1;
+#else
+	const long long end = ok ? (long long)ftell(f) : -1;
+#endif
 	ok = ok && end >= 0;
 	fclose(f);
 	if(!ok) return false;
@@ -1436,7 +1552,16 @@ bool pchie_pet_session_refresh(pchie_pet_session *ps, pchie_err *err)
 		if(err) pchie_err_set(err, "pet session: out of memory");
 		return false;
 	}
-	if(!slot->pillars_staged)
+	/* Always write the current pillar state: a retry after a failed commit may
+	 * follow further in-memory changes, which the earlier staging does not hold.
+	 * snapshot_pillars keeps the committed copy in prev-gen/ when the live files
+	 * are not the committed generation. */
+	/* A turn stages the pillars before it refreshes. If that staging still holds the
+	 * live state, it is not written again (which would seal five more save records).
+	 * If the pillar state changed after the staging, or the staging belongs to a
+	 * commit that failed, the current state is written now; snapshot_pillars keeps
+	 * the committed copy in prev-gen/ when the live files are not committed. */
+	if(!slot->pillars_staged || !live_pillars_on_disk(ps))
 	{
 		if(!snapshot_pillars(ps, err)) return false;
 		if(!pchie_pillars_save(ps->pp, ps->self_dir, err)) return false;
@@ -1451,6 +1576,7 @@ bool pchie_pet_session_refresh(pchie_pet_session *ps, pchie_err *err)
 	if(!flush_journal(ps, jp, err)) return false;
 	sitting_text(text, sizeof text, ps->sitting, ps->shown.head, ps->shown.records);
 	if(!write_atomic_text(sp, text, err)) return false;
+	crash_at("after-sitting");
 	return write_checkpoint(ps, slot, err);
 }
 
@@ -1470,6 +1596,14 @@ bool pchie_pet_session_load_self(pchie_pet_session *ps, const char *self_dir, co
 		}
 		snprintf(ps->self_dir, sizeof ps->self_dir, "%s", self_dir);
 		make_dir(ps->self_dir);
+	}
+	/* A failed load may be retried (see acquire_writer): drop what the failed
+	 * attempt allocated instead of leaking it. */
+	if(ps->pp)
+	{
+		pchie_metacognate_system_attach_pillars(&ps->sys, NULL);
+		pchie_pillars_free(ps->pp);
+		ps->pp = NULL;
 	}
 	ps->pp = pchie_pillars_new();
 	if(!ps->pp)
@@ -1499,6 +1633,27 @@ bool pchie_pet_session_load_self(pchie_pet_session *ps, const char *self_dir, co
 		if(!read_checkpoint(ps->self_dir, &ck_present, &slot->generation, &ck_sitting, ck_head, &ck_records, ck_pillars,
 							err))
 			return false;
+		if(!ck_present)
+		{
+			/* A self saved before checkpoints existed has no prev-gen/ either. A
+			 * missing checkpoint beside a retained generation means the manifest of
+			 * a current self was lost, so refuse instead of loading by the sitting
+			 * record alone without checking the pillar digest. */
+			char prev_dir[1100];
+			if(!path_join(prev_dir, sizeof prev_dir, ps->self_dir, PREV_GEN_DIR))
+			{
+				if(err) pchie_err_set(err, "pet session: self folder path too long");
+				return false;
+			}
+			if(dir_exists(prev_dir))
+			{
+				if(err)
+					pchie_err_set(err, "pet session: %s is missing but %s is present, so this is not an old save; "
+									   "refusing to load without the commit checkpoint",
+								  CHECKPOINT_FILE, PREV_GEN_DIR);
+				return false;
+			}
+		}
 		bool present = false;
 		uint64_t prev = 0;
 		size_t prev_records = 0;
@@ -1506,6 +1661,11 @@ bool pchie_pet_session_load_self(pchie_pet_session *ps, const char *self_dir, co
 		if(!read_sitting(ps->self_dir, &present, &prev, head, &prev_records, err)) return false;
 		if(ck_present)
 		{
+			/* A crash between the sitting record and the checkpoint leaves the
+			 * sitting record naming the next, uncommitted sitting. The checkpoint
+			 * is the committed generation, so recover from it and open that next
+			 * sitting again. Any other disagreement is refused. */
+			if(present && prev != ck_sitting && prev == ck_sitting + 1) present = false;
 			if(present && prev != ck_sitting)
 			{
 				if(err)
@@ -1565,12 +1725,12 @@ bool pchie_pet_session_load_self(pchie_pet_session *ps, const char *self_dir, co
 				if(!pillars_digest(ps->self_dir, digest, err)) return false;
 				if(memcmp(digest, ck_pillars, 32) != 0 && !restore_pillars(ps, ck_pillars, err)) return false;
 			}
-			if(!pchie_pillars_load_linked(ps->pp, ps->self_dir, head, err)) return false;
+			if(!pchie_pillars_load_linked_as_is(ps->pp, ps->self_dir, head, err)) return false;
 			memcpy(ps->prev_head, head, 32);
 			ps->linked = true;
 			ps->sitting = prev + 1;
 		}
-		else if(!pchie_pillars_load(ps->pp, ps->self_dir, err))
+		else if(!pchie_pillars_load_as_is(ps->pp, ps->self_dir, err))
 		{
 			return false; /* a corrupt pillar fails closed; a missing one loads empty */
 		}
@@ -1657,6 +1817,7 @@ bool pchie_pet_session_turn(pchie_pet_session *ps, int side, const char *line, p
 		 * before this turn's checkpoint lands can roll back to them. */
 		if(!snapshot_pillars(ps, err)) return false;
 		if(!pchie_pillars_save(ps->pp, ps->self_dir, err)) return false;
+		crash_at("after-pillars");
 		persist_slot *slot = slot_for(ps, false);
 		if(slot) slot->pillars_staged = true; /* refresh must not stage them a second time for this commit */
 	}
