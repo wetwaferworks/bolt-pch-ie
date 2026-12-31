@@ -17,16 +17,20 @@
 #define _GNU_SOURCE
 #endif
 #include "pchie_c/anchor.h"
+#include "pchie_c/posix_compat.h"
 #include <errno.h>
 #include <fcntl.h>
+#if defined(_WIN32)
+#include <io.h>
+#endif
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
-#if !defined(_WIN32)
 #include <dirent.h>
+#if !defined(_WIN32)
 #include <signal.h>
 #include <unistd.h>
 #endif
@@ -521,11 +525,6 @@ static int reclaim_lock(const char *path, int allow_unstamped, const char **err)
  * either, and recovery of a torn log refuses as it did before. */
 static bool preserve_torn_log(const char *dir, const char **err)
 {
-#if defined(_WIN32)
-	(void)dir;
-	if(err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_TORN_TAIL_PRESERVATION_IS_NOT;
-	return false;
-#else
 	char lp[1024];
 	snprintf(lp, sizeof lp, "%s/anchors.log", dir);
 	char *raw = NULL;
@@ -574,7 +573,6 @@ static bool preserve_torn_log(const char *dir, const char **err)
 	free(raw);
 	if(!done && err) *err = PCHIE_ANCHOR_ERR_ANCHOR_RECOVERY_REFUSED_CANNOT_CREATE_A_PRESERVED_COPY_OF_THE;
 	return done;
-#endif
 }
 
 bool pchie_anchor_recover(const char *dir,
@@ -641,7 +639,17 @@ bool pchie_anchor_recover(const char *dir,
 		char lp[1024];
 		snprintf(lp, sizeof lp, "%s/anchors.log", dir);
 #if defined(_WIN32)
-		ok = 0; /* torn-tail truncation is not implemented on this platform */
+		{
+			/* _chsize_s is the Windows counterpart of truncate(). */
+			const int fd = _open(lp, _O_WRONLY | _O_BINARY);
+			if(fd < 0) ok = 0;
+			else
+			{
+				if(_chsize_s(fd, (long long)sc.torn_off) != 0) ok = 0;
+				else (void)_commit(fd);
+				_close(fd);
+			}
+		}
 #else
 		if(truncate(lp, (off_t)sc.torn_off) != 0)
 			ok = 0;

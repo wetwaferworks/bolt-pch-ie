@@ -20,9 +20,41 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <io.h>
 #endif
 #include "pchie_c/posix_compat.h"
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
+#define PCHIE_O_BINARY O_BINARY
 
+#if defined(_WIN32)
+/* Open an exclusive new lock file that other processes may still rename or
+ * delete. Recovery quarantines a stale claim by renaming it, and the D-006
+ * checks do the same by hand; the default Windows share mode refuses that
+ * while the handle is open. */
+static int open_lock_excl(const char *path, int flags)
+{
+	(void)flags;
+	HANDLE h = CreateFileA(path, GENERIC_READ | GENERIC_WRITE,
+						   FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, CREATE_NEW,
+						   FILE_ATTRIBUTE_NORMAL, NULL);
+	if(h == INVALID_HANDLE_VALUE)
+	{
+		const DWORD e = GetLastError();
+		errno = (e == ERROR_FILE_EXISTS || e == ERROR_ALREADY_EXISTS) ? EEXIST : EACCES;
+		return -1;
+	}
+	const int fd = _open_osfhandle((intptr_t)h, _O_RDWR | _O_BINARY);
+	if(fd < 0) CloseHandle(h);
+	return fd;
+}
+#else
+static int open_lock_excl(const char *path, int flags)
+{
+	return open(path, flags, 0600);
+}
+#endif
 static const char *seterr(const char **err, const char *m)
 {
 	if(err) *err = m;
@@ -90,7 +122,7 @@ bool pchie_anchor_durable_write(const char *path, const char *data, size_t n, co
 		seterr(err, "write fail");
 		return false;
 	}
-	const int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+	const int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | PCHIE_O_BINARY, 0600);
 	if(fd < 0)
 	{
 		seterr(err, "cannot create temp");
@@ -123,6 +155,24 @@ bool pchie_anchor_durable_write(const char *path, const char *data, size_t n, co
 		parent[pl] = 0;
 		if(slash == path) memcpy(parent, "/", 2);
 	}
+#if defined(_WIN32)
+	/* Windows cannot open a directory with open(); CreateFile with backup semantics can. */
+	HANDLE dh = CreateFileA(parent, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+						   NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+	if(dh == INVALID_HANDLE_VALUE)
+	{
+		seterr(err, "write fail: cannot open parent directory for sync");
+		return false;
+	}
+	const bool dsync_ok = FlushFileBuffers(dh) != 0;
+	CloseHandle(dh);
+	if(!dsync_ok)
+	{
+		seterr(err, "write fail: directory sync failed");
+		return false;
+	}
+	return true;
+#else
 	const int dfd = open(parent, O_RDONLY | O_CLOEXEC);
 	if(dfd < 0)
 	{
@@ -144,6 +194,7 @@ bool pchie_anchor_durable_write(const char *path, const char *data, size_t n, co
 		return false;
 	}
 	return true;
+#endif
 }
 
 bool pchie_anchor_durable_append(const char *path, const char *data, size_t n, const char **err)
@@ -154,7 +205,7 @@ bool pchie_anchor_durable_append(const char *path, const char *data, size_t n, c
 		return false;
 	}
 	if(!data) data = "";
-	const int fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
+	const int fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC | PCHIE_O_BINARY, 0600);
 	if(fd < 0)
 	{
 		seterr(err, "cannot open for append");
@@ -184,7 +235,7 @@ bool pchie_anchor_lock_acquire(pchie_anchor_lock *lk, const char *path, char *er
 	/* Read and write: release reads the stamp back through this same handle to
 	 * prove the claim at the path is still this one. A write-only handle cannot
 	 * be read on Windows, so the lock used to stay behind after release. */
-	const int fd = open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+	const int fd = open_lock_excl(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC | PCHIE_O_BINARY);
 	if(fd < 0)
 	{
 		if(err && err_cap)

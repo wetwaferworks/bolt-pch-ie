@@ -651,7 +651,7 @@ static bool write_text_excl(const char *path, const char *text, bool secret, con
 	 * fopen has no mode argument, so the parameter has no counterpart
 	 * in this branch. */
 	(void)secret;
-	FILE *f = fopen(path, "wx");
+	FILE *f = fopen(path, "wbx");
 	if(!f)
 	{
 		if(err) *err = PCHIE_RECEIPT_ERR_KEY_FILE_CANNOT_CREATE_EXISTS_OR_BAD_PATH;

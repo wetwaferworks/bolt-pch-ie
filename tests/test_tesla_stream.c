@@ -338,7 +338,12 @@ static bool write_text(const char *path, const char *text)
 static int run_watcher_cli(const char *exe, const char *stream)
 {
 	char cmd[1024];
+	#if defined(_WIN32)
+	/* cmd.exe does not treat single quotes as quoting, and /dev/null is not a device here. */
+	snprintf(cmd, sizeof cmd, "cmd /c \"\"%s\" \"%s\" > NUL 2>&1\"", exe, stream);
+#else
 	snprintf(cmd, sizeof cmd, "'%s' '%s' > /dev/null 2>&1", exe, stream);
+#endif
 	const int st = system(cmd);
 #if defined(_WIN32)
 	/* system() already returns the child's exit code on this platform. */

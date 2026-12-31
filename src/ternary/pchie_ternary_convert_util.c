@@ -78,10 +78,10 @@ FILE *ternary_open_file_write_new(const char *path)
 	FILE *file = NULL;
 	if(!path) return NULL;
 #if defined(_WIN32)
-	if(fopen_s(&file, path, "wb") != 0) return NULL;
+	if(fopen_s(&file, path, "wbx") != 0) return NULL;
 	return file;
 #else
-	file = fopen(path, "wb");
+	file = fopen(path, "wbx");
 	return file;
 #endif
 }

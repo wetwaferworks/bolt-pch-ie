@@ -7,8 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#ifndef _WIN32
 #include <dirent.h>
+#ifndef _WIN32
 #include <fcntl.h>
 #include <unistd.h>
 #else
@@ -869,7 +869,6 @@ bool pchie_bundle_adopt_generation2(const char *root,
 }
 int pchie_bundle_orphaned_staging(const char *root)
 {
-#ifndef _WIN32
 	DIR *d = opendir(root);
 	if(!d) return -1;
 	int count = 0;
@@ -878,8 +877,5 @@ int pchie_bundle_orphaned_staging(const char *root)
 		if(strncmp(e->d_name, ".staging-", 9) == 0) ++count;
 	closedir(d);
 	return count;
-#else
-	(void)root;
-	return -1;
-#endif
+
 }

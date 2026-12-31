@@ -330,10 +330,12 @@ bool pchie_neml_writer_acquire(pchie_neml_writer *w, const char *dir, const char
 	path_join(w->path, sizeof w->path, dir, name);
 #ifdef _WIN32
 	int fd = -1;
-	if(_sopen_s(&fd, w->path, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY | _O_NOINHERIT, _SH_DENYNO,
-				_S_IREAD | _S_IWRITE) != 0 ||
-	   fd < 0)
-		return false;
+	HANDLE h = CreateFileA(w->path, GENERIC_READ | GENERIC_WRITE,
+					   FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, CREATE_NEW,
+					   FILE_ATTRIBUTE_NORMAL, NULL);
+	if(h == INVALID_HANDLE_VALUE) return false;
+	fd = _open_osfhandle((intptr_t)h, _O_RDWR | _O_BINARY);
+	if(fd < 0){ CloseHandle(h); return false; }
 	w->fd = fd;
 #else
 	const int fd = open(w->path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
@@ -357,7 +359,22 @@ void pchie_neml_writer_release(pchie_neml_writer *w)
 	 * keeps the plain remove and the residual is recorded in the audit
 	 * fixes report. */
 	bool remove_claim = w->held && w->path[0];
-#ifndef _WIN32
+#if defined(_WIN32)
+	if(remove_claim && w->fd >= 0)
+	{
+		BY_HANDLE_FILE_INFORMATION held_info, path_info;
+		HANDLE held = (HANDLE)_get_osfhandle(w->fd);
+		HANDLE path = CreateFileA(w->path, FILE_READ_ATTRIBUTES,
+							  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+							  FILE_ATTRIBUTE_NORMAL, NULL);
+		remove_claim = held != INVALID_HANDLE_VALUE && path != INVALID_HANDLE_VALUE &&
+					   GetFileInformationByHandle(held, &held_info) && GetFileInformationByHandle(path, &path_info) &&
+					   held_info.dwVolumeSerialNumber == path_info.dwVolumeSerialNumber &&
+					   held_info.nFileIndexHigh == path_info.nFileIndexHigh &&
+					   held_info.nFileIndexLow == path_info.nFileIndexLow;
+		if(path != INVALID_HANDLE_VALUE) CloseHandle(path);
+	}
+#else
 	if(remove_claim && w->fd >= 0)
 	{
 		struct stat held_st;
@@ -403,7 +420,12 @@ bool pchie_neml_write_file_atomic(const char *path, const uint8_t *b, size_t n)
 		remove(tmp);
 		return false;
 	}
+	#if defined(_WIN32)
+	/* Windows rename() will not replace an existing file. */
+	if(MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0)
+#else
 	if(rename(tmp, path) != 0)
+#endif
 	{
 		remove(tmp);
 		return false;

@@ -362,6 +362,7 @@ int main(void)
 			pivots += runs[0].key_events[i].event_type == PCHIE_NEML_FORK_PIVOT;
 			exits += runs[0].key_events[i].event_type == PCHIE_NEML_EXIT_FOUND;
 		}
+		(void)pivots; /* counted for the record; the checks below use the exit events */
 		check(rec.res.reached_exit == (exits == 1) && runs[0].exit_reached == (uint8_t)rec.res.reached_exit,
 			  "ExitFound fires exactly when the exit is reached");
 		check(runs[0].mcts_forks_triggered == (uint16_t)rec.res.neml_forks &&

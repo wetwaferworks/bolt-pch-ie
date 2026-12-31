@@ -10,6 +10,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 static pchie_g4_model M;
 static pchie_thread_pool *POOL;
@@ -82,6 +86,10 @@ static void table_sums(const char *tag, const pchie_kv_pool *p, const pchie_kv_t
 
 int main(int argc, char **argv)
 {
+#if defined(_WIN32)
+	/* Golden checksums are LF. Windows stdout would otherwise write CRLF. */
+	_setmode(_fileno(stdout), _O_BINARY);
+#endif
 	pchie_utf8_args(&argc, &argv);
 	if(argc < 3)
 	{
