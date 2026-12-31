@@ -964,7 +964,7 @@ int main(int argc, char **argv)
 	}
 
 	if(g_fail) printf("last error: %s\n", err.msg);
-	printf("[PET-SESSION] %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
 	recovery_tests(argv[0]);
+	printf("[PET-SESSION] %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
 	return g_fail ? 1 : 0;
 }
