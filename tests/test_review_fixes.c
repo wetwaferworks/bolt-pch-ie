@@ -282,7 +282,7 @@ static bool copy_file(const char *src, const char *dst)
 
 static void pillar_crash_tests(const char *dir)
 {
-	char live[1024], prev[1024], man[1024];
+	char live[2048], prev[2048], man[2048];
 	pchie_err err;
 	pchie_err_clear(&err);
 #ifdef _WIN32
@@ -307,7 +307,7 @@ static void pillar_crash_tests(const char *dir)
 	const char *names[] = {"personality.pchie", "preferences.pchie", "memory.pchie", "mood.pchie", "emotion.pchie"};
 	for(int i = 0; i < 5; ++i)
 	{
-		char src[1024], dst[1024];
+		char src[4096], dst[4096];
 		snprintf(src, sizeof src, "%s/%s", dir, names[i]);
 		snprintf(dst, sizeof dst, "%s/%s", prev, names[i]);
 		FILE *probe = fopen(src, "rb");
@@ -321,7 +321,7 @@ static void pillar_crash_tests(const char *dir)
 	snprintf(prev, sizeof prev, "%s/pillars-prev/personality.pchie", dir);
 	/* Put generation one into the live personality, leaving the other files at generation two. */
 	pchie_pillars *one = pchie_pillars_new();
-	char other[1024];
+	char other[2048];
 	snprintf(other, sizeof other, "%s-one", dir);
 #ifdef _WIN32
 	CreateDirectoryA(other, NULL);
@@ -330,7 +330,7 @@ static void pillar_crash_tests(const char *dir)
 #endif
 	pchie_pillars_amend(one, PCHIE_PILLAR_PERSONALITY, "name", "generation-one", &err);
 	pchie_pillars_save(one, other, &err);
-	char onesrc[1024];
+	char onesrc[4096];
 	snprintf(onesrc, sizeof onesrc, "%s/personality.pchie", other);
 	copy_file(onesrc, live);
 	pchie_pillars *loaded = pchie_pillars_new();
