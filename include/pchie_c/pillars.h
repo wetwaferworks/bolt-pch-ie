@@ -62,6 +62,8 @@
  * Works. Architecture by Jaydee Wetwork. */
 #ifndef PCHIE_C_PILLARS_H
 #define PCHIE_C_PILLARS_H
+/* Largest pillar file a load accepts; a bigger file is refused (Dec 30, 2026 review). */
+#define PCHIE_PILLAR_FILE_MAX (64ul * 1024ul * 1024ul)
 #include "pchie_c/chain.h"
 #include "pchie_c/common.h"
 #include <stdbool.h>
@@ -171,6 +173,10 @@ void pchie_pillars_digest(const pchie_pillars *pp, pchie_pillar_kind kind, uint8
  * as an empty pillar). Round-trip is byte-exact. */
 bool pchie_pillars_save(pchie_pillars *pp, const char *dir, pchie_err *err);
 bool pchie_pillars_load(pchie_pillars *pp, const char *dir, pchie_err *err);
+/* Loads without consulting pillars.manifest: for the pet session, whose checkpoint
+ * has already settled which generation the files on disk belong to. */
+bool pchie_pillars_load_as_is(pchie_pillars *pp, const char *dir, pchie_err *err);
+bool pchie_pillars_load_linked_as_is(pchie_pillars *pp, const char *dir, const uint8_t prev_head[32], pchie_err *err);
 /* A LINKED load, for a new sitting of the same self (Tensor Pets, Dec 6, 2026): the same
  * parse as pchie_pillars_load, but every pillar seals its PCHIE_PILLAR_EV_LOAD record, a
  * missing file included (count 0), and each record carries the previous sitting's final

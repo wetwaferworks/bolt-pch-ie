@@ -9,9 +9,18 @@
 #include "pchie_c/pillars.h"
 #include "pchie_c/sha256.h"
 #include <errno.h>
+#include <stdint.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <process.h>
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#include <sys/types.h>
+#endif
 #if defined(_WIN32)
 #include <io.h>
 #include <windows.h>
@@ -37,6 +46,7 @@ struct pchie_pillars
 {
 	pillar_set sets[PCHIE_PILLAR_COUNT];
 	pchie_hash_chain *journal; /* bound chain, or NULL */
+	unsigned mem_next; /* next memory id, or 0 when it must be counted again */
 };
 
 static const char *const PILLAR_NAMES[PCHIE_PILLAR_COUNT] = {"PERSONALITY", "PREFERENCES", "MEMORY", "MOOD", "EMOTION"};
@@ -135,8 +145,14 @@ static pillar_entry *find_entry(pchie_pillars *pp, pchie_pillar_kind kind, const
 	return NULL;
 }
 
-static bool
-set_entry(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char *value, int state, pchie_err *err)
+static void note_memory_key(pchie_pillars *pp, pchie_pillar_kind kind, const char *key)
+{
+	if(kind != PCHIE_PILLAR_MEMORY || !pp->mem_next) return;
+	unsigned num = 0;
+	if(sscanf(key, "mem-%u", &num) == 1 && num >= pp->mem_next) pp->mem_next = num + 1;
+}
+
+static bool set_entry(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char *value, int state, pchie_err *err)
 {
 	if(!pp || (int)kind < 0 || kind >= PCHIE_PILLAR_COUNT || !key || !value)
 	{
@@ -155,6 +171,7 @@ set_entry(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char
 		free(e->value);
 		e->value = v;
 		e->state = state;
+		note_memory_key(pp, kind, key);
 		return true;
 	}
 	pillar_set *set = &pp->sets[kind];
@@ -179,6 +196,7 @@ set_entry(pchie_pillars *pp, pchie_pillar_kind kind, const char *key, const char
 		return false;
 	}
 	set->items[set->n++] = (pillar_entry){k, v, state};
+	note_memory_key(pp, kind, key);
 	return true;
 }
 
@@ -235,7 +253,8 @@ bool pchie_pillars_amend(pchie_pillars *pp, pchie_pillar_kind kind, const char *
 		if(err) pchie_err_set(err, "pillars: journal seal failed");
 		return false;
 	}
-	return set_entry(pp, kind, key, value, PCHIE_ENTRY_DECIDED, err);
+	if(!set_entry(pp, kind, key, value, PCHIE_ENTRY_DECIDED, err)) return false;
+	return true;
 }
 
 bool pchie_pillars_get(
@@ -329,12 +348,17 @@ bool pchie_pillars_remember(pchie_pillars *pp, const char *text, char *id_out, s
 	}
 	/* The next sequential id: one past the highest mem-NNNN already held. */
 	unsigned next = 1;
-	const pillar_set *set = &pp->sets[PCHIE_PILLAR_MEMORY];
-	for(size_t i = 0; i < set->n; ++i)
+	if(pp->mem_next) next = pp->mem_next;
+	else
 	{
-		unsigned num = 0;
-		if(sscanf(set->items[i].key, "mem-%u", &num) == 1 && num >= next) next = num + 1;
+		const pillar_set *set = &pp->sets[PCHIE_PILLAR_MEMORY];
+		for(size_t i = 0; i < set->n; ++i)
+		{
+			unsigned num = 0;
+			if(sscanf(set->items[i].key, "mem-%u", &num) == 1 && num >= next) next = num + 1;
+		}
 	}
+	pp->mem_next = next; /* advanced by the insert itself, so a failed amend keeps this id */
 	char id[32];
 	snprintf(id, sizeof id, "mem-%04u", next);
 	if(!pchie_pillars_amend(pp, PCHIE_PILLAR_MEMORY, id, text, err)) return false;
@@ -463,9 +487,23 @@ static bool sync_parent_folder(const char *path)
  * pillars from the new save and some from the old one. */
 static bool write_file_atomic(const char *path, const pchie_buf *b)
 {
+	/* A unique sibling temp file, created exclusively, so two writers of the same
+	 * pillar never share one temp file (the pet session's writer lock only covers
+	 * sessions). */
 	char tmp[1088];
-	const int n = snprintf(tmp, sizeof tmp, "%s.tmp", path);
+	static unsigned seq = 0;
+#ifdef _WIN32
+	const unsigned long pid = (unsigned long)_getpid();
+#else
+	const unsigned long pid = (unsigned long)getpid();
+#endif
+	const int n = snprintf(tmp, sizeof tmp, "%s.tmp-%lu-%u", path, pid, ++seq);
 	if(n <= 0 || (size_t)n >= sizeof tmp) return false;
+	{
+		const int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0600);
+		if(fd < 0) return false;
+		close(fd);
+	}
 	if(!write_file_durable(tmp, b))
 	{
 		remove(tmp);
@@ -509,6 +547,13 @@ static uint8_t *read_file(const char *path, size_t *len_out, bool *missing)
 	}
 	for(;;)
 	{
+		if(n > PCHIE_PILLAR_FILE_MAX)
+		{
+			/* A damaged or oversized file is refused instead of read whole into memory. */
+			free(buf);
+			fclose(f);
+			return NULL;
+		}
 		if(n == cap)
 		{
 			cap *= 2;
@@ -537,15 +582,13 @@ static uint8_t *read_file(const char *path, size_t *len_out, bool *missing)
 }
 
 /* Parse one pillar file's bytes into its set (the set is cleared first). */
-static bool parse_pillar(pchie_pillars *pp, pchie_pillar_kind kind, const uint8_t *data, size_t len, pchie_err *err)
+static bool parse_pillar(pchie_pillars *pp, pchie_pillar_kind kind, const uint8_t *data, size_t len, pillar_set *into,
+						 pchie_err *err)
 {
-	pillar_set *set = &pp->sets[kind];
-	for(size_t i = 0; i < set->n; ++i)
-	{
-		free(set->items[i].key);
-		free(set->items[i].value);
-	}
-	set->n = 0;
+	/* Parse into a private set; the caller swaps it in only when the whole load
+	 * succeeds, so a failed load leaves the live pillars as they were. */
+	pillar_set scratch = {0};
+	pillar_set *set = &scratch;
 	/* Work on a NUL-terminated copy so line scans are safe; entry payloads are taken by
 	 * length from the buffer, not by string scans. */
 	char *text = malloc(len + 1);
@@ -571,6 +614,11 @@ static bool parse_pillar(pchie_pillars *pp, pchie_pillar_kind kind, const uint8_
 	{
 		if(pos + 4 <= len && memcmp(text + pos, "END\n", 4) == 0)
 		{
+			if(pos + 4 != len)
+			{
+				if(err) pchie_err_set(err, "pillars: data after END");
+				break;
+			}
 			ok = true;
 			break;
 		}
@@ -620,6 +668,14 @@ static bool parse_pillar(pchie_pillars *pp, pchie_pillar_kind kind, const uint8_
 		memcpy(value, text + pos + kl + 1, vl);
 		value[vl] = '\0';
 		pos += kl + 1 + vl + 1;
+		if(memchr(key, '\0', kl) || memchr(value, '\0', vl))
+		{
+			/* An embedded NUL would shorten the stored string without changing the file. */
+			if(err) pchie_err_set(err, "pillars: an entry contains a NUL byte");
+			free(key);
+			free(value);
+			goto done;
+		}
 		/* EMOTION is a closed vocabulary carrying U8 values: an entry naming any
 		 * other key, or a value outside the canonical [0, 255] decimal form,
 		 * refuses the whole load, fail closed (the mood range law, at the gate). */
@@ -640,10 +696,10 @@ static bool parse_pillar(pchie_pillars *pp, pchie_pillar_kind kind, const uint8_
 			if(strcmp(set->items[i].key, key) == 0) e = &set->items[i];
 		if(e)
 		{
-			free(e->value);
-			e->value = value;
-			e->state = st;
+			if(err) pchie_err_set(err, "pillars: duplicate key '%s'", key);
 			free(key);
+			free(value);
+			goto done;
 		}
 		else
 		{
@@ -666,6 +722,28 @@ static bool parse_pillar(pchie_pillars *pp, pchie_pillar_kind kind, const uint8_
 	}
 done:
 	free(text);
+	if(ok)
+	{
+		/* into == NULL: the result replaces pp's own set (the emotion verifier's scratch). */
+		pillar_set *dst = into ? into : &pp->sets[kind];
+		if(!into)
+			for(size_t i = 0; i < dst->n; ++i)
+			{
+				free(dst->items[i].key);
+				free(dst->items[i].value);
+			}
+		if(!into) free(dst->items);
+		*dst = scratch;
+	}
+	else
+	{
+		for(size_t i = 0; i < scratch.n; ++i)
+		{
+			free(scratch.items[i].key);
+			free(scratch.items[i].value);
+		}
+		free(scratch.items);
+	}
 	return ok;
 }
 
@@ -675,6 +753,228 @@ static bool pillar_path(char *out, size_t cap, const char *dir, pchie_pillar_kin
 	return n > 0 && (size_t)n < cap;
 }
 
+/* ---- the pillar generation manifest (Dec 30, 2026 review, M9) ----
+ * Each pillar file is replaced atomically, but the five are replaced one after
+ * another, so a crash in between can leave some from the new save and some from
+ * the old. pillars.manifest names the digest of the generation a save committed
+ * and is written last. Before a save replaces anything, the generation on disk
+ * is retained in pillars-prev/ unless that folder already holds the committed
+ * generation and the live files do not (an earlier save that did not finish).
+ * A load that finds the live files different from the manifest rolls them back
+ * from pillars-prev/. Folders saved before manifests existed have none and load
+ * as they always did. The pet session keeps its own checkpoint and prev-gen/. */
+static const char MANIFEST_FILE[] = "pillars.manifest";
+static const char PREV_DIR[] = "pillars-prev";
+
+static bool join2(char *out, size_t cap, const char *dir, const char *name)
+{
+	const int n = snprintf(out, cap, "%s/%s", dir, name);
+	return n > 0 && (size_t)n < cap;
+}
+
+/* SHA-256 over the five pillar files of dir, each framed by its byte length; a
+ * missing file hashes as a sentinel length. */
+static bool dir_digest(const char *dir, uint8_t out[32])
+{
+	pchie_sha256_ctx c;
+	pchie_sha256_init(&c);
+	for(int k = 0; k < PCHIE_PILLAR_COUNT; ++k)
+	{
+		char path[1200];
+		if(!pillar_path(path, sizeof path, dir, (pchie_pillar_kind)k)) return false;
+		size_t len = 0;
+		bool missing = false;
+		uint8_t *data = read_file(path, &len, &missing);
+		uint8_t frame[8];
+		if(!data && !missing) return false;
+		const uint64_t v = data ? (uint64_t)len : UINT64_MAX;
+		for(int i = 0; i < 8; ++i)
+			frame[i] = (uint8_t)(v >> (56 - 8 * i));
+		pchie_sha256_update(&c, frame, 8);
+		if(data) pchie_sha256_update(&c, data, len);
+		free(data);
+	}
+	pchie_sha256_final(&c, out);
+	return true;
+}
+
+static void hex64(const uint8_t *h, char out[65])
+{
+	static const char d[] = "0123456789abcdef";
+	for(int i = 0; i < 32; ++i)
+	{
+		out[2 * i] = d[h[i] >> 4];
+		out[2 * i + 1] = d[h[i] & 15];
+	}
+	out[64] = 0;
+}
+
+/* Reads pillars.manifest: 1 present, 0 missing, -1 present but not canonical. */
+static int read_manifest(const char *dir, uint64_t *generation, uint8_t digest[32])
+{
+	char path[1200];
+	if(!join2(path, sizeof path, dir, MANIFEST_FILE)) return -1;
+	size_t len = 0;
+	bool missing = false;
+	uint8_t *data = read_file(path, &len, &missing);
+	if(!data) return missing ? 0 : -1;
+	char *text = malloc(len + 1);
+	if(!text)
+	{
+		free(data);
+		return -1;
+	}
+	memcpy(text, data, len);
+	text[len] = 0;
+	free(data);
+	unsigned long long g = 0;
+	char hx[80] = {0};
+	int used = 0;
+	bool ok = sscanf(text, "PCHIE-PILLARS 1\ngeneration %llu\ndigest %64[0-9a-f]\nEND\n%n", &g, hx, &used) == 2 &&
+			  (size_t)used == len && strlen(hx) == 64 && g >= 1;
+	for(int i = 0; ok && i < 32; ++i)
+	{
+		unsigned v = 0;
+		ok = sscanf(hx + 2 * i, "%2x", &v) == 1;
+		digest[i] = (uint8_t)v;
+	}
+	free(text);
+	if(!ok) return -1;
+	*generation = g;
+	return 1;
+}
+
+static bool copy_durable(const char *from, const char *to)
+{
+	size_t len = 0;
+	bool missing = false;
+	uint8_t *data = read_file(from, &len, &missing);
+	if(!data) return false;
+	pchie_buf b = {0};
+	const bool ok = pchie_buf_append(&b, data, len) && write_file_atomic(to, &b);
+	pchie_buf_free(&b);
+	free(data);
+	return ok;
+}
+
+/* Retain the committed generation in pillars-prev/ before a save replaces it. */
+static bool retain_generation(const char *dir, pchie_err *err)
+{
+	uint64_t gen = 0;
+	uint8_t committed[32], live[32], kept[32];
+	const int m = read_manifest(dir, &gen, committed);
+	if(m < 0)
+	{
+		if(err) pchie_err_set(err, "pillars: %s is not a canonical pillar manifest; refusing to save over it", MANIFEST_FILE);
+		return false;
+	}
+	char prev[1088];
+	if(!join2(prev, sizeof prev, dir, PREV_DIR))
+	{
+		if(err) pchie_err_set(err, "pillars: path too long");
+		return false;
+	}
+	if(m == 1)
+	{
+		char sub[1088];
+		if(!dir_digest(dir, live) || !join2(sub, sizeof sub, prev, "x"))
+		{
+			if(err) pchie_err_set(err, "pillars: cannot read the pillar files");
+			return false;
+		}
+		if(memcmp(live, committed, 32) != 0 && dir_digest(prev, kept) && memcmp(kept, committed, 32) == 0)
+			return true; /* the live files are an unfinished save; pillars-prev/ still holds the committed one */
+	}
+#ifdef _WIN32
+	(void)_mkdir(prev);
+#else
+	(void)mkdir(prev, 0700);
+#endif
+	for(int k = 0; k < PCHIE_PILLAR_COUNT; ++k)
+	{
+		char src[1200], dst[1200];
+		if(!pillar_path(src, sizeof src, dir, (pchie_pillar_kind)k) ||
+		   !pillar_path(dst, sizeof dst, prev, (pchie_pillar_kind)k))
+		{
+			if(err) pchie_err_set(err, "pillars: path too long");
+			return false;
+		}
+		size_t len = 0;
+		bool missing = false;
+		uint8_t *data = read_file(src, &len, &missing);
+		if(!data && missing)
+		{
+			remove(dst);
+			continue;
+		}
+		free(data);
+		if(!data || !copy_durable(src, dst))
+		{
+			if(err) pchie_err_set(err, "pillars: could not retain %s in %s", src, prev);
+			return false;
+		}
+	}
+	return true;
+}
+
+static bool write_manifest(const char *dir, pchie_err *err)
+{
+	uint64_t gen = 0;
+	uint8_t old[32], digest[32];
+	const int m = read_manifest(dir, &gen, old);
+	if(m < 0) gen = 0;
+	if(!dir_digest(dir, digest))
+	{
+		if(err) pchie_err_set(err, "pillars: cannot read back the saved pillar files");
+		return false;
+	}
+	char hx[65], text[256], path[1200];
+	hex64(digest, hx);
+	snprintf(text, sizeof text, "PCHIE-PILLARS 1\ngeneration %llu\ndigest %s\nEND\n", (unsigned long long)gen + 1, hx);
+	pchie_buf b = {0};
+	const bool ok = join2(path, sizeof path, dir, MANIFEST_FILE) && pchie_buf_append_str(&b, text) &&
+					write_file_atomic(path, &b);
+	pchie_buf_free(&b);
+	if(!ok && err) pchie_err_set(err, "pillars: could not write %s", MANIFEST_FILE);
+	return ok;
+}
+
+/* Roll the live files back to the committed generation kept in pillars-prev/. */
+static bool rollback_generation(const char *dir, const uint8_t committed[32], pchie_err *err)
+{
+	char prev[1088];
+	uint8_t kept[32];
+	if(!join2(prev, sizeof prev, dir, PREV_DIR) || !dir_digest(prev, kept) || memcmp(kept, committed, 32) != 0)
+	{
+		if(err)
+			pchie_err_set(err, "pillars: the pillar files match neither %s nor the retained generation in %s; "
+							   "refusing to load a mixed generation",
+						  MANIFEST_FILE, PREV_DIR);
+		return false;
+	}
+	for(int k = 0; k < PCHIE_PILLAR_COUNT; ++k)
+	{
+		char src[1200], dst[1200];
+		pillar_path(src, sizeof src, prev, (pchie_pillar_kind)k);
+		pillar_path(dst, sizeof dst, dir, (pchie_pillar_kind)k);
+		size_t len = 0;
+		bool missing = false;
+		uint8_t *data = read_file(src, &len, &missing);
+		if(!data && missing)
+		{
+			remove(dst);
+			continue;
+		}
+		free(data);
+		if(!data || !copy_durable(src, dst))
+		{
+			if(err) pchie_err_set(err, "pillars: could not restore %s from %s", dst, prev);
+			return false;
+		}
+	}
+	return true;
+}
+
 bool pchie_pillars_save(pchie_pillars *pp, const char *dir, pchie_err *err)
 {
 	if(!pp || !dir)
@@ -682,6 +982,7 @@ bool pchie_pillars_save(pchie_pillars *pp, const char *dir, pchie_err *err)
 		if(err) pchie_err_set(err, "pillars: bad save target");
 		return false;
 	}
+	if(!retain_generation(dir, err)) return false;
 	for(int k = 0; k < PCHIE_PILLAR_COUNT; ++k)
 	{
 		pchie_buf b;
@@ -716,7 +1017,7 @@ bool pchie_pillars_save(pchie_pillars *pp, const char *dir, pchie_err *err)
 			}
 		}
 	}
-	return true;
+	return write_manifest(dir, err);
 }
 
 /* A linked load record: u8 kind | u64be entry count | previous sitting head[32]. Unlike the
@@ -740,20 +1041,58 @@ static bool seal_load(pchie_pillars *pp, pchie_pillar_kind kind, const uint8_t l
 /* link == NULL: the plain load (a missing file loads empty and seals nothing). link != NULL:
  * every pillar seals its 0x74 record, missing or not, and each record carries the
  * previous sitting's head after the entry count. */
-static bool load_impl(pchie_pillars *pp, const char *dir, const uint8_t *link, pchie_err *err)
+static void set_free(pillar_set *set)
+{
+	for(size_t i = 0; i < set->n; ++i)
+	{
+		free(set->items[i].key);
+		free(set->items[i].value);
+	}
+	free(set->items);
+	memset(set, 0, sizeof *set);
+}
+
+/* The load is transactional: every pillar file is read and parsed into a private
+ * set first, and the live pillars are replaced only when all five parsed. The
+ * journal records are sealed after the swap, so a refused load seals nothing. */
+static bool load_impl(pchie_pillars *pp, const char *dir, const uint8_t *link, bool manifest, pchie_err *err)
 {
 	if(!pp || !dir)
 	{
 		if(err) pchie_err_set(err, "pillars: bad load source");
 		return false;
 	}
-	for(int k = 0; k < PCHIE_PILLAR_COUNT; ++k)
+	if(manifest)
+	{
+		uint64_t gen = 0;
+		uint8_t committed[32], live[32];
+		const int m = read_manifest(dir, &gen, committed);
+		if(m < 0)
+		{
+			if(err) pchie_err_set(err, "pillars: %s is not a canonical pillar manifest; refusing to load", MANIFEST_FILE);
+			return false;
+		}
+		if(m == 1)
+		{
+			if(!dir_digest(dir, live))
+			{
+				if(err) pchie_err_set(err, "pillars: cannot read the pillar files");
+				return false;
+			}
+			if(memcmp(live, committed, 32) != 0 && !rollback_generation(dir, committed, err)) return false;
+		}
+	}
+	pillar_set staged[PCHIE_PILLAR_COUNT] = {{0}};
+	bool existed[PCHIE_PILLAR_COUNT] = {false};
+	bool ok = true;
+	for(int k = 0; ok && k < PCHIE_PILLAR_COUNT; ++k)
 	{
 		char path[1024];
 		if(!pillar_path(path, sizeof path, dir, (pchie_pillar_kind)k))
 		{
 			if(err) pchie_err_set(err, "pillars: path too long");
-			return false;
+			ok = false;
+			break;
 		}
 		size_t len = 0;
 		bool missing = false;
@@ -761,30 +1100,37 @@ static bool load_impl(pchie_pillars *pp, const char *dir, const uint8_t *link, p
 		if(!data && !missing)
 		{
 			if(err)
-				pchie_err_set(err, "pillars: %s is there but could not be read; refusing to load it as an empty pillar",
-							  path);
-			return false;
+				pchie_err_set(err,
+							  "pillars: %s is there but could not be read, or is larger than %lu bytes; refusing to "
+							  "load it as an empty pillar",
+							  path, (unsigned long)PCHIE_PILLAR_FILE_MAX);
+			ok = false;
+			break;
 		}
-		if(!data)
-		{
-			/* A missing pillar file loads as an empty pillar. */
-			for(size_t i = 0; i < pp->sets[k].n; ++i)
-			{
-				free(pp->sets[k].items[i].key);
-				free(pp->sets[k].items[i].value);
-			}
-			pp->sets[k].n = 0;
-			if(link && !seal_load(pp, (pchie_pillar_kind)k, link, err)) return false;
-			continue;
-		}
-		const bool ok = parse_pillar(pp, (pchie_pillar_kind)k, data, len, err);
+		if(!data) continue; /* a missing pillar file loads as an empty pillar */
+		existed[k] = true;
+		ok = parse_pillar(pp, (pchie_pillar_kind)k, data, len, &staged[k], err);
 		free(data);
-		if(!ok) return false;
+	}
+	if(!ok)
+	{
+		for(int k = 0; k < PCHIE_PILLAR_COUNT; ++k)
+			set_free(&staged[k]);
+		return false;
+	}
+	for(int k = 0; k < PCHIE_PILLAR_COUNT; ++k)
+	{
+		set_free(&pp->sets[k]);
+		pp->sets[k] = staged[k];
+	}
+	pp->mem_next = 0; /* a load replaces the memory set */
+	for(int k = 0; k < PCHIE_PILLAR_COUNT; ++k)
+	{
 		if(link)
 		{
 			if(!seal_load(pp, (pchie_pillar_kind)k, link, err)) return false;
 		}
-		else if(pp->journal)
+		else if(pp->journal && existed[k]) /* a missing file seals nothing on a plain load */
 		{
 			pchie_bytebuf jb;
 			pchie_bytes_init(&jb);
@@ -806,7 +1152,34 @@ static bool load_impl(pchie_pillars *pp, const char *dir, const uint8_t *link, p
 	return true;
 }
 
-bool pchie_pillars_load(pchie_pillars *pp, const char *dir, pchie_err *err) { return load_impl(pp, dir, NULL, err); }
+bool pchie_pillars_load(pchie_pillars *pp, const char *dir, pchie_err *err)
+{
+	return load_impl(pp, dir, NULL, true, err);
+}
+
+/* For a caller that keeps its own commit record over the same folder (the pet
+ * session's checkpoint and prev-gen/): the files on disk are taken as they stand,
+ * because that caller has already rolled them back to its committed generation,
+ * which may be older than the last pillar save the manifest names. */
+bool pchie_pillars_load_as_is(pchie_pillars *pp, const char *dir, pchie_err *err)
+{
+	return load_impl(pp, dir, NULL, false, err);
+}
+
+bool pchie_pillars_load_linked_as_is(pchie_pillars *pp, const char *dir, const uint8_t prev_head[32], pchie_err *err)
+{
+	if(!prev_head)
+	{
+		if(err) pchie_err_set(err, "pillars: a linked load needs the previous sitting's head");
+		return false;
+	}
+	if(!pp || !pp->journal)
+	{
+		if(err) pchie_err_set(err, "pillars: a linked load needs a bound journal (the link is a journal record)");
+		return false;
+	}
+	return load_impl(pp, dir, prev_head, false, err);
+}
 
 bool pchie_pillars_load_linked(pchie_pillars *pp, const char *dir, const uint8_t prev_head[32], pchie_err *err)
 {
@@ -820,7 +1193,7 @@ bool pchie_pillars_load_linked(pchie_pillars *pp, const char *dir, const uint8_t
 		if(err) pchie_err_set(err, "pillars: a linked load needs a bound journal (the link is a journal record)");
 		return false;
 	}
-	return load_impl(pp, dir, prev_head, err);
+	return load_impl(pp, dir, prev_head, true, err);
 }
 
 bool pchie_pillars_emotion_file_verify(const pchie_pillars *pp, const char *dir, pchie_err *err)
@@ -864,7 +1237,7 @@ bool pchie_pillars_emotion_file_verify(const pchie_pillars *pp, const char *dir,
 		if(err) pchie_err_set(err, "pillars: out of memory");
 		return false;
 	}
-	const bool parsed = parse_pillar(scratch, PCHIE_PILLAR_EMOTION, data, len, err);
+	const bool parsed = parse_pillar(scratch, PCHIE_PILLAR_EMOTION, data, len, NULL, err);
 	free(data);
 	if(!parsed)
 	{

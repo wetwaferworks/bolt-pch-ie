@@ -88,6 +88,13 @@ int main(void)
 	check(pchie_pillars_get(pp, PCHIE_PILLAR_MEMORY, "mem-0001", &v, NULL) &&
 			  strcmp(v, "first light through the spiral") == 0,
 		  "a memory recalls byte-exactly");
+	char id3[16];
+	check(pchie_pillars_amend(pp, PCHIE_PILLAR_MEMORY, "mem-0007", "a memory written under a later id", &err),
+		  "a later memory id can be amended directly");
+	check(pchie_pillars_remember(pp, "the next memory follows the highest id", id3, sizeof id3, &err) &&
+			  strcmp(id3, "mem-0008") == 0,
+		  "remember continues after the highest id, not the entry count");
+
 
 	/* EMOTION: the closed 34-category vocabulary, U8 intensities, the proposal law. */
 	check(pchie_pillars_emotion_count() == 34 && PCHIE_EMOTION_COUNT == 34,
@@ -191,6 +198,7 @@ int main(void)
 			digests_ok = false;
 	}
 	check(digests_ok, "loaded pillars are identical to the saved self (digests + counts)");
+
 	check(pchie_pillars_save(back, dir2, &err), "loaded pillars re-save");
 	bool files_ok = true;
 	static const char *const files[PCHIE_PILLAR_COUNT] = {"personality.pchie", "preferences.pchie", "memory.pchie",
@@ -221,6 +229,9 @@ int main(void)
 		remove(p2);
 	}
 	check(files_ok, "save/load/save round-trip is byte-exact");
+	char id4[16];
+	check(pchie_pillars_remember(back, "remembered after a load", id4, sizeof id4, &err) && strcmp(id4, "mem-0003") == 0,
+		  "after a load, remember counts the loaded memories again");
 
 	/* EMOTION persistence: a full 34-category vector survives save/load intact. */
 	{
