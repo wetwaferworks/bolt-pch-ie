@@ -420,6 +420,38 @@ static void fallback_tests(void)
 	pchie_pch_result_init(&rs);
 	const bool oks = pchie_pch_run_unit_fixture(&ss, &d, "", lg, 10, prompt, 1, NULL, &rs);
 	check(oks && rs.ok && rs.fallback, "fallback: a goal with no applicable method yields a plan flagged as a fallback");
+
+	/* The no-goal case and a normal plan, kept out of test_pch_stack so its golden output stays identical. */
+	{
+		pchie_htn_domain u;
+		pchie_htn_domain_init(&u);
+		const pchie_htn_task_desc g = {1, "Goal", false, NULL, 0, NULL, 0}, a = {2, "Utter", true, NULL, 0, NULL, 0};
+		const uint32_t body[1] = {2};
+		pchie_htn_method_desc mu = {0};
+		mu.id = 1;
+		mu.name = "DoUtter";
+		mu.head_task_id = 1;
+		mu.subtasks = body;
+		mu.n_subtasks = 1;
+		check(pchie_htn_add_task(&u, &g) && pchie_htn_add_task(&u, &a) && pchie_htn_add_method(&u, &mu),
+			  "fallback: the unit domain is registered");
+		pchie_pch_stack sp, sn;
+		pchie_pch_stack_init(&sp, NULL);
+		pchie_pch_stack_init(&sn, NULL);
+		pchie_pch_set_goal(&sp, 1);
+		pchie_pch_result rp, rn;
+		pchie_pch_result_init(&rp);
+		pchie_pch_result_init(&rn);
+		check(pchie_pch_run_unit_fixture(&sp, &u, "", lg, 10, prompt, 1, NULL, &rp) && rp.ok && !rp.fallback,
+			  "fallback: a plan from the primary planner is not flagged as a fallback");
+		check(pchie_pch_run_unit_fixture(&sn, &u, "", lg, 10, prompt, 1, NULL, &rn) && rn.ok && rn.fallback && rn.plan.n > 0,
+			  "fallback: the no-goal plan is flagged as a fallback");
+		pchie_pch_result_free(&rp);
+		pchie_pch_result_free(&rn);
+		pchie_pch_stack_free(&sp);
+		pchie_pch_stack_free(&sn);
+		pchie_htn_domain_free(&u);
+	}
 	check(plan_has(&rs.plan, 2) && !plan_has(&rs.plan, 3),
 		  "fallback: the fallback keeps the action that can run and leaves out the one that cannot");
 
