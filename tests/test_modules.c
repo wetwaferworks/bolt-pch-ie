@@ -14,6 +14,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <sys/wait.h>
+#endif
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -27,18 +30,41 @@ static void check(int ok, const char *what)
 
 static int run_anchor(const char *exe, const char *args)
 {
-	char cmd[1200];
+	char cmd[2600];
 #ifdef _WIN32
 	snprintf(cmd, sizeof cmd, "cmd /c \"\"%s\" %s > NUL 2>&1\"", exe, args);
 #else
 	snprintf(cmd, sizeof cmd, "'%s' %s > /dev/null 2>&1", exe, args);
 #endif
-	return system(cmd);
+	const int rc = system(cmd);
+#ifndef _WIN32
+	if(rc != -1 && WIFEXITED(rc)) return WEXITSTATUS(rc);
+#endif
+	return rc;
+}
+
+static const char *anchor_beside(const char *self, char *buf, size_t n)
+{
+	const char *slash = strrchr(self, '/');
+#ifdef _WIN32
+	const char *back = strrchr(self, '\\');
+	if(back && (!slash || back > slash)) slash = back;
+#endif
+	const char *names[] = {"pchie_anchor", "pchie_anchor.exe"};
+	for(int i = 0; i < 2; ++i)
+	{
+		if(slash) snprintf(buf, n, "%.*s/%s", (int)(slash - self), self, names[i]);
+		else snprintf(buf, n, "%s", names[i]);
+		FILE *f = fopen(buf, "rb");
+		if(f) { fclose(f); return buf; }
+	}
+	return "";
 }
 
 int main(int argc, char **argv)
 {
-	const char *anchor = argc > 1 ? argv[1] : "";
+	char anchor_buf[1200];
+	const char *anchor = argc > 1 ? argv[1] : anchor_beside(argv[0], anchor_buf, sizeof anchor_buf);
 	if(anchor[0])
 	{
 		const int rc = run_anchor(anchor, "");
