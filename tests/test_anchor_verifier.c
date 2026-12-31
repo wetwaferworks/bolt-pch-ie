@@ -457,10 +457,19 @@ static int run_emit_exe(const emit_job *j, const char *run_id)
 	clock_gettime(CLOCK_MONOTONIC, &t0);
 	for(;;)
 	{
+#ifdef _WIN32
+		/* cmd.exe strips the outer quotes of a command that starts with a quote, so
+		 * run it through cmd /c with an extra pair of quotes around the whole command. */
+		snprintf(cmd, sizeof cmd,
+				 "cmd /c \"\"%s\" emit \"%s\" --run-id %s --label Scratch --weights %s --chain-head %s --chain-length 1 "
+				 "--emitted %s > \"%s\" 2>&1\"",
+				 j->exe, j->lc, run_id, j->W, head, j->EMIT, outp);
+#else
 		snprintf(cmd, sizeof cmd,
 				 "\"%s\" emit \"%s\" --run-id %s --label Scratch --weights %s --chain-head %s --chain-length 1 "
 				 "--emitted %s > \"%s\" 2>&1",
 				 j->exe, j->lc, run_id, j->W, head, j->EMIT, outp);
+#endif
 		const int rc = system(cmd);
 		if(rc == 0)
 		{
