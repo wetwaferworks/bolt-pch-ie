@@ -153,3 +153,15 @@ void pchie_utf8_args(int *argc, char ***argv)
 	(void)argv;
 }
 #endif
+
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+/* Golden files and checksums are written with LF. Windows would otherwise turn each
+ * newline written to stdout or stderr into CRLF, so text comparisons fail there. */
+__attribute__((constructor)) static void pchie_binary_std_streams(void)
+{
+	_setmode(_fileno(stdout), _O_BINARY);
+	_setmode(_fileno(stderr), _O_BINARY);
+}
+#endif
