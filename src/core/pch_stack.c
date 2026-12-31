@@ -667,6 +667,8 @@ static bool edges_from_ncm(const pchie_ncm_gen *ncm, float temp, uint64_t seed, 
 	return true;
 }
 
+static bool fallback_plan(const pchie_htn_domain *domain, pchie_htn_plan *plan);
+
 static bool prepare_plan(pchie_pch_stack *s,
 						 const pchie_htn_domain *domain,
 						 const char *world_text,
@@ -689,14 +691,40 @@ static bool prepare_plan(pchie_pch_stack *s,
 		pchie_htn_plan_with_state(&s->planner, domain, &s->plan_state, world_text, chain, &out->plan, &err, NULL);
 	else
 		pchie_htn_plan_goal(&s->planner, domain, world_text, chain, &out->plan, &err);
-	if(out->plan.n == 0)
+	pchie_htn_err_free(&err);
+	if(out->plan.n == 0 && !fallback_plan(domain, &out->plan))
 	{
-		set_err(out, "%s", pchie_htn_err_empty(&err) ? "empty plan" : err.s);
-		pchie_htn_err_free(&err);
+		set_err(out, "empty plan");
 		return false;
 	}
-	pchie_htn_err_free(&err);
 	return true;
+}
+
+/* JD's no-stall rule: when the primary planning attempt finds no plan (no goal,
+ * no applicable method, an unknown task), the secondary attempt still yields a
+ * bounded plan: the domain's primitive tasks in registration order, at most
+ * PCHIE_PCH_FALLBACK_STEPS of them. They are the domain's own actions, so every
+ * step is one the coordinator can simulate and gate like any planned step.
+ * Only a domain with no primitive task at all leaves nothing to propose. */
+static bool fallback_plan(const pchie_htn_domain *domain, pchie_htn_plan *plan)
+{
+	if(!domain) return false;
+	pchie_htn_plan_free(plan);
+	for(size_t i = 0; i < domain->n_tasks && plan->n < PCHIE_PCH_FALLBACK_STEPS; ++i)
+	{
+		const pchie_htn_task *t = domain->tasks[i];
+		if(!t || !t->primitive) continue;
+		if(plan->n == plan->cap)
+		{
+			const size_t nc = plan->cap ? plan->cap * 2 : 8;
+			const pchie_htn_task **q = (const pchie_htn_task **)realloc((void *)plan->v, nc * sizeof *q);
+			if(!q) return false;
+			plan->v = q;
+			plan->cap = nc;
+		}
+		plan->v[plan->n++] = t;
+	}
+	return plan->n > 0;
 }
 static float prior_temp(const pchie_pch_stack *s)
 {

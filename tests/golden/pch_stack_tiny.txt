@@ -12,7 +12,7 @@
 [PCH-STACK] unit fixture coordinator records Expansion, Selection, LeafValue, GateVerdict, Backup PASS
 [PCH-STACK] unit fixture clean path: PchGate passes and V > 0                        PASS
 [PCH-STACK] unit fixture NCM candidates were produced                                PASS
-[PCH-STACK] unit fixture without set_goal fails cleanly                              PASS
+[PCH-STACK] unit fixture without set_goal still yields a bounded fallback plan       PASS
 [PCH-STACK] unit fixture reject-path run still completes                             PASS
 [PCH-STACK] unit fixture PchGate reject path zeros V (G=0)                           PASS
 [PCH-STACK] real-weight stack: root logits and hidden present                        PASS

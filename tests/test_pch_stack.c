@@ -136,9 +136,10 @@ static void test_unit_fixture(void)
 	pchie_pch_stack_init(&nog, NULL);
 	pchie_pch_result bad;
 	pchie_pch_result_init(&bad);
-	check(pchie_pch_run_unit_fixture(&nog, &domain, "", lg, 10, prompt, 1, NULL, &bad) == false && !bad.ok &&
-			  strstr(bad.err, "goal") != NULL,
-		  "unit fixture without set_goal fails cleanly");
+	/* No goal is a novel situation: the fallback plan still yields steps (JD's no-stall rule). */
+	check(pchie_pch_run_unit_fixture(&nog, &domain, "", lg, 10, prompt, 1, NULL, &bad) && bad.ok && bad.plan.n > 0 &&
+			  bad.plan.n <= PCHIE_PCH_FALLBACK_STEPS,
+		  "unit fixture without set_goal still yields a bounded fallback plan");
 
 	float bad_lg[10] = {0};
 	bad_lg[4] = 5.0f;

@@ -6,6 +6,8 @@
  * pchie_nemo_model; a ModelBranch is a pchie_g4_branch. */
 #ifndef PCHIE_C_PCH_STACK_H
 #define PCHIE_C_PCH_STACK_H
+/* Most steps the fallback plan proposes when the primary planning attempt finds none. */
+#define PCHIE_PCH_FALLBACK_STEPS 4
 /* Diagnostic messages (JD-F4/B-006): text byte-identical to the historical literals. */
 #define PCHIE_PCH_STACK_ERR_CHECKPOINT_KV_MISSING "checkpoint KV missing"
 #define PCHIE_PCH_STACK_ERR_CHECKPOINT_TREE_DIGEST_MISMATCH_REFUSED_BEFORE_RESTORE                                     \
