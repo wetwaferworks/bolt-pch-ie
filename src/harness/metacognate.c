@@ -829,6 +829,8 @@ bool pchie_metacognate_system_note_unverified_link(
 	pchie_bytes_free(&b);
 	return ok;
 }
+static bool width_ok(pchie_metacognate_system *s, int seat, const char *pack_path, const pack_feed_result *r,
+					 pchie_err *err);
 /* A seat's verified identity: the memo when reuse is on and the file is unchanged
  * (journaled as reused), otherwise a full stream, which then becomes the memo. */
 static bool
@@ -848,9 +850,28 @@ verified_for_seat(pchie_metacognate_system *s, int seat, const char *pack_path, 
 		r->bits = m->bits;
 		memcpy(r->digest, m->digest, 32);
 		memcpy(r->body_digest, m->body_digest, 32);
+		/* Size, stamp and header can all be preserved while the body changes, so the
+		 * reuse is bound to the body itself: the pack is streamed again and its body
+		 * digest must match the memo (Dec 30, 2026 review). */
+		{
+			pack_feed_result again;
+			if(!stream_pack_verified(pack_path, &again, err)) return false;
+			if(again.generation != m->generation || again.total_bytes != m->total_bytes ||
+			   again.tensors != m->tensors || again.bits != m->bits ||
+			   memcmp(again.body_digest, m->body_digest, 32) != 0)
+			{
+				if(err)
+					pchie_err_set(err, "metacognate: %s changed since it was verified (its body does not match the "
+									   "recorded body digest)",
+								  pack_path);
+				return false;
+			}
+		}
+		if(!width_ok(s, seat, pack_path, r, err)) return false;
 		return seal_verify_reused(s, seat, m, err);
 	}
 	if(!stream_pack_verified(pack_path, r, err)) return false;
+	if(!width_ok(s, seat, pack_path, r, err)) return false;
 	if(s->reuse_verification && stamped && r->file_bytes == sz && strlen(pack_path) < sizeof m->path)
 	{
 		memset(m, 0, sizeof *m);
@@ -871,6 +892,20 @@ verified_for_seat(pchie_metacognate_system *s, int seat, const char *pack_path, 
 											: "metacognate");
 	}
 	return true;
+}
+
+/* The seat guard reads only the header, before the pack is streamed. The file can
+ * change between those two reads, so the width of the verified stream itself (or of
+ * the memo a reuse returns) is checked again here before the seat records it. */
+static bool width_ok(pchie_metacognate_system *s, int seat, const char *pack_path, const pack_feed_result *r,
+					 pchie_err *err)
+{
+	if(s->required_pack_bits == 0 || r->bits == s->required_pack_bits) return true;
+	if(err)
+		pchie_err_set(err, "metacognate: this seat takes U%d packs only, and the verified %s is a U%d pack",
+					  s->required_pack_bits, pack_path, r->bits);
+	seal_seat_refused(s, seat, s->required_pack_bits, r->bits, pack_path, NULL);
+	return false;
 }
 
 /* The seat guard (see pchie_metacognate_system_check_seat_pack in metacognate.h): reads only
@@ -924,6 +959,16 @@ bool pchie_metacognate_system_feed_pack(pchie_metacognate_system *s, const char 
 {
 	pack_feed_result r;
 	if(!stream_pack_verified(pack_path, &r, err)) return false;
+	/* A feed is not a seat, but a system whose seats are U8 only does not take a
+	 * narrower pack through the feed either (JD: hemispheres and the metacognate
+	 * seat are U8 only). */
+	if(s->required_pack_bits != 0 && r.bits != s->required_pack_bits)
+	{
+		if(err)
+			pchie_err_set(err, "metacognate: this system takes U%d packs only, and %s is a U%d pack",
+						  s->required_pack_bits, pack_path, r.bits);
+		return false;
+	}
 	if(!seal_feed_tensor(s, pack_path, r.digest, (size_t)r.total_bytes, err)) return false;
 	++s->feed_events;
 	return true;
