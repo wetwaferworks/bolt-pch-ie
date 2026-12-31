@@ -41,7 +41,7 @@ static void set_env(const char *name, const char *value)
 static void chain_tests(void)
 {
 	pchie_hash_chain c;
-	uint8_t head[32];
+	uint8_t head[32] = {0};
 	for(int i = 0; i < 32; ++i)
 		head[i] = (uint8_t)(i + 1);
 	pchie_chain_init_sha256(&c);
@@ -139,6 +139,28 @@ static void pillar_tests(const char *dir)
 	check(pchie_pillars_load(live, dir, &err) &&
 			  pchie_pillars_get(live, PCHIE_PILLAR_PERSONALITY, "name", &v, NULL) && v && strcmp(v, "saved-name") == 0,
 		  "pillars: the intact files load again");
+	/* Duplicate key: repeat the first entry before END. */
+	{
+		const char *endmark = strstr(good, "END\n");
+		const char *entry = strstr(good, "E ");
+		if(endmark && entry && entry < endmark)
+		{
+			const size_t elen = (size_t)(endmark - entry);
+			char *dup = malloc(len + elen);
+			const size_t head = (size_t)(endmark - good);
+			memcpy(dup, good, head);
+			memcpy(dup + head, entry, elen);
+			memcpy(dup + head + elen, endmark, 4);
+			write_text(path, dup, head + elen + 4);
+			remove("review-fixes-pillars/pillars.manifest");
+			pchie_err_clear(&err);
+			check(!pchie_pillars_load(live, dir, &err) && strstr(err.msg, "duplicate") != NULL,
+				  "pillars: a duplicate key is refused");
+			free(dup);
+			write_text(path, good, len);
+		}
+		else check(false, "pillars: a duplicate key is refused");
+	}
 	free(bad);
 	free(good);
 	pchie_pillars_free(saved);
@@ -156,11 +178,24 @@ static int child_mode(const char *mode)
 #endif
 		return 0;
 	}
+	if(strcmp(mode, "--close-sleep") == 0)
+	{
+		fputs("closed", stdout);
+		fflush(stdout);
+#ifdef _WIN32
+		fclose(stdout);
+		Sleep(60000);
+#else
+		fclose(stdout);
+		sleep(60);
+#endif
+		return 0;
+	}
 	if(strcmp(mode, "--spew") == 0)
 	{
 		char line[256];
 		memset(line, 'x', sizeof line);
-		for(int i = 0; i < 20000; ++i)
+		for(int i = 0; i < 300000; ++i)
 			fwrite(line, 1, sizeof line, stdout);
 		return 0;
 	}
@@ -195,6 +230,25 @@ static void engine_tests(const char *exe)
 		check(rc == 0 && s && strstr(s, "hello engine") != NULL, "engine: a normal one-shot run still captures its output");
 		pchie_buf_free(&out);
 	}
+	{
+		const char *argv[] = {exe, "--spew", NULL};
+		pchie_buf_init(&out);
+		pchie_err_clear(&err);
+		const int rc = pchie_run_capture(argv, &out, &err);
+		check(rc == -1 && strstr(err.msg, "limit") != NULL, "engine: the spew child is stopped at the output limit");
+		pchie_buf_free(&out);
+	}
+	{
+		const char *argv[] = {exe, "--close-sleep", NULL};
+		pchie_buf_init(&out);
+		pchie_err_clear(&err);
+		set_env("PCHIE_GLIMMER_TIMEOUT_MS", "1500");
+		const int rc = pchie_run_capture(argv, &out, &err);
+		check(rc == -1 && strstr(err.msg, "deadline") != NULL,
+			  "engine: a child that closes its output and keeps running ends at the deadline");
+		pchie_buf_free(&out);
+		set_env("PCHIE_GLIMMER_TIMEOUT_MS", NULL);
+	}
 }
 
 
@@ -216,12 +270,108 @@ static bool enter_scratch_dir(void)
 	return chdir(dir) == 0;
 #endif
 }
+static bool copy_file(const char *src, const char *dst)
+{
+	size_t n = 0;
+	char *b = read_text(src, &n);
+	if(!b) return false;
+	const bool ok = write_text(dst, b, n);
+	free(b);
+	return ok;
+}
+
+static void pillar_crash_tests(const char *dir)
+{
+	char live[512], prev[512], man[512];
+	pchie_err err;
+	pchie_err_clear(&err);
+#ifdef _WIN32
+	CreateDirectoryA(dir, NULL);
+#else
+	mkdir(dir, 0700);
+#endif
+	pchie_pillars *a = pchie_pillars_new();
+	check(a && pchie_pillars_amend(a, PCHIE_PILLAR_PERSONALITY, "name", "generation-one", &err) &&
+			  pchie_pillars_save(a, dir, &err),
+		  "pillars: generation one is saved");
+	check(pchie_pillars_amend(a, PCHIE_PILLAR_PERSONALITY, "name", "generation-two", &err) && pchie_pillars_save(a, dir, &err),
+		  "pillars: generation two is saved");
+	/* A crash after the next save retained generation two and replaced one pillar,
+	 * but before the manifest named the new generation. */
+	snprintf(prev, sizeof prev, "%s/pillars-prev", dir);
+#ifdef _WIN32
+	CreateDirectoryA(prev, NULL);
+#else
+	mkdir(prev, 0700);
+#endif
+	const char *names[] = {"personality.pchie", "preferences.pchie", "memory.pchie", "mood.pchie", "emotion.pchie"};
+	for(int i = 0; i < 5; ++i)
+	{
+		char src[512], dst[512];
+		snprintf(src, sizeof src, "%s/%s", dir, names[i]);
+		snprintf(dst, sizeof dst, "%s/%s", prev, names[i]);
+		FILE *probe = fopen(src, "rb");
+		if(probe)
+		{
+			fclose(probe);
+			copy_file(src, dst);
+		}
+	}
+	snprintf(live, sizeof live, "%s/personality.pchie", dir);
+	snprintf(prev, sizeof prev, "%s/pillars-prev/personality.pchie", dir);
+	/* Put generation one into the live personality, leaving the other files at generation two. */
+	pchie_pillars *one = pchie_pillars_new();
+	char other[512];
+	snprintf(other, sizeof other, "%s-one", dir);
+#ifdef _WIN32
+	CreateDirectoryA(other, NULL);
+#else
+	mkdir(other, 0700);
+#endif
+	pchie_pillars_amend(one, PCHIE_PILLAR_PERSONALITY, "name", "generation-one", &err);
+	pchie_pillars_save(one, other, &err);
+	char onesrc[512];
+	snprintf(onesrc, sizeof onesrc, "%s/personality.pchie", other);
+	copy_file(onesrc, live);
+	pchie_pillars *loaded = pchie_pillars_new();
+	pchie_err_clear(&err);
+	const bool ok = pchie_pillars_load(loaded, dir, &err);
+	const char *v = NULL;
+	check(ok && pchie_pillars_get(loaded, PCHIE_PILLAR_PERSONALITY, "name", &v, NULL) && v &&
+			  strcmp(v, "generation-two") == 0,
+		  "pillars: a crash between pillar files rolls back to the committed generation");
+	snprintf(man, sizeof man, "%s/pillars.manifest", dir);
+	check(fopen(man, "rb") != NULL, "pillars: the committed manifest is still present after rollback");
+	pchie_pillars_free(a);
+	pchie_pillars_free(one);
+	pchie_pillars_free(loaded);
+}
+
 int main(int argc, char **argv)
 {
 	if(argc == 2 && strncmp(argv[1], "--", 2) == 0) return child_mode(argv[1]);
 	check(enter_scratch_dir(), "test output goes to a private temporary folder");
 	chain_tests();
+	{
+		pchie_hash_chain c, loaded;
+		uint8_t head[32] = {0};
+		pchie_chain_init_sha256(&c);
+		pchie_chain_restore_head(&c, head, 32, 4);
+		check(pchie_chain_save_restored(&c, "restored.mark"), "restored mark is written beside the chain");
+		pchie_chain_init_sha256(&loaded);
+		pchie_chain_restore_head(&loaded, head, 32, 4);
+		const char *rerr = NULL; pchie_chain_reset(&loaded, &rerr);
+		/* Reload by restoring the saved head marks it restored already; clear and reload the mark
+		 * the way a reader that only copies head and length would. */
+		pchie_chain_restore_head(&loaded, head, 32, 4);
+		loaded.restored = false;
+		check(pchie_chain_load_restored(&loaded, "restored.mark") && pchie_chain_restored(&loaded),
+			  "the restored mark survives a reload of the same head and length");
+		pchie_chain_destroy(&c);
+		pchie_chain_destroy(&loaded);
+	}
 	pillar_tests("review-fixes-pillars");
+	pillar_crash_tests("review-fixes-crash");
 	engine_tests(argv[0]);
 	printf("[REVIEW-FIXES] %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
 	return g_fail ? 1 : 0;

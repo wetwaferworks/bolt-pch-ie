@@ -140,6 +140,8 @@ static void test_unit_fixture(void)
 	check(pchie_pch_run_unit_fixture(&nog, &domain, "", lg, 10, prompt, 1, NULL, &bad) && bad.ok && bad.plan.n > 0 &&
 			  bad.plan.n <= PCHIE_PCH_FALLBACK_STEPS,
 		  "unit fixture without set_goal still yields a bounded fallback plan");
+	check(bad.fallback, "the no-goal plan is flagged as a fallback");
+	check(!r1.fallback, "a plan from the primary planner is not flagged as a fallback");
 
 	float bad_lg[10] = {0};
 	bad_lg[4] = 5.0f;
