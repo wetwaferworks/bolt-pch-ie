@@ -15,7 +15,10 @@
 #if defined(_WIN32)
 #include <windows.h>
 #else
+#include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -45,6 +48,35 @@ static double wall_seconds(void)
 #else
 	return (double)clock() / (double)CLOCKS_PER_SEC;
 #endif
+}
+
+/* Every engine call has one deadline and one output limit (Dec 30, 2026 review): a hung
+ * engine is ended and reported instead of holding the conversation, and output past the
+ * limit is an error, never a silent cut. PCHIE_GLIMMER_TIMEOUT_MS overrides the deadline. */
+#define GL_TIMEOUT_MS_DEFAULT 600000u
+#define GL_OUTPUT_MAX (64u * 1024u * 1024u)
+#define GL_LINE_MAX (1024u * 1024u)
+#define GL_STOP_GRACE_MS 5000u
+
+static uint64_t gl_now_ms(void) { return (uint64_t)(wall_seconds() * 1000.0); }
+
+static uint64_t gl_timeout_ms(void)
+{
+	const char *e = getenv("PCHIE_GLIMMER_TIMEOUT_MS");
+	if(e && *e)
+	{
+		char *end = NULL;
+		const unsigned long v = strtoul(e, &end, 10);
+		if(end && !*end && v > 0 && v <= 86400000ul) return (uint64_t)v;
+	}
+	return GL_TIMEOUT_MS_DEFAULT;
+}
+
+/* Appends captured output unless it would pass the limit. */
+static bool gl_keep(pchie_buf *out, const char *data, size_t n)
+{
+	if(out->len + n > GL_OUTPUT_MAX) return false;
+	return pchie_buf_append(out, data, n);
 }
 
 /* ---- running a child process without a shell ---- */
@@ -127,17 +159,49 @@ int pchie_run_capture(const char *const *argv, pchie_buf *out, pchie_err *err)
 		pchie_buf_free(&cmd);
 		return -1;
 	}
+	const uint64_t deadline = gl_now_ms() + gl_timeout_ms();
 	char chunk[4096];
-	DWORD got = 0;
-	while(ReadFile(rd, chunk, sizeof chunk, &got, NULL) && got > 0)
-		pchie_buf_append(out, chunk, got);
+	const char *why = NULL;
+	bool eof = false;
+	while(!eof && !why)
+	{
+		DWORD avail = 0;
+		if(!PeekNamedPipe(rd, NULL, 0, NULL, &avail, NULL))
+		{
+			eof = true; /* the engine closed its output */
+			break;
+		}
+		if(avail == 0)
+		{
+			if(WaitForSingleObject(pi.hProcess, 0) == WAIT_OBJECT_0)
+			{
+				/* Exited: take whatever is still buffered, then stop. */
+				if(!PeekNamedPipe(rd, NULL, 0, NULL, &avail, NULL) || avail == 0) break;
+			}
+			else
+			{
+				if(gl_now_ms() >= deadline) why = "glimmer: the engine did not finish before the deadline";
+				else Sleep(5);
+				continue;
+			}
+		}
+		DWORD got = 0;
+		if(!ReadFile(rd, chunk, avail < sizeof chunk ? avail : (DWORD)sizeof chunk, &got, NULL) || got == 0) break;
+		if(!gl_keep(out, chunk, got)) why = "glimmer: the engine output passed the size limit or ran out of memory";
+	}
+	if(why) TerminateProcess(pi.hProcess, 1);
 	CloseHandle(rd);
-	WaitForSingleObject(pi.hProcess, INFINITE);
+	WaitForSingleObject(pi.hProcess, GL_STOP_GRACE_MS);
 	DWORD code = 1;
 	GetExitCodeProcess(pi.hProcess, &code);
 	CloseHandle(pi.hProcess);
 	CloseHandle(pi.hThread);
 	pchie_buf_free(&cmd);
+	if(why)
+	{
+		if(err) pchie_err_set(err, "%s", why);
+		return -1;
+	}
 	return (int)code;
 }
 #else
@@ -169,13 +233,45 @@ int pchie_run_capture(const char *const *argv, pchie_buf *out, pchie_err *err)
 		_exit(127);
 	}
 	close(fds[1]);
+	fcntl(fds[0], F_SETFL, fcntl(fds[0], F_GETFL, 0) | O_NONBLOCK);
+	const uint64_t deadline = gl_now_ms() + gl_timeout_ms();
 	char chunk[4096];
-	ssize_t got;
-	while((got = read(fds[0], chunk, sizeof chunk)) > 0)
-		pchie_buf_append(out, chunk, (size_t)got);
+	const char *why = NULL;
+	for(;;)
+	{
+		const uint64_t now = gl_now_ms();
+		if(now >= deadline)
+		{
+			why = "glimmer: the engine did not finish before the deadline";
+			break;
+		}
+		struct pollfd pf = {fds[0], POLLIN, 0};
+		const uint64_t left = deadline - now;
+		const int pr = poll(&pf, 1, left > 200 ? 200 : (int)left);
+		if(pr < 0 && errno == EINTR) continue;
+		if(pr <= 0) continue;
+		const ssize_t got = read(fds[0], chunk, sizeof chunk);
+		if(got == 0) break;
+		if(got < 0)
+		{
+			if(errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) continue;
+			break;
+		}
+		if(!gl_keep(out, chunk, (size_t)got))
+		{
+			why = "glimmer: the engine output passed the size limit or ran out of memory";
+			break;
+		}
+	}
 	close(fds[0]);
+	if(why) kill(pid, SIGKILL);
 	int status = 0;
 	if(waitpid(pid, &status, 0) < 0) return -1;
+	if(why)
+	{
+		if(err) pchie_err_set(err, "%s", why);
+		return -1;
+	}
 	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 #endif
@@ -370,12 +466,40 @@ int pchie_glimmer_process_argv(const pchie_glimmer_process *g, const char **argv
 }
 
 #if defined(_WIN32)
-/* "@@tok TEXT" lines go to on_piece (unescaped) and are left out of out. */
-static void gl_piece(const pchie_glimmer_process *g, const char *line, size_t n)
+/* A timed read of whatever the resident engine has written. 1 = bytes, 0 = nothing yet,
+ * -1 = the engine closed its output or the read failed. */
+static int gl_child_read(HANDLE rd, HANDLE proc, char *chunk, DWORD cap, DWORD *got, uint64_t deadline, const char **why)
 {
-	char t[512];
+	for(;;)
+	{
+		DWORD avail = 0;
+		if(!PeekNamedPipe(rd, NULL, 0, NULL, &avail, NULL)) return -1;
+		if(avail > 0)
+		{
+			if(!ReadFile(rd, chunk, avail < cap ? avail : cap, got, NULL) || *got == 0) return -1;
+			return 1;
+		}
+		if(WaitForSingleObject(proc, 0) == WAIT_OBJECT_0)
+		{
+			if(!PeekNamedPipe(rd, NULL, 0, NULL, &avail, NULL) || avail == 0) return -1;
+			continue;
+		}
+		if(gl_now_ms() >= deadline)
+		{
+			*why = "glimmer: the resident engine did not answer before the deadline";
+			return -1;
+		}
+		Sleep(5);
+	}
+}
+
+/* "@@tok TEXT" lines go to on_piece (unescaped) in full; a piece is never cut short. */
+static bool gl_piece(const pchie_glimmer_process *g, const char *line, size_t n)
+{
+	char *t = malloc(n + 1);
+	if(!t) return false;
 	size_t k = 0;
-	for(size_t i = 6; i < n && k + 1 < sizeof t; ++i)
+	for(size_t i = 6; i < n; ++i)
 	{
 		char c = line[i];
 		if(c == '\\' && i + 1 < n)
@@ -387,44 +511,141 @@ static void gl_piece(const pchie_glimmer_process *g, const char *line, size_t n)
 	}
 	t[k] = '\0';
 	if(g->on_piece) g->on_piece(g->on_piece_ctx, t);
+	free(t);
+	return true;
 }
-static bool gl_read_until_end(const pchie_glimmer_process *g, HANDLE rd, pchie_buf *out)
+/* Reads until "@@end". Lines are kept whole up to GL_LINE_MAX; a longer line, output past
+ * GL_OUTPUT_MAX, or silence past the deadline is an error rather than a truncated reply. */
+static bool gl_read_until_end(const pchie_glimmer_process *g, HANDLE rd, pchie_buf *out, const char **why)
 {
-	char chunk[4096], line[8192];
-	size_t ln = 0;
-	DWORD got = 0;
+	char chunk[4096];
+	pchie_buf line;
+	pchie_buf_init(&line);
+	const size_t start_len = out->len;
+	const uint64_t deadline = gl_now_ms() + gl_timeout_ms();
+	bool ok = false;
 	for(;;)
 	{
-		if(!ReadFile(rd, chunk, sizeof chunk, &got, NULL) || got == 0) return false;
-		for(DWORD i = 0; i < got; ++i)
+		DWORD got = 0;
+		const int r = gl_child_read(rd, (HANDLE)g->child_proc, chunk, sizeof chunk, &got, deadline, why);
+		if(r < 0) break;
+		bool done = false, bad = false;
+		for(DWORD i = 0; i < got && !bad; ++i)
 		{
-			if(ln < sizeof line) line[ln] = chunk[i];
-			++ln;
+			if(!pchie_buf_append(&line, chunk + i, 1))
+			{
+				*why = "glimmer: out of memory reading the engine";
+				bad = true;
+				break;
+			}
+			if(line.len > GL_LINE_MAX)
+			{
+				*why = "glimmer: an engine output line is longer than the limit";
+				bad = true;
+				break;
+			}
 			if(chunk[i] != '\n') continue;
-			const size_t n = ln < sizeof line ? ln : sizeof line;
-			ln = 0;
-			if(n >= 6 && !memcmp(line, "@@tok ", 6))
+			const size_t n = line.len;
+			const char *lp = (const char *)line.data;
+			if(n >= 6 && !memcmp(lp, "@@tok ", 6))
 			{
 				size_t e = n;
-				while(e > 6 && (line[e - 1] == '\n' || line[e - 1] == '\r'))
+				while(e > 6 && (lp[e - 1] == '\n' || lp[e - 1] == '\r'))
 					--e;
-				gl_piece(g, line, e);
+				if(!gl_piece(g, lp, e))
+				{
+					*why = "glimmer: out of memory reading the engine";
+					bad = true;
+				}
+				line.len = 0;
 				continue;
 			}
-			if(!pchie_buf_append(out, line, n)) return false;
-			if((n == 6 && !memcmp(line, "@@end\n", 6)) || (n == 7 && !memcmp(line, "@@end\r\n", 7))) return true;
+			if(out->len - start_len + n > GL_OUTPUT_MAX || !pchie_buf_append(out, lp, n))
+			{
+				*why = "glimmer: the engine output passed the size limit or ran out of memory";
+				bad = true;
+				line.len = 0;
+				continue;
+			}
+			line.len = 0;
+			if((n == 6 && !memcmp(lp, "@@end\n", 6)) || (n == 7 && !memcmp(lp, "@@end\r\n", 7)))
+			{
+				done = true;
+				break;
+			}
+		}
+		if(bad) break;
+		if(done)
+		{
+			ok = true;
+			break;
 		}
 	}
+	if(!ok && !*why) *why = "glimmer: the resident engine stopped answering";
+	pchie_buf_free(&line);
+	return ok;
 }
+typedef struct
+{
+	HANDLE h;
+	const char *data;
+	DWORD len;
+	DWORD wrote;
+	BOOL ok;
+} gl_write_job;
+
+static DWORD WINAPI gl_write_thread(LPVOID arg)
+{
+	gl_write_job *j = arg;
+	j->ok = WriteFile(j->h, j->data, j->len, &j->wrote, NULL);
+	return 0;
+}
+
+/* Writes to the resident engine within the deadline. The write runs on its own thread so a
+ * child that stops reading cannot block the caller; on timeout the child is ended, which
+ * releases the write. */
+static bool gl_child_write(pchie_glimmer_process *g, const char *data, size_t len, uint64_t timeout_ms)
+{
+	if(len > 0xffffffffu) return false;
+	gl_write_job *j = calloc(1, sizeof *j);
+	if(!j) return false;
+	j->h = (HANDLE)g->child_in;
+	j->data = data;
+	j->len = (DWORD)len;
+	HANDLE th = CreateThread(NULL, 0, gl_write_thread, j, 0, NULL);
+	if(!th)
+	{
+		free(j);
+		return false;
+	}
+	bool ok;
+	if(WaitForSingleObject(th, (DWORD)timeout_ms) == WAIT_OBJECT_0)
+		ok = j->ok && j->wrote == j->len;
+	else
+	{
+		TerminateProcess((HANDLE)g->child_proc, 1);
+		WaitForSingleObject(th, INFINITE);
+		ok = false;
+	}
+	CloseHandle(th);
+	free(j);
+	return ok;
+}
+
 static void gl_child_stop(pchie_glimmer_process *g)
 {
 	if(!g->child_up) return;
-	DWORD w = 0;
-	WriteFile((HANDLE)g->child_in, "quit\n", 5, &w, NULL);
+	gl_child_write(g, "quit\n", 5, GL_STOP_GRACE_MS);
 	CloseHandle((HANDLE)g->child_in);
-	if(WaitForSingleObject((HANDLE)g->child_proc, 30000) != WAIT_OBJECT_0) TerminateProcess((HANDLE)g->child_proc, 1);
+	if(WaitForSingleObject((HANDLE)g->child_proc, GL_STOP_GRACE_MS) != WAIT_OBJECT_0)
+	{
+		TerminateProcess((HANDLE)g->child_proc, 1);
+		WaitForSingleObject((HANDLE)g->child_proc, GL_STOP_GRACE_MS);
+	}
 	CloseHandle((HANDLE)g->child_out);
 	CloseHandle((HANDLE)g->child_proc);
+	if(g->child_job) CloseHandle((HANDLE)g->child_job); /* ends the engine if it is somehow still running */
+	g->child_job = NULL;
 	g->child_up = false;
 }
 static bool gl_child_start(pchie_glimmer_process *g, pchie_err *err)
@@ -447,8 +668,16 @@ static bool gl_child_start(pchie_glimmer_process *g, pchie_err *err)
 	sa.nLength = sizeof sa;
 	sa.bInheritHandle = TRUE;
 	HANDLE ord = NULL, owr = NULL, ird = NULL, iwr = NULL;
-	if(!ok || !pchie_buf_cstr(&cmd) || !CreatePipe(&ord, &owr, &sa, 0) || !CreatePipe(&ird, &iwr, &sa, 0))
+	if(!ok || !pchie_buf_cstr(&cmd) || !CreatePipe(&ord, &owr, &sa, 0))
 	{
+		pchie_buf_free(&cmd);
+		if(err) pchie_err_set(err, "glimmer: could not set up the resident engine's pipes");
+		return false;
+	}
+	if(!CreatePipe(&ird, &iwr, &sa, 0))
+	{
+		CloseHandle(ord);
+		CloseHandle(owr);
 		pchie_buf_free(&cmd);
 		if(err) pchie_err_set(err, "glimmer: could not set up the resident engine's pipes");
 		return false;
@@ -482,12 +711,29 @@ static bool gl_child_start(pchie_glimmer_process *g, pchie_err *err)
 	g->child_in = iwr;
 	g->child_out = ord;
 	g->child_up = true;
+	/* A job that ends the engine when this process exits, so no engine is left behind. */
+	g->child_job = NULL;
+	{
+		HANDLE job = CreateJobObjectA(NULL, NULL);
+		if(job)
+		{
+			JOBOBJECT_EXTENDED_LIMIT_INFORMATION li;
+			memset(&li, 0, sizeof li);
+			li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+			if(SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof li) &&
+			   AssignProcessToJobObject(job, pi.hProcess))
+				g->child_job = job;
+			else
+				CloseHandle(job);
+		}
+	}
 	pchie_buf_free(&g->start_raw);
 	pchie_buf_init(&g->start_raw);
-	if(!gl_read_until_end(g, ord, &g->start_raw))
+	const char *why = NULL;
+	if(!gl_read_until_end(g, ord, &g->start_raw, &why))
 	{
 		gl_child_stop(g);
-		if(err) pchie_err_set(err, "glimmer: the resident engine stopped while starting");
+		if(err) pchie_err_set(err, "%s", why ? why : "glimmer: the resident engine stopped while starting");
 		return false;
 	}
 	g->start_seconds = wall_seconds() - t0;
@@ -512,14 +758,14 @@ static int gl_run(pchie_glimmer_process *g, const char *ids, pchie_buf *out, pch
 	pchie_buf req;
 	pchie_buf_init(&req);
 	bool ok = pchie_buf_printf(&req, "runids %d %s\n", g->max_new, ids) && pchie_buf_cstr(&req);
-	DWORD w = 0;
-	if(ok) ok = WriteFile((HANDLE)g->child_in, req.data, (DWORD)req.len, &w, NULL) && w == req.len;
+	if(ok) ok = gl_child_write(g, (const char *)req.data, req.len, gl_timeout_ms());
 	pchie_buf_free(&req);
-	if(ok) ok = gl_read_until_end(g, (HANDLE)g->child_out, out);
+	const char *why = NULL;
+	if(ok) ok = gl_read_until_end(g, (HANDLE)g->child_out, out, &why);
 	if(!ok)
 	{
 		gl_child_stop(g);
-		if(err) pchie_err_set(err, "glimmer: the resident engine stopped answering");
+		if(err) pchie_err_set(err, "%s", why ? why : "glimmer: the resident engine stopped answering");
 		return -1;
 	}
 	const char *s = pchie_buf_cstr(out);

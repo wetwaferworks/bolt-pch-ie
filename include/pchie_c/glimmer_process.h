@@ -78,6 +78,7 @@ typedef struct
 	uint64_t starts;					 /* resident engine start-ups */
 	pchie_buf start_raw;				 /* what it printed while starting */
 	void *child_proc, *child_in, *child_out;
+	void *child_job;						 /* Windows job that ends the resident engine if this process exits */
 	bool child_up;
 	/* Streaming: with on_piece set, a resident engine runs with --stream and each kept
 	 * token's text is handed to on_piece as it arrives. The "@@tok" lines are not kept
