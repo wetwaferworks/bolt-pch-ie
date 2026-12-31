@@ -348,7 +348,7 @@ model-test: $(addprefix $(BUILD)/,$(MODEL_TESTS)) $(BUILD)/test_trace_grader $(B
 	@PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 $(BUILD)/test_scaled_pit_maze 2>&1 | sed -E 's/wall_clock_s=[0-9.]+/wall_clock_s=X/; s/run2=[0-9.]+/run2=X/' > $(BUILD)/scaled_pit_maze_tiny.txt; \
 	  cmp -s $(BUILD)/scaled_pit_maze_tiny.txt tests/golden/scaled_pit_maze_tiny_masked.txt && echo "scaled pit maze: unit driver and real section identical to the C++ test on the tiny fixture (timings masked; Little Nemo weights are workstation-only)" || { diff $(BUILD)/scaled_pit_maze_tiny.txt tests/golden/scaled_pit_maze_tiny_masked.txt; exit 1; }
 	@for g in maze mirror_sim gauntlet injection budget trace_curriculum; do PCHIE_MODEL=$(BUILD)/tg/tiny.gguf PCHIE_NEML=0 $(BUILD)/test_$$g > $(BUILD)/$${g}_tiny.txt 2>&1; \
-	  if [ "$$g" = trace_curriculum ]; then sed -i "s|$${TMPDIR:-/tmp}|/tmp|g" $(BUILD)/$${g}_tiny.txt; fi; \
+	  if [ "$$g" = trace_curriculum ]; then sed -i "s|$${TMPDIR:-/tmp}|/tmp|g" $(BUILD)/$${g}_tiny.txt; if command -v cygpath >/dev/null 2>&1; then sed -i 's|\\\\|/|g' $(BUILD)/$${g}_tiny.txt; wt=$$(cygpath -w /tmp | sed 's|\\\\|/|g'); sed -i "s|$$wt|/tmp|g" $(BUILD)/$${g}_tiny.txt; fi; fi; \
 	  cmp -s $(BUILD)/$${g}_tiny.txt tests/golden/$${g}_tiny.txt || { diff $(BUILD)/$${g}_tiny.txt tests/golden/$${g}_tiny.txt; echo "$$g differs from the C++ test"; exit 1; }; done; \
 	  $(BUILD)/test_maze --dump > $(BUILD)/maze_dump.txt; cmp -s $(BUILD)/maze_dump.txt tests/golden/maze_dump.txt || { diff $(BUILD)/maze_dump.txt tests/golden/maze_dump.txt; echo "maze dump differs from parity/maze_driver_dump.cpp"; exit 1; }; \
 	  $(BUILD)/test_trace_grader | cmp -s - tests/golden/trace_grader.txt || { echo "trace grader differs from the C++ test"; exit 1; }; \
