@@ -41,7 +41,7 @@ static void yield_now(void)
 static void sleep_50us(void)
 {
 #if defined(_WIN32)
-	Sleep(0);
+	Sleep(1); /* a real wait: Sleep(0) only yields, so idle workers spun on the CPU */
 #else
 	struct timespec ts = {0, 50000};
 	thrd_sleep(&ts, NULL);
